@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { FileSignature, Shield, Zap, Users } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'Sign Up - AI DocuSign Clone',
+  title: 'Sign Up - SynergySign',
   description: 'Create your electronic signature platform account',
 };
 
@@ -23,7 +23,7 @@ export default function SignupPage() {
                 <div className="bg-blue-600 p-2 rounded-lg">
                   <FileSignature className="w-6 h-6 text-white" />
                 </div>
-                <span className="text-2xl font-bold text-gray-900">DocuSign AI</span>
+                <span className="text-2xl font-bold text-gray-900">SynergySign</span>
               </div>
               <h1 className="text-3xl font-bold text-gray-900">
                 The Future of Electronic Signatures
@@ -72,7 +72,7 @@ export default function SignupPage() {
               <CardHeader className="space-y-1">
                 <CardTitle className="text-2xl font-semibold text-center">Create Account</CardTitle>
                 <CardDescription className="text-center">
-                  Start your 14-day free trial today
+                  Start your 7-day free trial today
                 </CardDescription>
               </CardHeader>
               <CardContent>

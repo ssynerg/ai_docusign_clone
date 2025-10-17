@@ -131,7 +131,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
               <div className="bg-blue-600 p-2 rounded-lg">
                 <FileSignature className="w-5 h-5 text-white" />
               </div>
-              <span className="text-lg font-bold text-gray-900">DocuSign AI</span>
+              <span className="text-lg font-bold text-gray-900">SynergySign</span>
             </div>
             <Button
               variant="ghost"

@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { FileSignature, Sparkles } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'Login - AI DocuSign Clone',
+  title: 'Login - SynergySign',
   description: 'Sign in to your electronic signature platform account',
 };
 
@@ -20,7 +20,7 @@ export default function LoginPage() {
             <div className="bg-blue-600 p-2 rounded-lg">
               <FileSignature className="w-6 h-6 text-white" />
             </div>
-            <span className="text-2xl font-bold text-gray-900">DocuSign AI</span>
+            <span className="text-2xl font-bold text-gray-900">SynergySign</span>
           </div>
           <p className="text-gray-600">Welcome back to the future of document signing</p>
         </div>

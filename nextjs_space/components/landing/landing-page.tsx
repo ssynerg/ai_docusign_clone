@@ -34,7 +34,7 @@ export function LandingPage() {
               <div className="bg-blue-600 p-2 rounded-lg">
                 <FileSignature className="w-6 h-6 text-white" />
               </div>
-              <span className="text-2xl font-bold text-gray-900">DocuSign AI</span>
+              <span className="text-2xl font-bold text-gray-900">SynergySign</span>
             </div>
             <div className="flex items-center space-x-4">
               <Link href="/auth/login">
@@ -91,7 +91,7 @@ export function LandingPage() {
             <div className="flex items-center justify-center space-x-6 text-sm text-gray-500">
               <div className="flex items-center space-x-1">
                 <CheckCircle className="w-4 h-4 text-green-500" />
-                <span>14-day free trial</span>
+                <span>7-day free trial on Basic</span>
               </div>
               <div className="flex items-center space-x-1">
                 <CheckCircle className="w-4 h-4 text-green-500" />
@@ -268,6 +268,10 @@ export function LandingPage() {
                   <CheckCircle className="w-4 h-4 text-green-500" />
                   <span className="text-sm">AI field detection</span>
                 </div>
+                <div className="flex items-center space-x-2">
+                  <CheckCircle className="w-4 h-4 text-green-500" />
+                  <span className="text-sm font-semibold text-blue-600">7-day free trial</span>
+                </div>
                 <Link href="/auth/signup">
                   <Button className="w-full mt-6">
                     Start Free Trial
@@ -285,7 +289,7 @@ export function LandingPage() {
               </div>
               <CardHeader>
                 <CardTitle className="text-2xl">Pro</CardTitle>
-                <div className="text-3xl font-bold">$49<span className="text-lg text-gray-500">/month</span></div>
+                <div className="text-3xl font-bold">$29.99<span className="text-lg text-gray-500">/month</span></div>
                 <CardDescription>For established teams</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -321,7 +325,7 @@ export function LandingPage() {
             <Card className="border-2 border-purple-200 relative">
               <CardHeader>
                 <CardTitle className="text-2xl">Enterprise</CardTitle>
-                <div className="text-3xl font-bold">$99<span className="text-lg text-gray-500">/month</span></div>
+                <div className="text-3xl font-bold">Custom</div>
                 <CardDescription>For large organizations</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -377,7 +381,7 @@ export function LandingPage() {
               </Link>
             </div>
             <p className="text-sm text-blue-200">
-              No risk • 14-day free trial • Cancel anytime
+              No risk • 7-day free trial on Basic • Cancel anytime
             </p>
           </div>
         </div>
@@ -391,14 +395,14 @@ export function LandingPage() {
               <div className="bg-blue-600 p-2 rounded-lg">
                 <FileSignature className="w-6 h-6 text-white" />
               </div>
-              <span className="text-2xl font-bold text-white">DocuSign AI</span>
+              <span className="text-2xl font-bold text-white">SynergySign</span>
             </div>
             <p className="text-gray-400">
               The future of electronic signatures, powered by artificial intelligence.
             </p>
             <div className="pt-8 border-t border-gray-800">
               <p className="text-sm text-gray-500">
-                © 2024 DocuSign AI. All rights reserved.
+                © 2024 SynergySign. All rights reserved.
               </p>
             </div>
           </div>

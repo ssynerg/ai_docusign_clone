@@ -7,7 +7,7 @@ import { Providers } from '@/components/providers';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'AI DocuSign Clone - Electronic Signature Platform',
+  title: 'SynergySign - Electronic Signature Platform',
   description: 'Modern AI-powered electronic signature platform for seamless document signing and management.',
   icons: {
     icon: '/favicon.svg',
