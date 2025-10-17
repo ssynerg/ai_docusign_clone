@@ -1,10 +1,28 @@
 
+'use client';
+
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { FileSignature, Zap, Shield, Users, CheckCircle, Star, ArrowRight, Sparkles, Clock, Globe } from 'lucide-react';
 
 export function LandingPage() {
+  const router = useRouter();
+
+  const handleWatchDemo = () => {
+    // Open a demo video or redirect to demo page
+    window.open('https://www.youtube.com/watch?v=dQw4w9WgXcQ', '_blank');
+  };
+
+  const handleContactSales = () => {
+    // Open email client for sales inquiry
+    window.open('mailto:sales@docusignai.com?subject=Enterprise Inquiry&body=Hello, I would like to learn more about your Enterprise plan.', '_blank');
+  };
+
+  const handleGetStarted = () => {
+    router.push('/auth/signup');
+  };
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50">
       
@@ -60,7 +78,12 @@ export function LandingPage() {
                   <ArrowRight className="ml-2 w-5 h-5" />
                 </Button>
               </Link>
-              <Button variant="outline" size="lg" className="text-lg px-8 py-3">
+              <Button 
+                variant="outline" 
+                size="lg" 
+                className="text-lg px-8 py-3"
+                onClick={handleWatchDemo}
+              >
                 Watch Demo
               </Button>
             </div>
@@ -211,7 +234,11 @@ export function LandingPage() {
                   <CheckCircle className="w-4 h-4 text-green-500" />
                   <span className="text-sm">1 template</span>
                 </div>
-                <Button className="w-full mt-6" variant="outline">
+                <Button 
+                  className="w-full mt-6" 
+                  variant="outline"
+                  onClick={handleGetStarted}
+                >
                   Get Started
                 </Button>
               </CardContent>
@@ -241,9 +268,11 @@ export function LandingPage() {
                   <CheckCircle className="w-4 h-4 text-green-500" />
                   <span className="text-sm">AI field detection</span>
                 </div>
-                <Button className="w-full mt-6">
-                  Start Free Trial
-                </Button>
+                <Link href="/auth/signup">
+                  <Button className="w-full mt-6">
+                    Start Free Trial
+                  </Button>
+                </Link>
               </CardContent>
             </Card>
 
@@ -280,9 +309,11 @@ export function LandingPage() {
                   <CheckCircle className="w-4 h-4 text-green-500" />
                   <span className="text-sm">Priority support</span>
                 </div>
-                <Button className="w-full mt-6 bg-blue-600 hover:bg-blue-700">
-                  Start Free Trial
-                </Button>
+                <Link href="/auth/signup">
+                  <Button className="w-full mt-6 bg-blue-600 hover:bg-blue-700">
+                    Start Free Trial
+                  </Button>
+                </Link>
               </CardContent>
             </Card>
 
@@ -314,7 +345,11 @@ export function LandingPage() {
                   <CheckCircle className="w-4 h-4 text-green-500" />
                   <span className="text-sm">Dedicated support</span>
                 </div>
-                <Button className="w-full mt-6" variant="outline">
+                <Button 
+                  className="w-full mt-6" 
+                  variant="outline"
+                  onClick={handleContactSales}
+                >
                   Contact Sales
                 </Button>
               </CardContent>
