@@ -39,6 +39,7 @@ export const authOptions: NextAuthOptions = {
           email: user.email,
           name: user.name || undefined,
           role: user.role,
+          referralCode: user.referralCode,
           subscription: user.subscription ? {
             tier: user.subscription.tier,
             status: user.subscription.status,
@@ -55,6 +56,7 @@ export const authOptions: NextAuthOptions = {
     async jwt({ token, user }) {
       if (user) {
         token.role = user.role;
+        token.referralCode = user.referralCode;
         token.subscription = user.subscription;
       }
       return token;
@@ -63,6 +65,7 @@ export const authOptions: NextAuthOptions = {
       if (token) {
         session.user.id = token.sub!;
         session.user.role = token.role as any;
+        session.user.referralCode = token.referralCode as any;
         session.user.subscription = token.subscription as any;
       }
       return session;

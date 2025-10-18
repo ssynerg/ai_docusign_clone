@@ -90,6 +90,12 @@ model User {
   enterpriseId        String?
   pricingOverride     Boolean       @default(false) // If true, user is not charged
   
+  // Affiliate/Referral system
+  referralCode        String        @unique @default(cuid())
+  referredById        String?       // Who referred this user
+  totalEarnings       Float         @default(0)
+  pendingEarnings     Float         @default(0)
+  
   // Relations
   accounts            Account[]
   sessions            Session[]
@@ -99,6 +105,10 @@ model User {
   auditLogs           AuditLog[]
   notifications       Notification[]
   enterprise          EnterpriseAccount? @relation(fields: [enterpriseId], references: [id])
+  referredBy          User?         @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals           User[]        @relation("Referrals")
+  affiliateEarnings   AffiliateEarning[]
+  payouts             AffiliatePayout[]
 
   @@map("users")
 }
@@ -382,5 +392,54 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+// Affiliate Earnings Tracking
+model AffiliateEarning {
+  id                String    @id @default(cuid())
+  affiliateId       String    // The user who made the referral
+  referredUserId    String    // The user who was referred
+  amount            Float     // $2 per month per referral
+  month             DateTime  // Which month this earning is for
+  isPaid            Boolean   @default(false)
+  payoutId          String?
+  
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  
+  // Relations
+  affiliate         User      @relation(fields: [affiliateId], references: [id])
+  payout            AffiliatePayout? @relation(fields: [payoutId], references: [id])
+  
+  @@unique([affiliateId, referredUserId, month])
+  @@map("affiliate_earnings")
+}
+
+// Affiliate Payout History
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model AffiliatePayout {
+  id              String        @id @default(cuid())
+  userId          String
+  amount          Float
+  status          PayoutStatus  @default(PENDING)
+  paymentMethod   String?       // e.g., "stripe", "paypal", "bank_transfer"
+  transactionId   String?       // External transaction ID
+  notes           String?       @db.Text
+  
+  processedAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  
+  // Relations
+  user            User          @relation(fields: [userId], references: [id])
+  earnings        AffiliateEarning[]
+  
+  @@map("affiliate_payouts")
 }
 

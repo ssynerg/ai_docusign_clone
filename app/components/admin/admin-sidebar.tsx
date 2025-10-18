@@ -12,6 +12,7 @@ import {
   LogOut,
   FileText,
   Shield,
+  DollarSign,
 } from 'lucide-react';
 import { signOut } from 'next-auth/react';
 
@@ -19,6 +20,7 @@ const navigation = [
   { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
   { name: 'Enterprise Accounts', href: '/admin/enterprises', icon: Building2 },
   { name: 'User Management', href: '/admin/users', icon: Users },
+  { name: 'Affiliates', href: '/admin/affiliates', icon: DollarSign },
   { name: 'Documents', href: '/admin/documents', icon: FileText },
   { name: 'System Settings', href: '/admin/settings', icon: Settings },
 ];
