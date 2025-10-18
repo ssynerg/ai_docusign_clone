@@ -1,0 +1,107 @@
+
+'use client';
+
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Search, UserPlus, Mail, FileText } from 'lucide-react';
+
+export default function SignersPage() {
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const signers = [
+    {
+      id: '1',
+      name: 'John Doe',
+      email: 'john@example.com',
+      documentsCount: 15,
+      completedCount: 12,
+      pendingCount: 3
+    },
+    {
+      id: '2',
+      name: 'Jane Smith',
+      email: 'jane@example.com',
+      documentsCount: 8,
+      completedCount: 8,
+      pendingCount: 0
+    }
+  ];
+
+  const filteredSigners = signers.filter(s => 
+    s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    s.email.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  return (
+    <div className="p-6 space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900">Signers</h1>
+          <p className="text-gray-600 mt-1">Manage people who sign your documents</p>
+        </div>
+        <Button>
+          <UserPlus className="w-4 h-4 mr-2" />
+          Add Signer
+        </Button>
+      </div>
+
+      <Card>
+        <CardContent className="pt-6">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+            <Input
+              placeholder="Search signers..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-10"
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-4">
+        {filteredSigners.map((signer) => (
+          <Card key={signer.id}>
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-4">
+                  <Avatar className="h-12 w-12">
+                    <AvatarFallback className="bg-blue-100 text-blue-600 font-semibold">
+                      {signer.name.split(' ').map(n => n[0]).join('')}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div>
+                    <h3 className="font-semibold text-gray-900">{signer.name}</h3>
+                    <p className="text-sm text-gray-600 flex items-center space-x-1">
+                      <Mail className="w-3 h-3" />
+                      <span>{signer.email}</span>
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center space-x-6">
+                  <div className="text-center">
+                    <p className="text-2xl font-bold text-gray-900">{signer.documentsCount}</p>
+                    <p className="text-sm text-gray-600">Total</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-2xl font-bold text-green-600">{signer.completedCount}</p>
+                    <p className="text-sm text-gray-600">Completed</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-2xl font-bold text-yellow-600">{signer.pendingCount}</p>
+                    <p className="text-sm text-gray-600">Pending</p>
+                  </div>
+                  <Button variant="outline">View Documents</Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}

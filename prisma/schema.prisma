@@ -1,0 +1,348 @@
+
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+    provider = "prisma-client-js"
+    binaryTargets = ["native", "linux-musl-arm64-openssl-3.0.x"]
+    output = "/home/ubuntu/ai_docusign_clone/node_modules/.prisma/client"
+}
+
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+// User Management
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum UserRole {
+  SENDER
+  SIGNER
+  ADMIN
+}
+
+enum SubscriptionTier {
+  FREE
+  BASIC
+  PRO
+  ENTERPRISE
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  INACTIVE
+  CANCELLED
+  TRIAL
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?
+  firstName     String?
+  lastName      String?
+  companyName   String?
+  role          UserRole  @default(SENDER)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Subscription details
+  subscription        Subscription?
+  stripeCustomerId    String?       @unique
+  
+  // Usage tracking
+  documentsThisMonth  Int           @default(0)
+  signersThisMonth    Int           @default(0)
+  lastResetDate       DateTime      @default(now())
+  
+  // Relations
+  accounts            Account[]
+  sessions            Session[]
+  sentDocuments       Document[]    @relation("DocumentSender")
+  signedDocuments     DocumentSigner[]
+  templates           Template[]
+  auditLogs           AuditLog[]
+  notifications       Notification[]
+
+  @@map("users")
+}
+
+model Subscription {
+  id                    String              @id @default(cuid())
+  userId                String              @unique
+  tier                  SubscriptionTier    @default(FREE)
+  status                SubscriptionStatus  @default(TRIAL)
+  stripeSubscriptionId  String?             @unique
+  stripePriceId         String?
+  currentPeriodStart    DateTime?
+  currentPeriodEnd      DateTime?
+  cancelAtPeriodEnd     Boolean             @default(false)
+  trialEndsAt           DateTime?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  user                  User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
+}
+
+// Document Management
+enum DocumentStatus {
+  DRAFT
+  SENT
+  COMPLETED
+  DECLINED
+  EXPIRED
+}
+
+enum SigningOrder {
+  SEQUENTIAL
+  PARALLEL
+}
+
+model Document {
+  id                String          @id @default(cuid())
+  title             String
+  description       String?
+  cloudStoragePath  String          // S3 key for the document
+  originalFileName  String
+  fileType          String
+  fileSize          Int
+  status            DocumentStatus  @default(DRAFT)
+  signingOrder      SigningOrder    @default(PARALLEL)
+  deadline          DateTime?
+  completedAt       DateTime?
+  senderId          String
+  templateId        String?
+  
+  // AI-generated fields
+  summary           String?         @db.Text
+  suggestedFields   Json?           // AI suggestions for field placement
+  
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  // Relations
+  sender            User            @relation("DocumentSender", fields: [senderId], references: [id])
+  template          Template?       @relation(fields: [templateId], references: [id])
+  signers           DocumentSigner[]
+  fields            DocumentField[]
+  auditLogs         AuditLog[]
+  notifications     Notification[]
+
+  @@map("documents")
+}
+
+// Document Signer Management
+enum SignerStatus {
+  PENDING
+  COMPLETED
+  DECLINED
+}
+
+model DocumentSigner {
+  id          String       @id @default(cuid())
+  documentId  String
+  userId      String?      // null for external signers
+  email       String
+  name        String
+  order       Int          @default(0)
+  status      SignerStatus @default(PENDING)
+  signedAt    DateTime?
+  declinedAt  DateTime?
+  reminderCount Int        @default(0)
+  lastReminder  DateTime?
+  
+  // Signature data
+  signatureData Json?      // Base64 signature image or typed signature
+  ipAddress     String?
+  userAgent     String?
+  
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  // Relations
+  document      Document   @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user          User?      @relation(fields: [userId], references: [id])
+  auditLogs     AuditLog[]
+
+  @@unique([documentId, email])
+  @@map("document_signers")
+}
+
+// Document Fields
+enum FieldType {
+  SIGNATURE
+  INITIALS
+  TEXT
+  DATE
+  CHECKBOX
+  DROPDOWN
+}
+
+model DocumentField {
+  id          String    @id @default(cuid())
+  documentId  String
+  assignedTo  String    // email of the signer
+  fieldType   FieldType
+  label       String
+  required    Boolean   @default(true)
+  
+  // Position and size
+  pageNumber  Int
+  x           Float
+  y           Float
+  width       Float
+  height      Float
+  
+  // Field-specific data
+  value       String?   // The actual signature/text/date value
+  options     Json?     // For dropdown fields
+  
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relations
+  document    Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@map("document_fields")
+}
+
+// Templates
+model Template {
+  id              String    @id @default(cuid())
+  name            String
+  description     String?
+  cloudStoragePath String    // S3 key for template document
+  originalFileName String
+  creatorId       String
+  isPublic        Boolean   @default(false)
+  usageCount      Int       @default(0)
+  
+  // Template fields configuration
+  fields          Json?     // Predefined field positions
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  creator         User      @relation(fields: [creatorId], references: [id])
+  documents       Document[]
+
+  @@map("templates")
+}
+
+// Audit Trail
+enum AuditAction {
+  DOCUMENT_CREATED
+  DOCUMENT_SENT
+  DOCUMENT_VIEWED
+  DOCUMENT_SIGNED
+  DOCUMENT_COMPLETED
+  DOCUMENT_DECLINED
+  SIGNER_ADDED
+  SIGNER_REMOVED
+  FIELD_ADDED
+  FIELD_UPDATED
+  REMINDER_SENT
+  TEMPLATE_CREATED
+  TEMPLATE_USED
+}
+
+model AuditLog {
+  id              String      @id @default(cuid())
+  documentId      String?
+  documentSignerId String?
+  userId          String?
+  action          AuditAction
+  details         Json?       // Additional context/metadata
+  ipAddress       String?
+  userAgent       String?
+  timestamp       DateTime    @default(now())
+
+  // Relations
+  document        Document?   @relation(fields: [documentId], references: [id])
+  documentSigner  DocumentSigner? @relation(fields: [documentSignerId], references: [id])
+  user            User?       @relation(fields: [userId], references: [id])
+
+  @@map("audit_logs")
+}
+
+// Notifications
+enum NotificationType {
+  DOCUMENT_SENT
+  SIGNATURE_REQUESTED
+  DOCUMENT_SIGNED
+  DOCUMENT_COMPLETED
+  DOCUMENT_DECLINED
+  REMINDER
+  DEADLINE_APPROACHING
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  DELIVERED
+  FAILED
+}
+
+model Notification {
+  id          String              @id @default(cuid())
+  documentId  String?
+  userId      String?
+  email       String
+  type        NotificationType
+  status      NotificationStatus  @default(PENDING)
+  subject     String
+  message     String              @db.Text
+  scheduledFor DateTime?
+  sentAt      DateTime?
+  errorMessage String?
+  
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  // Relations
+  document    Document?           @relation(fields: [documentId], references: [id])
+  user        User?               @relation(fields: [userId], references: [id])
+
+  @@map("notifications")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
