@@ -1,25 +1,29 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { signIn } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Gift } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
 export function SignupForm() {
+  const searchParams = useSearchParams();
+  const referralCode = searchParams.get('ref');
+  
   const [formData, setFormData] = useState({
     email: '',
     password: '',
     firstName: '',
     lastName: '',
     companyName: '',
-    role: 'SENDER'
+    role: 'SENDER',
+    referralCode: referralCode || ''
   });
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -27,6 +31,12 @@ export function SignupForm() {
 
   const router = useRouter();
   const { toast } = useToast();
+
+  useEffect(() => {
+    if (referralCode) {
+      setFormData(prev => ({ ...prev, referralCode }));
+    }
+  }, [referralCode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,6 +92,15 @@ export function SignupForm() {
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {referralCode && (
+        <Alert className="bg-green-50 border-green-200">
+          <Gift className="h-4 w-4 text-green-600" />
+          <AlertDescription className="text-green-800">
+            You were referred by a friend! Your referrer will earn rewards when you upgrade.
+          </AlertDescription>
         </Alert>
       )}
 

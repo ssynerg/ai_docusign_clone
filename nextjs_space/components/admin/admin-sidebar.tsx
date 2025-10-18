@@ -9,7 +9,8 @@ import {
   Building2, 
   Users, 
   Settings,
-  ChevronLeft 
+  ChevronLeft,
+  DollarSign
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -17,6 +18,7 @@ const navigation = [
   { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
   { name: 'Enterprises', href: '/admin/enterprises', icon: Building2 },
   { name: 'Users', href: '/admin/users', icon: Users },
+  { name: 'Affiliates', href: '/admin/affiliates', icon: DollarSign },
 ];
 
 export default function AdminSidebar() {

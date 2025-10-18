@@ -7,7 +7,7 @@ import { UserRole, SubscriptionTier } from "@prisma/client";
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { email, password, firstName, lastName, companyName, role = 'SENDER' } = body;
+    const { email, password, firstName, lastName, companyName, role = 'SENDER', referralCode } = body;
 
     if (!email || !password || !firstName || !lastName) {
       return NextResponse.json(
@@ -37,6 +37,18 @@ export async function POST(request: NextRequest) {
       where: { domain: emailDomain, isActive: true }
     });
 
+    // Check referral code
+    let referrerId = null;
+    if (referralCode) {
+      const referrer = await prisma.user.findUnique({
+        where: { referralCode }
+      });
+      
+      if (referrer) {
+        referrerId = referrer.id;
+      }
+    }
+
     // Determine subscription tier based on role and enterprise
     let defaultTier: SubscriptionTier = 'FREE';
     let trialDays = 7; // 7 days for BASIC tier
@@ -48,6 +60,9 @@ export async function POST(request: NextRequest) {
       defaultTier = 'ENTERPRISE';
       trialDays = 0;
     }
+
+    // Generate referral code for new user
+    const newReferralCode = `${email.split('@')[0]}_${Math.random().toString(36).substring(2, 8)}`.toUpperCase();
 
     // Create user with subscription
     const user = await prisma.user.create({
@@ -61,6 +76,8 @@ export async function POST(request: NextRequest) {
         role: role as UserRole,
         tier: defaultTier,
         enterpriseId: enterprise?.id,
+        referredById: referrerId,
+        referralCode: newReferralCode,
         subscription: {
           create: {
             tier: defaultTier,

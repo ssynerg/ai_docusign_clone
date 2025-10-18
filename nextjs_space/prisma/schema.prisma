@@ -90,6 +90,18 @@ model User {
   signersThisMonth    Int           @default(0)
   lastResetDate       DateTime      @default(now())
   
+  // Affiliate tracking
+  referralCode        String?       @unique
+  referredById        String?
+  referredBy          User?         @relation("Referrals", fields: [referredById], references: [id])
+  referrals           User[]        @relation("Referrals")
+  totalEarnings       Float         @default(0)
+  
+  // Payout information
+  payoutEmail         String?       // PayPal or bank account email
+  payoutMethod        String?       // "stripe" or "paypal"
+  stripeAccountId     String?       // Stripe Connect account for automatic payouts
+  
   // Relations
   accounts            Account[]
   sessions            Session[]
@@ -98,6 +110,8 @@ model User {
   templates           Template[]
   auditLogs           AuditLog[]
   notifications       Notification[]
+  earnings            AffiliateEarning[]
+  payouts             AffiliatePayout[]
 
   @@map("users")
 }
@@ -369,5 +383,57 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+// Affiliate System
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model AffiliateEarning {
+  id              String    @id @default(cuid())
+  userId          String
+  referredUserId  String
+  amount          Float
+  weekStart       DateTime  // Start of the week this earning is for
+  weekEnd         DateTime  // End of the week
+  isPaid          Boolean   @default(false)
+  payoutId        String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payout          AffiliatePayout? @relation(fields: [payoutId], references: [id])
+
+  @@index([userId, weekStart])
+  @@index([isPaid])
+  @@map("affiliate_earnings")
+}
+
+model AffiliatePayout {
+  id                  String        @id @default(cuid())
+  userId              String
+  amount              Float
+  weekStart           DateTime
+  weekEnd             DateTime
+  status              PayoutStatus  @default(PENDING)
+  payoutMethod        String?       // "stripe" or "paypal"
+  transactionId       String?       // Stripe transfer ID or PayPal transaction ID
+  failureReason       String?
+  processedAt         DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  // Relations
+  user                User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  earnings            AffiliateEarning[]
+
+  @@index([userId, weekStart])
+  @@index([status])
+  @@map("affiliate_payouts")
 }
 
