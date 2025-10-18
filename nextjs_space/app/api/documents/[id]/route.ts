@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { getFileDownloadUrl } from "@/lib/s3";
+import { getFileDownloadUrl } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
