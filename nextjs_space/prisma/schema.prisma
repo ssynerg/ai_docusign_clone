@@ -42,6 +42,7 @@ model Session {
 }
 
 enum UserRole {
+  USER
   SENDER
   SIGNER
   ADMIN
@@ -71,13 +72,18 @@ model User {
   firstName     String?
   lastName      String?
   companyName   String?
-  role          UserRole  @default(SENDER)
+  role          UserRole  @default(USER)
+  tier          SubscriptionTier @default(FREE)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
   // Subscription details
   subscription        Subscription?
   stripeCustomerId    String?       @unique
+  
+  // Enterprise relationship
+  enterpriseId        String?
+  enterprise          Enterprise?   @relation(fields: [enterpriseId], references: [id])
   
   // Usage tracking
   documentsThisMonth  Int           @default(0)
@@ -99,6 +105,7 @@ model User {
 model Subscription {
   id                    String              @id @default(cuid())
   userId                String              @unique
+  plan                  String              @default("free")
   tier                  SubscriptionTier    @default(FREE)
   status                SubscriptionStatus  @default(TRIAL)
   stripeSubscriptionId  String?             @unique
@@ -113,6 +120,24 @@ model Subscription {
   user                  User                @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("subscriptions")
+}
+
+// Enterprise Management
+model Enterprise {
+  id              String    @id @default(cuid())
+  name            String
+  domain          String    @unique
+  contactEmail    String
+  customPricing   Float?
+  notes           String?   @db.Text
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  users           User[]
+
+  @@map("enterprises")
 }
 
 // Document Management

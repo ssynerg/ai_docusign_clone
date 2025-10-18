@@ -20,7 +20,8 @@ import {
   X,
   Plus,
   Upload,
-  PenTool
+  PenTool,
+  ShieldCheck
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -68,6 +69,12 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       href: '/dashboard/billing',
       icon: CreditCard,
       roles: ['ADMIN', 'SENDER']
+    },
+    {
+      name: 'Admin Panel',
+      href: '/admin',
+      icon: ShieldCheck,
+      roles: ['ADMIN']
     },
     {
       name: 'Settings',

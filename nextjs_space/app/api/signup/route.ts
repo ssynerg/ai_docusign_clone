@@ -31,9 +31,23 @@ export async function POST(request: NextRequest) {
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 12);
 
-    // Determine subscription tier based on role
+    // Check if email domain matches any enterprise
+    const emailDomain = email.split('@')[1];
+    const enterprise = await prisma.enterprise.findUnique({
+      where: { domain: emailDomain, isActive: true }
+    });
+
+    // Determine subscription tier based on role and enterprise
     let defaultTier: SubscriptionTier = 'FREE';
-    if (role === 'ADMIN') defaultTier = 'ENTERPRISE';
+    let trialDays = 7; // 7 days for BASIC tier
+    
+    if (enterprise) {
+      defaultTier = 'ENTERPRISE';
+      trialDays = 0; // No trial for enterprise users
+    } else if (role === 'ADMIN') {
+      defaultTier = 'ENTERPRISE';
+      trialDays = 0;
+    }
 
     // Create user with subscription
     const user = await prisma.user.create({
@@ -45,16 +59,19 @@ export async function POST(request: NextRequest) {
         name: `${firstName} ${lastName}`,
         companyName,
         role: role as UserRole,
+        tier: defaultTier,
+        enterpriseId: enterprise?.id,
         subscription: {
           create: {
             tier: defaultTier,
-            status: 'TRIAL',
-            trialEndsAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000) // 14 days trial
+            status: trialDays > 0 ? 'TRIAL' : 'ACTIVE',
+            trialEndsAt: trialDays > 0 ? new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000) : null
           }
         }
       },
       include: {
-        subscription: true
+        subscription: true,
+        enterprise: true
       }
     });
 
