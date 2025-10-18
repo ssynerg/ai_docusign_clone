@@ -42,7 +42,7 @@ export async function GET(
     // Check if user has access to this document
     const hasAccess = 
       document.senderId === session.user.id || // User is sender
-      document.signers.some(signer => signer.userId === session.user.id || signer.email === session.user.email) || // User is signer
+      document.signers.some((signer: any) => signer.userId === session.user.id || signer.email === session.user.email) || // User is signer
       session.user.role === 'ADMIN'; // User is admin
 
     if (!hasAccess) {
