@@ -31,9 +31,47 @@ export async function POST(request: NextRequest) {
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 12);
 
-    // Determine subscription tier based on role
+    // Check if email domain matches any enterprise account
+    const emailDomain = email.split('@')[1];
+    const enterprise = await prisma.enterpriseAccount.findUnique({
+      where: { 
+        domain: emailDomain,
+        isActive: true 
+      }
+    });
+
+    let userRole: UserRole = role as UserRole;
+    let enterpriseId: string | undefined = undefined;
+    let pricingOverride = false;
     let defaultTier: SubscriptionTier = 'FREE';
-    if (role === 'ADMIN') defaultTier = 'ENTERPRISE';
+
+    // If email matches an enterprise domain
+    if (enterprise) {
+      // Check if enterprise has reached user limit
+      if (enterprise.currentUserCount >= enterprise.userLimit) {
+        return NextResponse.json(
+          { error: `Enterprise has reached maximum user limit of ${enterprise.userLimit}` },
+          { status: 400 }
+        );
+      }
+
+      // Assign to enterprise
+      userRole = 'CORPORATE';
+      enterpriseId = enterprise.id;
+      pricingOverride = true; // Enterprise users don't get charged
+      defaultTier = 'ENTERPRISE';
+
+      // Increment enterprise user count
+      await prisma.enterpriseAccount.update({
+        where: { id: enterprise.id },
+        data: {
+          currentUserCount: enterprise.currentUserCount + 1
+        }
+      });
+    } else {
+      // Regular user - determine tier based on role
+      if (role === 'ADMIN') defaultTier = 'ENTERPRISE';
+    }
 
     // Create user with subscription
     const user = await prisma.user.create({
@@ -43,18 +81,21 @@ export async function POST(request: NextRequest) {
         firstName,
         lastName,
         name: `${firstName} ${lastName}`,
-        companyName,
-        role: role as UserRole,
+        companyName: enterprise?.name || companyName,
+        role: userRole,
+        enterpriseId,
+        pricingOverride,
         subscription: {
           create: {
             tier: defaultTier,
-            status: 'TRIAL',
-            trialEndsAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000) // 14 days trial
+            status: enterprise ? 'ACTIVE' : 'TRIAL',
+            trialEndsAt: enterprise ? null : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days trial for non-enterprise
           }
         }
       },
       include: {
-        subscription: true
+        subscription: true,
+        enterprise: true
       }
     });
 

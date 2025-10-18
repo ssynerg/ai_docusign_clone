@@ -45,6 +45,8 @@ enum UserRole {
   SENDER
   SIGNER
   ADMIN
+  CORPORATE
+  SYSTEM_ADMIN // Your team
 }
 
 enum SubscriptionTier {
@@ -84,6 +86,10 @@ model User {
   signersThisMonth    Int           @default(0)
   lastResetDate       DateTime      @default(now())
   
+  // Enterprise account
+  enterpriseId        String?
+  pricingOverride     Boolean       @default(false) // If true, user is not charged
+  
   // Relations
   accounts            Account[]
   sessions            Session[]
@@ -92,6 +98,7 @@ model User {
   templates           Template[]
   auditLogs           AuditLog[]
   notifications       Notification[]
+  enterprise          EnterpriseAccount? @relation(fields: [enterpriseId], references: [id])
 
   @@map("users")
 }
@@ -336,6 +343,37 @@ model Notification {
   user        User?               @relation(fields: [userId], references: [id])
 
   @@map("notifications")
+}
+
+// Enterprise Account Management
+model EnterpriseAccount {
+  id                  String    @id @default(cuid())
+  name                String    // Company name
+  domain              String    @unique // Corporate domain (e.g., acme.com)
+  contactEmail        String
+  contactName         String
+  contactPhone        String?
+  
+  // Subscription and limits
+  userLimit           Int       @default(10) // Number of users allowed
+  currentUserCount    Int       @default(0)
+  
+  // Contract details
+  contractStartDate   DateTime?
+  contractEndDate     DateTime?
+  isActive            Boolean   @default(true)
+  
+  // Notes and metadata
+  notes               String?   @db.Text
+  customPricing       String?   @db.Text // Custom pricing details
+  
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  
+  // Relations
+  users               User[]
+  
+  @@map("enterprise_accounts")
 }
 
 model VerificationToken {

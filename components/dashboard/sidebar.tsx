@@ -20,7 +20,8 @@ import {
   X,
   Plus,
   Upload,
-  PenTool
+  PenTool,
+  Shield
 } from 'lucide-react';
 
 interface SidebarProps {
