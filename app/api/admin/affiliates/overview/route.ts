@@ -1,4 +1,3 @@
-
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -7,7 +6,7 @@ import { prisma } from "@/lib/db";
 export async function GET() {
   try {
     const session = await getServerSession(authOptions);
-    
+
     if (!session?.user?.email) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -20,7 +19,7 @@ export async function GET() {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // Get all users with their referral stats
+    // Fetch users with their referrals
     const users = await prisma.user.findMany({
       include: {
         referrals: {
@@ -31,7 +30,31 @@ export async function GET() {
       },
     });
 
-    const affiliates = users.map((user) => {
+    type AffiliateUser = {
+      id: string;
+      name: string | null;
+      email: string | null;
+      totalEarnings: number;
+      pendingEarnings: number;
+      referrals: {
+        subscription: {
+          status: string;
+          tier: string;
+        } | null;
+      }[];
+    };
+
+    type AffiliateOverview = {
+      id: string;
+      name: string | null;
+      email: string | null;
+      totalEarnings: number;
+      pendingEarnings: number;
+      totalReferrals: number;
+      activeReferrals: number;
+    };
+
+    const affiliates: AffiliateOverview[] = users.map((user: AffiliateUser) => {
       const totalReferrals = user.referrals.length;
       const activeReferrals = user.referrals.filter(
         (ref) =>
@@ -50,10 +73,10 @@ export async function GET() {
       };
     });
 
-    // Get users with pending payouts
+    // ✅ Use explicit type alias instead of inline typeof
     const pendingPayouts = affiliates
-      .filter((a) => a.pendingEarnings > 0)
-      .map((a) => ({
+      .filter((a: AffiliateOverview) => a.pendingEarnings > 0)
+      .map((a: AffiliateOverview) => ({
         userId: a.id,
         userName: a.name,
         userEmail: a.email,

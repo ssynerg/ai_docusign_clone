@@ -1,75 +1,67 @@
-
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 
-export async function PUT(
-  request: NextRequest,
+export async function PATCH(
+  request: Request,
   { params }: { params: { id: string } }
 ) {
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user || session.user.role !== 'SYSTEM_ADMIN') {
-      return NextResponse.json(
-        { message: 'Unauthorized' },
-        { status: 401 }
-      );
+    if (!session || session.user.role !== 'ADMIN') {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const data = await request.json();
+    const body = await request.json();
+    const { isActive, customPricing, notes, contactEmail } = body;
 
     const enterprise = await prisma.enterpriseAccount.update({
       where: { id: params.id },
       data: {
-        name: data.name,
-        domain: data.domain,
-        contactName: data.contactName,
-        contactEmail: data.contactEmail,
-        contactPhone: data.contactPhone || null,
-        userLimit: data.userLimit,
-        contractStartDate: data.contractStartDate || null,
-        contractEndDate: data.contractEndDate || null,
-        notes: data.notes || null,
-        customPricing: data.customPricing || null,
-        isActive: data.isActive,
+        ...(isActive !== undefined && { isActive }),
+        ...(customPricing !== undefined && { customPricing: String(customPricing) }),
+        ...(notes !== undefined && { notes }),
+        ...(contactEmail !== undefined && { contactEmail }),
       },
     });
 
     return NextResponse.json(enterprise);
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error updating enterprise:', error);
     return NextResponse.json(
-      { message: error.message || 'Failed to update enterprise' },
+      { error: 'Failed to update enterprise' },
       { status: 500 }
     );
   }
 }
 
 export async function DELETE(
-  request: NextRequest,
+  request: Request,
   { params }: { params: { id: string } }
 ) {
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user || session.user.role !== 'SYSTEM_ADMIN') {
-      return NextResponse.json(
-        { message: 'Unauthorized' },
-        { status: 401 }
-      );
+    if (!session || session.user.role !== 'ADMIN') {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    await prisma.user.updateMany({
+      where: { enterpriseId: params.id },
+      data: { enterpriseId: null },
+    });
 
     await prisma.enterpriseAccount.delete({
       where: { id: params.id },
     });
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error deleting enterprise:', error);
     return NextResponse.json(
-      { message: error.message || 'Failed to delete enterprise' },
+      { error: 'Failed to delete enterprise' },
       { status: 500 }
     );
   }

@@ -1,4 +1,3 @@
-
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -8,7 +7,7 @@ import { PayoutStatus } from "@prisma/client";
 export async function POST(request: Request) {
   try {
     const session = await getServerSession(authOptions);
-    
+
     if (!session?.user?.email) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -22,9 +21,16 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { userId, amount, paymentMethod, transactionId, notes } = body;
+    const { userId, amount, payoutMethod, transactionId, notes } = body;
 
-    // Get all unpaid earnings for this user
+    if (!userId || !amount) {
+      return NextResponse.json(
+        { error: "Missing required fields (userId, amount)" },
+        { status: 400 }
+      );
+    }
+
+    // Fetch unpaid earnings for this affiliate
     const unpaidEarnings = await prisma.affiliateEarning.findMany({
       where: {
         affiliateId: userId,
@@ -32,16 +38,34 @@ export async function POST(request: Request) {
       },
     });
 
+    if (unpaidEarnings.length === 0) {
+      return NextResponse.json(
+        { message: "No unpaid earnings to process." },
+        { status: 200 }
+      );
+    }
+
+    // Calculate week range for the payout (covers current week)
+    const now = new Date();
+    const dayOfWeek = now.getUTCDay();
+    const weekStart = new Date(now);
+    weekStart.setUTCDate(now.getUTCDate() - dayOfWeek);
+    weekStart.setUTCHours(0, 0, 0, 0);
+    const weekEnd = new Date(weekStart);
+    weekEnd.setUTCDate(weekStart.getUTCDate() + 7);
+
     // Create payout record
     const payout = await prisma.affiliatePayout.create({
       data: {
         userId,
         amount,
         status: PayoutStatus.COMPLETED,
-        paymentMethod,
+        payoutMethod,
         transactionId,
         notes,
         processedAt: new Date(),
+        weekStart,      // ✅ added
+        weekEnd,        // ✅ added
       },
     });
 
@@ -57,15 +81,17 @@ export async function POST(request: Request) {
       },
     });
 
-    // Update user's earnings
+    // Reset user's pending balance
     await prisma.user.update({
       where: { id: userId },
-      data: {
-        pendingEarnings: 0,
-      },
+      data: { pendingEarnings: 0 },
     });
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({
+      success: true,
+      message: `Processed payout of $${amount.toFixed(2)} for user ${userId}`,
+      payoutId: payout.id,
+    });
   } catch (error) {
     console.error("Error processing payout:", error);
     return NextResponse.json(

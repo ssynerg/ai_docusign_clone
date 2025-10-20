@@ -1,7 +1,25 @@
-
 import { prisma } from '@/lib/db';
-import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FileText, CheckCircle, Clock, XCircle } from 'lucide-react';
+
+type DocumentStatusCount = {
+  status: string;
+  _count: { _all: number } | number;
+};
+
+type DocumentWithRelations = {
+  id: string;
+  title: string;
+  status: string;
+  createdAt: Date;
+  sender: {
+    name: string | null;
+    email: string | null;
+  } | null;
+  signers: {
+    id: string;
+  }[];
+};
 
 export default async function AdminDocumentsPage() {
   const [documents, stats] = await Promise.all([
@@ -13,7 +31,11 @@ export default async function AdminDocumentsPage() {
             email: true,
           },
         },
-        signers: true,
+        signers: {
+          select: {
+            id: true,
+          },
+        },
       },
       orderBy: {
         createdAt: 'desc',
@@ -22,16 +44,21 @@ export default async function AdminDocumentsPage() {
     }),
     prisma.document.groupBy({
       by: ['status'],
-      _count: true,
+      _count: {
+        _all: true,
+      },
     }),
   ]);
 
-  const statusStats = stats.reduce(
-    (acc, stat) => {
-      acc[stat.status] = stat._count;
+  // ✅ Type-safe reduce fix
+  const statusStats = (stats as DocumentStatusCount[]).reduce(
+    (acc: Record<string, number>, stat) => {
+      const count =
+        typeof stat._count === 'number' ? stat._count : stat._count._all;
+      acc[stat.status] = count;
       return acc;
     },
-    {} as Record<string, number>
+    {}
   );
 
   return (
@@ -71,7 +98,9 @@ export default async function AdminDocumentsPage() {
             <CheckCircle className="h-4 w-4 text-green-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{statusStats.COMPLETED || 0}</div>
+            <div className="text-2xl font-bold">
+              {statusStats.COMPLETED || 0}
+            </div>
           </CardContent>
         </Card>
 
@@ -81,7 +110,9 @@ export default async function AdminDocumentsPage() {
             <XCircle className="h-4 w-4 text-red-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{statusStats.DECLINED || 0}</div>
+            <div className="text-2xl font-bold">
+              {statusStats.DECLINED || 0}
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -104,14 +135,14 @@ export default async function AdminDocumentsPage() {
                 </tr>
               </thead>
               <tbody>
-                {documents.map((doc) => (
+                {(documents as DocumentWithRelations[]).map((doc) => (
                   <tr key={doc.id} className="border-b hover:bg-muted/50">
                     <td className="py-3 px-4 font-medium">{doc.title}</td>
                     <td className="py-3 px-4">
                       <div>
-                        <div className="text-sm">{doc.sender.name}</div>
+                        <div className="text-sm">{doc.sender?.name}</div>
                         <div className="text-xs text-muted-foreground">
-                          {doc.sender.email}
+                          {doc.sender?.email}
                         </div>
                       </div>
                     </td>

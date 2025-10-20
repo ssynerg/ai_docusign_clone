@@ -3,6 +3,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import Image from 'next/image';
 import { cn } from '@/lib/utils';
 import {
   LayoutDashboard,
@@ -31,8 +32,21 @@ export default function AdminSidebar() {
   return (
     <div className="flex flex-col w-64 bg-white border-r">
       <div className="flex items-center h-16 px-6 border-b">
-        <Shield className="h-8 w-8 text-primary" />
-        <span className="ml-2 text-xl font-bold">Admin Panel</span>
+        <div className="flex items-center space-x-2">
+          <div className="relative w-8 h-8">
+            <Image 
+              src="/synergy-logo.png" 
+              alt="Synergy Technologies Logo" 
+              fill
+              className="object-contain"
+              priority
+            />
+          </div>
+          <div>
+            <span className="text-base font-bold text-gray-900 block leading-tight">Admin Panel</span>
+            <span className="text-[10px] text-gray-500">Synergy Technologies</span>
+          </div>
+        </div>
       </div>
 
       <nav className="flex-1 px-4 py-6 space-y-2">
@@ -47,7 +61,7 @@ export default function AdminSidebar() {
               className={cn(
                 'flex items-center px-4 py-3 rounded-lg transition-colors',
                 isActive
-                  ? 'bg-primary text-primary-foreground'
+                  ? 'bg-gradient-to-r from-purple-600 to-blue-600 text-white'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground'
               )}
             >

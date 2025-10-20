@@ -1,42 +1,72 @@
-
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 
-export async function POST(request: NextRequest) {
+export async function POST(request: Request) {
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user || session.user.role !== 'SYSTEM_ADMIN') {
+    if (!session || session.user.role !== 'ADMIN') {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const body = await request.json();
+    const { name, domain, contactName, contactEmail, customPricing, notes } = body; // ✅ added contactName
+
+    // Check if domain already exists
+    const existing = await prisma.enterpriseAccount.findUnique({
+      where: { domain },
+    });
+
+    if (existing) {
       return NextResponse.json(
-        { message: 'Unauthorized' },
-        { status: 401 }
+        { error: 'An enterprise with this domain already exists' },
+        { status: 400 }
       );
     }
 
-    const data = await request.json();
-
     const enterprise = await prisma.enterpriseAccount.create({
       data: {
-        name: data.name,
-        domain: data.domain,
-        contactName: data.contactName,
-        contactEmail: data.contactEmail,
-        contactPhone: data.contactPhone || null,
-        userLimit: data.userLimit,
-        contractStartDate: data.contractStartDate || null,
-        contractEndDate: data.contractEndDate || null,
-        notes: data.notes || null,
-        customPricing: data.customPricing || null,
+        name,
+        domain,
+        contactName: contactName || "N/A", // ✅ corrected spelling
+        contactEmail,
+        customPricing: customPricing ? String(customPricing) : null, // ✅ matches schema type
+        notes,
       },
     });
 
     return NextResponse.json(enterprise);
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error creating enterprise:', error);
     return NextResponse.json(
-      { message: error.message || 'Failed to create enterprise' },
+      { error: 'Failed to create enterprise' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function GET(request: Request) {
+  try {
+    const session = await getServerSession(authOptions);
+
+    if (!session || session.user.role !== 'ADMIN') {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const enterprises = await prisma.enterpriseAccount.findMany({
+      include: {
+        _count: { select: { users: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return NextResponse.json(enterprises);
+  } catch (error) {
+    console.error('Error fetching enterprises:', error);
+    return NextResponse.json(
+      { error: 'Failed to fetch enterprises' },
       { status: 500 }
     );
   }

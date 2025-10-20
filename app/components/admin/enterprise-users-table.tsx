@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button } from '@/app/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { toast } from 'react-hot-toast';
 import { UserX, Shield } from 'lucide-react';
 

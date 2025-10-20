@@ -1,29 +1,30 @@
-
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 
-// This endpoint should be called monthly (via a cron job) to calculate affiliate earnings
+/**
+ * This endpoint should be called weekly (via a cron job)
+ * to calculate affiliate earnings for all active referrals.
+ */
 export async function GET(request: Request) {
   try {
-    // Verify this is being called from a cron job or admin
+    // Verify authorization (cron or admin)
     const authHeader = request.headers.get("authorization");
     if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const now = new Date();
-    const currentMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const weekStart = getStartOfWeek(now);
+    const weekEnd = getEndOfWeek(now);
 
-    // Get all users who have active referrals
+    // Get all users who have active referrals with active paid subscriptions
     const usersWithReferrals = await prisma.user.findMany({
       where: {
         referrals: {
           some: {
             subscription: {
               status: "ACTIVE",
-              tier: {
-                not: "FREE",
-              },
+              tier: { not: "FREE" },
             },
           },
         },
@@ -33,14 +34,10 @@ export async function GET(request: Request) {
           where: {
             subscription: {
               status: "ACTIVE",
-              tier: {
-                not: "FREE",
-              },
+              tier: { not: "FREE" },
             },
           },
-          include: {
-            subscription: true,
-          },
+          include: { subscription: true },
         },
       },
     });
@@ -50,30 +47,31 @@ export async function GET(request: Request) {
 
     for (const user of usersWithReferrals) {
       for (const referral of user.referrals) {
-        // Check if we already created an earning for this referral this month
+        // Check if earning already exists for this referral this week
         const existingEarning = await prisma.affiliateEarning.findUnique({
           where: {
-            affiliateId_referredUserId_month: {
+            affiliateId_referredUserId_weekStart: {
               affiliateId: user.id,
               referredUserId: referral.id,
-              month: currentMonth,
+              weekStart,
             },
           },
         });
 
         if (!existingEarning) {
-          // Create earning record ($2 per referral per month)
+          // Create new earning ($2 per active referral per week)
           await prisma.affiliateEarning.create({
             data: {
               affiliateId: user.id,
               referredUserId: referral.id,
               amount: 2.0,
-              month: currentMonth,
+              weekStart,
+              weekEnd,
               isPaid: false,
             },
           });
 
-          // Update user's pending and total earnings
+          // Update totals
           await prisma.user.update({
             where: { id: user.id },
             data: {
@@ -91,10 +89,11 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       message: `Created ${totalEarningsCreated} earnings totaling $${totalAmount.toFixed(2)}`,
-      month: currentMonth.toISOString(),
+      weekStart: weekStart.toISOString(),
+      weekEnd: weekEnd.toISOString(),
     });
   } catch (error) {
-    console.error("Error calculating earnings:", error);
+    console.error("Error calculating affiliate earnings:", error);
     return NextResponse.json(
       { error: "Failed to calculate earnings" },
       { status: 500 }
@@ -102,7 +101,9 @@ export async function GET(request: Request) {
   }
 }
 
-// Allow manual triggering by admins
+/**
+ * Manual trigger (admin override)
+ */
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -112,11 +113,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Call the GET handler with a fake request that has the correct auth
+    // Fake a cron request
     const fakeRequest = new Request(request.url, {
-      headers: {
-        authorization: `Bearer ${process.env.CRON_SECRET}`,
-      },
+      headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
     });
 
     return GET(fakeRequest);
@@ -127,4 +126,24 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
+}
+
+/**
+ * Helpers
+ */
+function getStartOfWeek(date: Date) {
+  const d = new Date(date);
+  const day = d.getUTCDay();
+  const diff = d.getUTCDate() - day + (day === 0 ? -6 : 1);
+  const start = new Date(d.setUTCDate(diff));
+  start.setUTCHours(0, 0, 0, 0);
+  return start;
+}
+
+function getEndOfWeek(date: Date) {
+  const start = getStartOfWeek(date);
+  const end = new Date(start);
+  end.setUTCDate(start.getUTCDate() + 6);
+  end.setUTCHours(23, 59, 59, 999);
+  return end;
 }

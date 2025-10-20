@@ -3,29 +3,25 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
-import { Button } from '@/app/components/ui/button';
-import { Input } from '@/app/components/ui/input';
-import { Label } from '@/app/components/ui/label';
-import { Textarea } from '@/app/components/ui/textarea';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { useToast } from '@/hooks/use-toast';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
-import { toast } from 'react-hot-toast';
 
 export default function CreateEnterprisePage() {
   const router = useRouter();
+  const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
     domain: '',
-    contactName: '',
     contactEmail: '',
-    contactPhone: '',
-    userLimit: '10',
-    contractStartDate: '',
-    contractEndDate: '',
-    notes: '',
     customPricing: '',
+    notes: '',
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -38,193 +34,117 @@ export default function CreateEnterprisePage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...formData,
-          userLimit: parseInt(formData.userLimit),
-          contractStartDate: formData.contractStartDate || null,
-          contractEndDate: formData.contractEndDate || null,
+          customPricing: formData.customPricing ? parseFloat(formData.customPricing) : null,
         }),
       });
 
-      if (response.ok) {
-        toast.success('Enterprise account created successfully');
-        router.push('/admin/enterprises');
-      } else {
-        const error = await response.json();
-        toast.error(error.message || 'Failed to create enterprise account');
+      if (!response.ok) {
+        throw new Error('Failed to create enterprise');
       }
+
+      toast({
+        title: 'Success',
+        description: 'Enterprise created successfully',
+      });
+
+      router.push('/admin/enterprises');
     } catch (error) {
-      toast.error('An error occurred');
+      toast({
+        title: 'Error',
+        description: 'Failed to create enterprise',
+        variant: 'destructive',
+      });
     } finally {
       setLoading(false);
     }
   };
 
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
-  ) => {
-    setFormData((prev) => ({
-      ...prev,
-      [e.target.name]: e.target.value,
-    }));
-  };
-
   return (
-    <div className="space-y-6">
-      <div className="flex items-center space-x-4">
-        <Link href="/admin/enterprises">
-          <Button variant="ghost" size="sm">
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back
-          </Button>
-        </Link>
-        <div>
-          <h1 className="text-3xl font-bold">Create Enterprise Account</h1>
-          <p className="text-muted-foreground mt-1">
-            Add a new enterprise customer to the platform
-          </p>
-        </div>
-      </div>
+    <div className="p-8">
+      <Link href="/admin/enterprises">
+        <Button variant="ghost" className="mb-4">
+          <ArrowLeft className="h-4 w-4 mr-2" />
+          Back to Enterprises
+        </Button>
+      </Link>
 
-      <Card>
+      <Card className="max-w-2xl">
         <CardHeader>
-          <CardTitle>Enterprise Details</CardTitle>
+          <CardTitle>Create Enterprise Account</CardTitle>
+          <CardDescription>Add a new enterprise customer to the platform</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="grid gap-6 md:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="name">Company Name *</Label>
-                <Input
-                  id="name"
-                  name="name"
-                  value={formData.name}
-                  onChange={handleChange}
-                  required
-                  placeholder="Acme Corporation"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="domain">Corporate Domain *</Label>
-                <Input
-                  id="domain"
-                  name="domain"
-                  value={formData.domain}
-                  onChange={handleChange}
-                  required
-                  placeholder="acme.com"
-                  pattern="[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}"
-                />
-                <p className="text-xs text-muted-foreground">
-                  Only emails from this domain can join this enterprise
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="contactName">Contact Name *</Label>
-                <Input
-                  id="contactName"
-                  name="contactName"
-                  value={formData.contactName}
-                  onChange={handleChange}
-                  required
-                  placeholder="John Doe"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="contactEmail">Contact Email *</Label>
-                <Input
-                  id="contactEmail"
-                  name="contactEmail"
-                  type="email"
-                  value={formData.contactEmail}
-                  onChange={handleChange}
-                  required
-                  placeholder="john@acme.com"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="contactPhone">Contact Phone</Label>
-                <Input
-                  id="contactPhone"
-                  name="contactPhone"
-                  type="tel"
-                  value={formData.contactPhone}
-                  onChange={handleChange}
-                  placeholder="+1 (555) 123-4567"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="userLimit">User Limit *</Label>
-                <Input
-                  id="userLimit"
-                  name="userLimit"
-                  type="number"
-                  min="1"
-                  value={formData.userLimit}
-                  onChange={handleChange}
-                  required
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="contractStartDate">Contract Start Date</Label>
-                <Input
-                  id="contractStartDate"
-                  name="contractStartDate"
-                  type="date"
-                  value={formData.contractStartDate}
-                  onChange={handleChange}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="contractEndDate">Contract End Date</Label>
-                <Input
-                  id="contractEndDate"
-                  name="contractEndDate"
-                  type="date"
-                  value={formData.contractEndDate}
-                  onChange={handleChange}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="customPricing">Custom Pricing Details</Label>
-              <Textarea
-                id="customPricing"
-                name="customPricing"
-                value={formData.customPricing}
-                onChange={handleChange}
-                placeholder="Enter any custom pricing arrangements..."
-                rows={3}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <Label htmlFor="name">Enterprise Name *</Label>
+              <Input
+                id="name"
+                required
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                placeholder="Acme Corporation"
               />
             </div>
 
-            <div className="space-y-2">
+            <div>
+              <Label htmlFor="domain">Email Domain *</Label>
+              <Input
+                id="domain"
+                required
+                value={formData.domain}
+                onChange={(e) => setFormData({ ...formData, domain: e.target.value })}
+                placeholder="acme.com"
+              />
+              <p className="text-sm text-gray-500 mt-1">
+                Users with this email domain will automatically be assigned to this enterprise
+              </p>
+            </div>
+
+            <div>
+              <Label htmlFor="contactEmail">Contact Email *</Label>
+              <Input
+                id="contactEmail"
+                type="email"
+                required
+                value={formData.contactEmail}
+                onChange={(e) => setFormData({ ...formData, contactEmail: e.target.value })}
+                placeholder="contact@acme.com"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="customPricing">Custom Pricing ($/month)</Label>
+              <Input
+                id="customPricing"
+                type="number"
+                step="0.01"
+                value={formData.customPricing}
+                onChange={(e) => setFormData({ ...formData, customPricing: e.target.value })}
+                placeholder="99.99"
+              />
+              <p className="text-sm text-gray-500 mt-1">Leave empty for standard Enterprise pricing</p>
+            </div>
+
+            <div>
               <Label htmlFor="notes">Notes</Label>
               <Textarea
                 id="notes"
-                name="notes"
                 value={formData.notes}
-                onChange={handleChange}
-                placeholder="Any additional notes about this enterprise..."
+                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                placeholder="Additional notes about this enterprise..."
                 rows={4}
               />
             </div>
 
-            <div className="flex justify-end space-x-4">
+            <div className="flex gap-4">
+              <Button type="submit" disabled={loading}>
+                {loading ? 'Creating...' : 'Create Enterprise'}
+              </Button>
               <Link href="/admin/enterprises">
                 <Button type="button" variant="outline">
                   Cancel
                 </Button>
               </Link>
-              <Button type="submit" disabled={loading}>
-                {loading ? 'Creating...' : 'Create Enterprise Account'}
-              </Button>
             </div>
           </form>
         </CardContent>

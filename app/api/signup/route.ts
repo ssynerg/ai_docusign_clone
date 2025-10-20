@@ -7,7 +7,7 @@ import { UserRole, SubscriptionTier } from "@prisma/client";
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { email, password, firstName, lastName, companyName, role = 'SENDER' } = body;
+    const { email, password, firstName, lastName, companyName, role = 'SENDER', referralCode } = body;
 
     if (!email || !password || !firstName || !lastName) {
       return NextResponse.json(
@@ -31,47 +31,38 @@ export async function POST(request: NextRequest) {
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 12);
 
-    // Check if email domain matches any enterprise account
+    // Check if email domain matches any enterprise
     const emailDomain = email.split('@')[1];
     const enterprise = await prisma.enterpriseAccount.findUnique({
-      where: { 
-        domain: emailDomain,
-        isActive: true 
-      }
+      where: { domain: emailDomain, isActive: true }
     });
 
-    let userRole: UserRole = role as UserRole;
-    let enterpriseId: string | undefined = undefined;
-    let pricingOverride = false;
-    let defaultTier: SubscriptionTier = 'FREE';
-
-    // If email matches an enterprise domain
-    if (enterprise) {
-      // Check if enterprise has reached user limit
-      if (enterprise.currentUserCount >= enterprise.userLimit) {
-        return NextResponse.json(
-          { error: `Enterprise has reached maximum user limit of ${enterprise.userLimit}` },
-          { status: 400 }
-        );
-      }
-
-      // Assign to enterprise
-      userRole = 'CORPORATE';
-      enterpriseId = enterprise.id;
-      pricingOverride = true; // Enterprise users don't get charged
-      defaultTier = 'ENTERPRISE';
-
-      // Increment enterprise user count
-      await prisma.enterpriseAccount.update({
-        where: { id: enterprise.id },
-        data: {
-          currentUserCount: enterprise.currentUserCount + 1
-        }
+    // Check referral code
+    let referrerId = null;
+    if (referralCode) {
+      const referrer = await prisma.user.findUnique({
+        where: { referralCode }
       });
-    } else {
-      // Regular user - determine tier based on role
-      if (role === 'ADMIN') defaultTier = 'ENTERPRISE';
+      
+      if (referrer) {
+        referrerId = referrer.id;
+      }
     }
+
+    // Determine subscription tier based on role and enterprise
+    let defaultTier: SubscriptionTier = 'FREE';
+    let trialDays = 7; // 7 days for BASIC tier
+    
+    if (enterprise) {
+      defaultTier = 'ENTERPRISE';
+      trialDays = 0; // No trial for enterprise users
+    } else if (role === 'ADMIN') {
+      defaultTier = 'ENTERPRISE';
+      trialDays = 0;
+    }
+
+    // Generate referral code for new user
+    const newReferralCode = `${email.split('@')[0]}_${Math.random().toString(36).substring(2, 8)}`.toUpperCase();
 
     // Create user with subscription
     const user = await prisma.user.create({
@@ -81,15 +72,17 @@ export async function POST(request: NextRequest) {
         firstName,
         lastName,
         name: `${firstName} ${lastName}`,
-        companyName: enterprise?.name || companyName,
-        role: userRole,
-        enterpriseId,
-        pricingOverride,
+        companyName,
+        role: role as UserRole,
+        tier: defaultTier,
+        enterpriseId: enterprise?.id,
+        referredById: referrerId,
+        referralCode: newReferralCode,
         subscription: {
           create: {
             tier: defaultTier,
-            status: enterprise ? 'ACTIVE' : 'TRIAL',
-            trialEndsAt: enterprise ? null : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days trial for non-enterprise
+            status: trialDays > 0 ? 'TRIAL' : 'ACTIVE',
+            trialEndsAt: trialDays > 0 ? new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000) : null
           }
         }
       },

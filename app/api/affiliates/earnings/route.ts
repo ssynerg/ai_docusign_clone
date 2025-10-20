@@ -1,4 +1,3 @@
-
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -7,7 +6,7 @@ import { prisma } from "@/lib/db";
 export async function GET() {
   try {
     const session = await getServerSession(authOptions);
-    
+
     if (!session?.user?.email) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -20,13 +19,10 @@ export async function GET() {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
+    // Use weekStart for ordering since month field was removed
     const earnings = await prisma.affiliateEarning.findMany({
-      where: {
-        affiliateId: user.id,
-      },
-      orderBy: {
-        month: "desc",
-      },
+      where: { affiliateId: user.id },
+      orderBy: { weekStart: "desc" },
     });
 
     // Get referred user details for each earning
@@ -38,10 +34,12 @@ export async function GET() {
 
         return {
           id: earning.id,
-          month: earning.month.toISOString(),
+          weekStart: earning.weekStart.toISOString(),
+          weekEnd: earning.weekEnd.toISOString(),
           amount: earning.amount,
           isPaid: earning.isPaid,
-          referredUserName: referredUser?.name || referredUser?.email || "Unknown",
+          referredUserName:
+            referredUser?.name || referredUser?.email || "Unknown",
           referredUserEmail: referredUser?.email || "Unknown",
         };
       })
