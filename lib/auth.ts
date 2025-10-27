@@ -1,74 +1,93 @@
-
 import { NextAuthOptions } from "next-auth";
 import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { prisma } from "@/lib/db";
 import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import { UserRole, SubscriptionTier, SubscriptionStatus } from "@prisma/client";
 
 export const authOptions: NextAuthOptions = {
   adapter: PrismaAdapter(prisma),
+
   providers: [
     CredentialsProvider({
-      name: "credentials",
+      name: "Credentials",
       credentials: {
         email: { label: "Email", type: "email" },
-        password: { label: "Password", type: "password" }
+        password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) {
-          throw new Error("Invalid credentials");
-        }
+        if (!credentials?.email || !credentials?.password)
+          throw new Error("Missing credentials");
 
         const user = await prisma.user.findUnique({
           where: { email: credentials.email },
-          include: { subscription: true }
+          include: { subscription: true },
         });
+        if (!user || !user.password) throw new Error("User not found");
 
-        if (!user?.password) {
-          throw new Error("User not found");
-        }
+        const valid = await bcrypt.compare(credentials.password, user.password);
+        if (!valid) throw new Error("Invalid password");
 
-        const isPasswordValid = await bcrypt.compare(credentials.password, user.password);
-
-        if (!isPasswordValid) {
-          throw new Error("Invalid password");
-        }
-
+        // Return exactly what NextAuth expects as a "User" object
         return {
           id: user.id,
           email: user.email,
-          name: user.name || undefined,
-          role: user.role,
-          subscription: user.subscription ? {
-            tier: user.subscription.tier,
-            status: user.subscription.status,
-            currentPeriodEnd: user.subscription.currentPeriodEnd
-          } : undefined
-        } as any;
-      }
-    })
+          name: user.name ?? null,
+          role: user.role as UserRole,
+          subscription: user.subscription
+            ? {
+                tier: user.subscription.tier as SubscriptionTier,
+                status: user.subscription.status as SubscriptionStatus,
+                currentPeriodEnd: user.subscription.currentPeriodEnd ?? null,
+              }
+            : undefined, // ✅ not null
+        };
+      },
+    }),
   ],
-  session: {
-    strategy: "jwt"
-  },
+
+  session: { strategy: "jwt" },
+
   callbacks: {
     async jwt({ token, user }) {
       if (user) {
+        token.userId = user.id;
+        token.email = user.email;
         token.role = user.role;
         token.subscription = user.subscription;
+
+        // Always issue a fresh JWT
+        token.accessToken = jwt.sign(
+          {
+            userId: user.id,
+            email: user.email,
+            role: user.role,
+          },
+          process.env.NEXTAUTH_SECRET!,
+          { expiresIn: "1h" }
+        );
       }
       return token;
     },
-    async session({ token, session }) {
+
+    async session({ session, token }) {
       if (token) {
-        session.user.id = token.sub!;
-        session.user.role = token.role as any;
-        session.user.subscription = token.subscription as any;
+        session.user = {
+          id: token.userId as string,
+          email: token.email as string,
+          role: token.role as UserRole,
+          subscription: token.subscription as any,
+        };
+        session.accessToken = token.accessToken as string;
       }
       return session;
-    }
+    },
   },
+
   pages: {
-    signIn: "/auth/login"
-  }
+    signIn: "/auth/login",
+  },
+
+  secret: process.env.NEXTAUTH_SECRET,
 };

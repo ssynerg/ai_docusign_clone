@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -8,12 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { 
-  Search, 
-  Filter, 
-  FileText, 
-  Download, 
-  Eye, 
+import {
+  Search,
+  Filter,
+  FileText,
+  Download,
+  Eye,
   MoreVertical,
   Upload,
   Clock,
@@ -37,12 +36,16 @@ import {
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
 
+// -----------------------------
+// Type Definitions
+// -----------------------------
 interface Document {
   id: string;
   title: string;
   status: string;
   createdAt: string;
   updatedAt: string;
+  aiSummary?: string | null;
   sender: {
     name: string;
     email: string;
@@ -54,6 +57,9 @@ interface Document {
   }>;
 }
 
+// -----------------------------
+// Main Component
+// -----------------------------
 export default function DocumentsPage() {
   const { data: session, status } = useSession() || {};
   const router = useRouter();
@@ -61,7 +67,11 @@ export default function DocumentsPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [analyzing, setAnalyzing] = useState<string | null>(null);
 
+  // -----------------------------
+  // Fetch documents
+  // -----------------------------
   useEffect(() => {
     if (status === 'unauthenticated') {
       router.push('/auth/login');
@@ -84,6 +94,9 @@ export default function DocumentsPage() {
     }
   };
 
+  // -----------------------------
+  // Helpers for UI
+  // -----------------------------
   const getStatusIcon = (status: string) => {
     switch (status) {
       case 'COMPLETED':
@@ -111,12 +124,51 @@ export default function DocumentsPage() {
     );
   };
 
+  // -----------------------------
+  // AI Document Analysis
+  // -----------------------------
+  const analyzeDocument = async (docId: string) => {
+    try {
+      setAnalyzing(docId);
+      const formData = new FormData();
+      formData.append('documentId', docId);
+
+      const res = await fetch('/api/documents/analyze', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const data = await res.json();
+
+      if (data?.result) {
+        setDocuments((prev) =>
+          prev.map((d) =>
+            d.id === docId ? { ...d, aiSummary: data.result } : d
+          )
+        );
+      } else {
+        alert('❌ AI Analysis failed.');
+      }
+    } catch (err) {
+      console.error('AI analysis error:', err);
+      alert('❌ Analysis request failed.');
+    } finally {
+      setAnalyzing(null);
+    }
+  };
+
+  // -----------------------------
+  // Filtered View
+  // -----------------------------
   const filteredDocuments = documents.filter(doc => {
     const matchesSearch = doc.title.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesStatus = statusFilter === 'all' || doc.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
 
+  // -----------------------------
+  // Render
+  // -----------------------------
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -180,7 +232,7 @@ export default function DocumentsPage() {
               <FileText className="w-12 h-12 text-gray-400 mx-auto mb-4" />
               <h3 className="text-lg font-medium text-gray-900 mb-2">No documents found</h3>
               <p className="text-gray-600 mb-6">
-                {searchQuery || statusFilter !== 'all' 
+                {searchQuery || statusFilter !== 'all'
                   ? 'Try adjusting your filters'
                   : 'Get started by uploading your first document'
                 }
@@ -218,8 +270,17 @@ export default function DocumentsPage() {
                         <p>Signers: {doc.signers.length} | Signed: {doc.signers.filter(s => s.status === 'SIGNED').length}</p>
                         <p>Created {formatDistanceToNow(new Date(doc.createdAt), { addSuffix: true })}</p>
                       </div>
+
+                      {/* Inline AI Summary */}
+                      {doc.aiSummary && (
+                        <div className="mt-3 border-t pt-2 text-sm bg-gray-50 rounded p-2">
+                          <strong>AI Summary:</strong>
+                          <div className="whitespace-pre-line text-gray-800">{doc.aiSummary}</div>
+                        </div>
+                      )}
                     </div>
                   </div>
+
                   <div className="flex items-center space-x-2">
                     <Link href={`/dashboard/documents/${doc.id}`}>
                       <Button variant="outline" size="sm">
@@ -227,6 +288,24 @@ export default function DocumentsPage() {
                         View
                       </Button>
                     </Link>
+
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={!!analyzing}
+                      onClick={() => analyzeDocument(doc.id)}
+                    >
+                      {analyzing === doc.id ? (
+                        <>
+                          <Clock className="w-4 h-4 mr-2 animate-spin" /> Analyzing...
+                        </>
+                      ) : (
+                        <>
+                          <FileText className="w-4 h-4 mr-2" /> Analyze
+                        </>
+                      )}
+                    </Button>
+
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="sm">

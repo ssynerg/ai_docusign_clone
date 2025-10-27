@@ -246,3 +246,21 @@ export function getStorageInfo() {
     backupEnabled: ENABLE_S3_BACKUP
   };
 }
+// Add this near the bottom of lib/storage.ts
+export async function getFileFromStorage(filePath: string) {
+  // Hybrid storage logic
+  // Adjust based on your existing storage system (local/S3/hybrid)
+  if (process.env.STORAGE_MODE === "s3") {
+    const { getS3File } = await import("./s3");
+    return await getS3File(filePath);
+  } else {
+    // Default local
+    const fs = await import("fs/promises");
+    const fullPath = `${process.env.LOCAL_STORAGE_PATH}/${filePath}`;
+    return await fs.readFile(fullPath);
+  }
+}
+// keep near the bottom of lib/storage.ts
+export async function getFile(filePath: string): Promise<Buffer> {
+  return await getFileFromStorage(filePath);
+}

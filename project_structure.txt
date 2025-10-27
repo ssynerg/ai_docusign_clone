@@ -1,0 +1,161 @@
+.
+├── AFFILIATE_SYSTEM.md
+├── AFFILIATE_SYSTEM.pdf
+├── AI_FEATURES_GUIDE.md
+├── HYBRID_STORAGE_SETUP.md
+├── PROJECT_STRUCTURE.md
+├── PROJECT_STRUCTURE.pdf
+├── README.md
+├── S3_SETUP_INSTRUCTIONS.md
+├── S3_SETUP_INSTRUCTIONS.pdf
+├── app
+│   ├── admin
+│   │   ├── affiliates
+│   │   ├── documents
+│   │   ├── enterprises
+│   │   ├── layout.tsx
+│   │   ├── page.tsx
+│   │   ├── settings
+│   │   └── users
+│   ├── api
+│   │   ├── admin
+│   │   ├── affiliates
+│   │   ├── auth
+│   │   ├── cron
+│   │   ├── dashboard
+│   │   ├── documents
+│   │   ├── files
+│   │   └── signup
+│   ├── auth
+│   │   ├── login
+│   │   └── signup
+│   ├── components
+│   │   ├── admin
+│   │   └── documents
+│   ├── dashboard
+│   │   ├── affiliates
+│   │   ├── analytics
+│   │   ├── billing
+│   │   ├── documents
+│   │   ├── page.tsx
+│   │   ├── profile
+│   │   ├── settings
+│   │   ├── sign
+│   │   ├── signers
+│   │   └── templates
+│   ├── globals.css
+│   ├── layout.tsx
+│   └── page.tsx
+├── build
+├── components
+│   ├── admin
+│   │   ├── admin-sidebar.tsx
+│   │   ├── enterprise-list.tsx
+│   │   └── user-management-table.tsx
+│   ├── auth
+│   │   ├── login-form.tsx
+│   │   └── signup-form.tsx
+│   ├── dashboard
+│   │   ├── dashboard-content.tsx
+│   │   ├── dashboard-header.tsx
+│   │   ├── dashboard-stats.tsx
+│   │   ├── quick-actions.tsx
+│   │   ├── recent-documents.tsx
+│   │   └── sidebar.tsx
+│   ├── landing
+│   │   └── landing-page.tsx
+│   ├── providers.tsx
+│   ├── theme-provider.tsx
+│   └── ui
+│       ├── accordion.tsx
+│       ├── alert-dialog.tsx
+│       ├── alert.tsx
+│       ├── aspect-ratio.tsx
+│       ├── avatar.tsx
+│       ├── badge.tsx
+│       ├── breadcrumb.tsx
+│       ├── button.tsx
+│       ├── calendar.tsx
+│       ├── card.tsx
+│       ├── carousel.tsx
+│       ├── checkbox.tsx
+│       ├── collapsible.tsx
+│       ├── command.tsx
+│       ├── context-menu.tsx
+│       ├── date-range-picker.tsx
+│       ├── dialog.tsx
+│       ├── drawer.tsx
+│       ├── dropdown-menu.tsx
+│       ├── form.tsx
+│       ├── hover-card.tsx
+│       ├── input-otp.tsx
+│       ├── input.tsx
+│       ├── label.tsx
+│       ├── menubar.tsx
+│       ├── navigation-menu.tsx
+│       ├── pagination.tsx
+│       ├── popover.tsx
+│       ├── progress.tsx
+│       ├── radio-group.tsx
+│       ├── resizable.tsx
+│       ├── scroll-area.tsx
+│       ├── select.tsx
+│       ├── separator.tsx
+│       ├── sheet.tsx
+│       ├── skeleton.tsx
+│       ├── slider.tsx
+│       ├── sonner.tsx
+│       ├── switch.tsx
+│       ├── table.tsx
+│       ├── tabs.tsx
+│       ├── task-card.tsx
+│       ├── textarea.tsx
+│       ├── toast.tsx
+│       ├── toaster.tsx
+│       ├── toggle-group.tsx
+│       ├── toggle.tsx
+│       ├── tooltip.tsx
+│       └── use-toast.ts
+├── components.json
+├── hooks
+│   └── use-toast.ts
+├── lib
+│   ├── auth.ts
+│   ├── aws-config.ts
+│   ├── db.ts
+│   ├── ocr-utils.ts
+│   ├── prisma.ts
+│   ├── s3.ts
+│   ├── storage.ts
+│   ├── stripe.ts
+│   ├── subscription-limits.ts
+│   ├── types.ts
+│   └── utils.ts
+├── next
+├── next-env.d.ts
+├── next.config.js
+├── package-lock.json
+├── package.json
+├── postcss.config.js
+├── prisma
+│   ├── migrations
+│   │   ├── 20251020122719_init
+│   │   ├── 20251020151101_update_document_field_assignment
+│   │   └── migration_lock.toml
+│   ├── schema.prisma
+│   └── schema.prisma.bak
+├── project_structure.txt
+├── public
+│   ├── favicon.svg
+│   └── synergy-logo.png
+├── scripts
+│   ├── seed-affiliates.ts
+│   └── seed.ts
+├── tailwind.config.ts
+├── tsconfig.json
+├── tsconfig.tsbuildinfo
+├── types
+│   └── next-auth.d.ts
+└── vercel.json
+
+48 directories, 111 files

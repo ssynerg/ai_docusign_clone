@@ -54,7 +54,7 @@ model User {
   lastName           String?
   companyName        String?
   role               UserRole           @default(SENDER)
-  tier               String?            // ← added for subscription tier display
+  tier               String?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
   stripeCustomerId   String?            @unique
@@ -129,52 +129,60 @@ model Document {
   sender           User             @relation("DocumentSender", fields: [senderId], references: [id])
   template         Template?        @relation(fields: [templateId], references: [id])
   notifications    Notification[]
-
+  aiAnalysis       String?            
+  aiSummary        String?          
+  aiKeywords       String[]        
+  aiAnalyzedAt     DateTime?        
+  aiFullAnalysis   String?
+  aiDetectedAt     DateTime?
   @@map("documents")
 }
 
 model DocumentSigner {
-  id            String       @id @default(cuid())
-  documentId    String
-  userId        String?
-  email         String
-  name          String
-  order         Int          @default(0)
-  status        SignerStatus @default(PENDING)
-  signedAt      DateTime?
-  declinedAt    DateTime?
-  reminderCount Int          @default(0)
-  lastReminder  DateTime?
-  signatureData Json?
-  ipAddress     String?
-  userAgent     String?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  auditLogs     AuditLog[]
-  document      Document     @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  user          User?        @relation(fields: [userId], references: [id])
+  id              String          @id @default(cuid())
+  documentId      String
+  userId          String?
+  email           String
+  name            String
+  order           Int             @default(0)
+  status          SignerStatus    @default(PENDING)
+  signedAt        DateTime?
+  declinedAt      DateTime?
+  reminderCount   Int             @default(0)
+  lastReminder    DateTime?
+  signatureData   Json?
+  ipAddress       String?
+  userAgent       String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  auditLogs       AuditLog[]
+  document_fields DocumentField[]
+  document        Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user            User?           @relation(fields: [userId], references: [id])
 
   @@unique([documentId, email])
   @@map("document_signers")
 }
 
 model DocumentField {
-  id         String    @id @default(cuid())
-  documentId String
-  assignedTo String
-  fieldType  FieldType
-  label      String
-  required   Boolean   @default(true)
-  pageNumber Int
-  x          Float
-  y          Float
-  width      Float
-  height     Float
-  value      String?
-  options    Json?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
-  document   Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  id               String          @id @default(cuid())
+  documentId       String
+  signerId         String?
+  fieldType        FieldType
+  label            String
+  required         Boolean         @default(true)
+  pageNumber       Int?
+  x                Float
+  y                Float
+  width            Float
+  height           Float
+  value            String?
+  options          Json?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  assignedToId     String?
+  document_signers DocumentSigner? @relation(fields: [assignedToId], references: [id])
+  document         Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
 
   @@map("document_fields")
 }
@@ -247,7 +255,7 @@ model EnterpriseAccount {
   contractEndDate   DateTime?
   isActive          Boolean   @default(true)
   notes             String?
-  customPricing     String?   // fixed type mismatch (was number)
+  customPricing     String?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
   users             User[]
@@ -260,8 +268,8 @@ model AffiliateEarning {
   affiliateId    String
   referredUserId String
   amount         Float
-  weekStart      DateTime         // added to match TS usage
-  weekEnd        DateTime         // added to match TS usage
+  weekStart      DateTime
+  weekEnd        DateTime
   isPaid         Boolean          @default(false)
   payoutId       String?
   createdAt      DateTime         @default(now())
@@ -274,21 +282,21 @@ model AffiliateEarning {
 }
 
 model AffiliatePayout {
-  id             String             @id @default(cuid())
-  userId         String
-  amount         Float
-  weekStart      DateTime           // added to match TS usage
-  weekEnd        DateTime           // added to match TS usage
-  payoutMethod   String?
-  status         PayoutStatus       @default(PENDING)
-  failureReason  String?            // added
-  transactionId  String?
-  notes          String?
-  processedAt    DateTime?
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
-  earnings       AffiliateEarning[]
-  user           User               @relation(fields: [userId], references: [id])
+  id            String             @id @default(cuid())
+  userId        String
+  amount        Float
+  weekStart     DateTime
+  weekEnd       DateTime
+  payoutMethod  String?
+  status        PayoutStatus       @default(PENDING)
+  failureReason String?
+  transactionId String?
+  notes         String?
+  processedAt   DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  earnings      AffiliateEarning[]
+  user          User               @relation(fields: [userId], references: [id])
 
   @@map("affiliate_payouts")
 }

@@ -1,6 +1,10 @@
 /// <reference types="next-auth" />
 
-import { UserRole, SubscriptionTier, SubscriptionStatus } from "@prisma/client";
+import {
+  UserRole,
+  SubscriptionTier,
+  SubscriptionStatus,
+} from "@prisma/client";
 import { DefaultSession, DefaultUser } from "next-auth";
 
 declare module "next-auth" {
@@ -17,6 +21,7 @@ declare module "next-auth" {
         currentPeriodEnd?: Date | null;
       };
     } & DefaultSession["user"];
+    accessToken?: string; // ✅ added for JWT access token support
   }
 
   interface User extends DefaultUser {
@@ -35,6 +40,8 @@ declare module "next-auth" {
 
 declare module "next-auth/jwt" {
   interface JWT {
+    userId?: string;
+    email?: string;
     role: UserRole;
     referralCode?: string;
     subscription?: {
@@ -42,5 +49,6 @@ declare module "next-auth/jwt" {
       status: SubscriptionStatus;
       currentPeriodEnd?: Date | null;
     };
+    accessToken?: string; // ✅ added so your callbacks compile cleanly
   }
 }
