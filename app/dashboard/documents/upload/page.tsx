@@ -1,9 +1,9 @@
 "use client";
 
-export const dynamic = "force-dynamic"; // disable prerendering at build time
+export const dynamic = "force-dynamic"; // ensure runtime evaluation, no prerender
 
 import nextDynamic from "next/dynamic";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -30,16 +30,18 @@ import Link from "next/link";
 import { toast } from "react-hot-toast";
 import Draggable from "react-draggable";
 
-// ✅ Client-only React-PDF imports
-const Document = nextDynamic(() => import("react-pdf").then(m => m.Document), { ssr: false });
-const Page = nextDynamic(() => import("react-pdf").then(m => m.Page), { ssr: false });
+// ✅ Dynamic imports for client-only React PDF components
+const Document = nextDynamic(() => import("react-pdf").then((m) => m.Document), {
+  ssr: false,
+});
+const Page = nextDynamic(() => import("react-pdf").then((m) => m.Page), {
+  ssr: false,
+});
 
-// ✅ Configure pdf.js worker only in browser
-let pdfjs: any;
+// ✅ Configure pdf.js worker (local copy for production)
 if (typeof window !== "undefined") {
-  import("react-pdf").then(({ pdfjs: _pdfjs }) => {
-    pdfjs = _pdfjs;
-    pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js`;
+  import("react-pdf").then(({ pdfjs }) => {
+    pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.js"; // Served from /public
   });
 }
 
@@ -66,7 +68,8 @@ export default function UploadDocumentPage() {
   };
 
   const addSigner = () => setSigners([...signers, { email: "", name: "" }]);
-  const removeSigner = (i: number) => setSigners(signers.filter((_, idx) => idx !== i));
+  const removeSigner = (i: number) =>
+    setSigners(signers.filter((_, idx) => idx !== i));
   const updateSigner = (i: number, field: "email" | "name", val: string) =>
     setSigners(signers.map((s, idx) => (idx === i ? { ...s, [field]: val } : s)));
 
@@ -74,7 +77,8 @@ export default function UploadDocumentPage() {
     e.preventDefault();
     if (!file) return toast.error("Please select a file to upload");
     if (!title.trim()) return toast.error("Please provide a title");
-    if (signers.some(s => !s.email.trim())) return toast.error("All signers need emails");
+    if (signers.some((s) => !s.email.trim()))
+      return toast.error("All signers need emails");
 
     setUploading(true);
     try {
@@ -84,7 +88,11 @@ export default function UploadDocumentPage() {
       formData.append("description", description);
       formData.append("signers", JSON.stringify(signers));
 
-      const res = await fetch("/api/documents/upload", { method: "POST", body: formData });
+      const res = await fetch("/api/documents/upload", {
+        method: "POST",
+        body: formData,
+      });
+
       if (!res.ok) {
         const err = await res.json();
         throw new Error(err.error || "Upload failed");
@@ -163,7 +171,7 @@ export default function UploadDocumentPage() {
             </CardContent>
           </Card>
 
-          {/* Title / Desc */}
+          {/* Title / Description */}
           <Card>
             <CardHeader>
               <CardTitle>Details</CardTitle>
@@ -173,7 +181,7 @@ export default function UploadDocumentPage() {
                 <Label>Document Title *</Label>
                 <Input
                   value={title}
-                  onChange={e => setTitle(e.target.value)}
+                  onChange={(e) => setTitle(e.target.value)}
                   placeholder="Enter document title"
                   required
                 />
@@ -182,7 +190,7 @@ export default function UploadDocumentPage() {
                 <Label>Description</Label>
                 <Textarea
                   value={description}
-                  onChange={e => setDescription(e.target.value)}
+                  onChange={(e) => setDescription(e.target.value)}
                   rows={3}
                 />
               </div>
@@ -202,7 +210,7 @@ export default function UploadDocumentPage() {
                     <Label>Name</Label>
                     <Input
                       value={s.name}
-                      onChange={e => updateSigner(i, "name", e.target.value)}
+                      onChange={(e) => updateSigner(i, "name", e.target.value)}
                       placeholder="Signer name"
                     />
                   </div>
@@ -211,7 +219,7 @@ export default function UploadDocumentPage() {
                     <Input
                       type="email"
                       value={s.email}
-                      onChange={e => updateSigner(i, "email", e.target.value)}
+                      onChange={(e) => updateSigner(i, "email", e.target.value)}
                       placeholder="signer@example.com"
                       required
                     />
