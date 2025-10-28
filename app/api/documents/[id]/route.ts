@@ -1,9 +1,7 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { getFileDownloadUrl } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -20,47 +18,45 @@ export async function GET(
     const document = await prisma.document.findUnique({
       where: { id: params.id },
       include: {
-        sender: {
-          select: { id: true, name: true, email: true }
-        },
+        sender: { select: { id: true, name: true, email: true } },
         signers: {
           include: {
-            user: {
-              select: { id: true, name: true, email: true }
-            }
-          }
+            user: { select: { id: true, name: true, email: true } },
+          },
         },
         fields: true,
-        template: true
-      }
+        template: true,
+      },
     });
 
     if (!document) {
       return NextResponse.json({ error: "Document not found" }, { status: 404 });
     }
 
-    // Check if user has access to this document
-    const hasAccess = 
-      document.senderId === session.user.id || // User is sender
-      document.signers.some((signer: any) => signer.userId === session.user.id || signer.email === session.user.email) || // User is signer
-      session.user.role === 'ADMIN'; // User is admin
+    // ✅ NO ADMIN OVERRIDE — strict ownership enforcement
+    const hasAccess =
+      document.senderId === session.user.id ||
+      document.signers.some(
+        (signer: any) =>
+          signer.userId === session.user.id ||
+          signer.email === session.user.email
+      );
 
     if (!hasAccess) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
 
-    // Create audit log for document view
+    // 🧾 Create audit log entry
     await prisma.auditLog.create({
       data: {
         documentId: document.id,
         userId: session.user.id,
-        action: 'DOCUMENT_VIEWED',
-        details: { viewedBy: session.user.email }
-      }
+        action: "DOCUMENT_VIEWED",
+        details: { viewedBy: session.user.email },
+      },
     });
 
     return NextResponse.json({ document });
-
   } catch (error) {
     console.error("Document fetch error:", error);
     return NextResponse.json(
@@ -83,17 +79,17 @@ export async function PUT(
     const body = await request.json();
     const { title, description, status, deadline, signingOrder } = body;
 
-    // Check if user owns the document or is admin
     const document = await prisma.document.findUnique({
       where: { id: params.id },
-      include: { sender: true }
+      include: { sender: true },
     });
 
     if (!document) {
       return NextResponse.json({ error: "Document not found" }, { status: 404 });
     }
 
-    if (document.senderId !== session.user.id && session.user.role !== 'ADMIN') {
+    // ✅ Restrict edits to sender only
+    if (document.senderId !== session.user.id) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
 
@@ -104,17 +100,26 @@ export async function PUT(
         ...(description !== undefined && { description }),
         ...(status && { status }),
         ...(deadline && { deadline: new Date(deadline) }),
-        ...(signingOrder && { signingOrder })
+        ...(signingOrder && { signingOrder }),
       },
       include: {
         sender: true,
         signers: true,
-        fields: true
-      }
+        fields: true,
+      },
+    });
+
+    // 🧾 Audit edit
+    await prisma.auditLog.create({
+      data: {
+        documentId: document.id,
+        userId: session.user.id,
+        action: "DOCUMENT_UPDATED",
+        details: { updatedBy: session.user.email },
+      },
     });
 
     return NextResponse.json({ document: updatedDocument });
-
   } catch (error) {
     console.error("Document update error:", error);
     return NextResponse.json(
@@ -123,4 +128,3 @@ export async function PUT(
     );
   }
 }
-
