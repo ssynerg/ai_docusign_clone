@@ -24,3 +24,4 @@ yarn-error.log*
 # Environment files
 .env
 .env.*
+uploads/documents/
