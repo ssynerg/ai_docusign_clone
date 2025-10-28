@@ -39,7 +39,7 @@ let pdfjs: any;
 if (typeof window !== "undefined") {
   import("react-pdf").then(({ pdfjs: _pdfjs }) => {
     pdfjs = _pdfjs;
-    pdfjs.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
+    pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js`;
   });
 }
 
