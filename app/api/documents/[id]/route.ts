@@ -1,130 +1,85 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/db";
+import { getFileBuffer } from "@/lib/storage";
+import * as path from "path";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Serve files from local/hybrid storage
+ * Example: GET /api/files/1761655843592-SynergyTech_EmploymentAgreement_MichaelUtz.pdf
+ */
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: { path: string[] } }
 ) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const filePath = params.path.join("/");
+    
+    console.log("📁 Requested file path:", filePath);
+
+    // 🧱 Security: prevent path traversal
+    if (filePath.includes("..") || filePath.includes("~")) {
+      console.error("⚠️ Path traversal attempt:", filePath);
+      return NextResponse.json({ error: "Invalid file path" }, { status: 400 });
     }
 
-    const document = await prisma.document.findUnique({
-      where: { id: params.id },
-      include: {
-        sender: { select: { id: true, name: true, email: true } },
-        signers: {
-          include: {
-            user: { select: { id: true, name: true, email: true } },
-          },
-        },
-        fields: true,
-        template: true,
+    // 🧩 Resolve to the documents directory if no prefix provided
+    let resolvedPath = filePath;
+    if (
+      !filePath.startsWith("documents/") &&
+      !filePath.startsWith("templates/")
+    ) {
+      resolvedPath = `documents/${filePath}`;
+    }
+
+    console.log("📂 Resolved path:", resolvedPath);
+
+    // 🧠 Retrieve file buffer from local or hybrid storage
+    const buffer = await getFileBuffer(resolvedPath);
+    
+    // Ensure buffer is valid
+    if (!buffer || buffer.byteLength === 0) {
+      console.error("❌ Empty or invalid buffer");
+      return NextResponse.json({ error: "File is empty" }, { status: 404 });
+    }
+
+    console.log("✅ Buffer size:", buffer.byteLength, "bytes");
+
+    // 🧾 Determine MIME type
+    const ext = path.extname(resolvedPath).toLowerCase();
+    const contentTypes: Record<string, string> = {
+      ".pdf": "application/pdf",
+      ".doc": "application/msword",
+      ".docx":
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      ".txt": "text/plain",
+      ".png": "image/png",
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+    };
+    const contentType = contentTypes[ext] || "application/octet-stream";
+
+    // ✅ Return file inline (for PDF renderers)
+    return new NextResponse(buffer, {
+      headers: {
+        "Content-Type": contentType,
+        "Content-Disposition": `inline; filename="${path.basename(resolvedPath)}"`,
+        "Cache-Control": "private, max-age=3600",
+        // Add CORS headers if needed
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET",
+        "Accept-Ranges": "bytes", // Important for PDF range requests
+        "Content-Length": buffer.byteLength.toString(),
       },
     });
-
-    if (!document) {
-      return NextResponse.json({ error: "Document not found" }, { status: 404 });
-    }
-
-    // ✅ NO ADMIN OVERRIDE — strict ownership enforcement
-    const hasAccess =
-      document.senderId === session.user.id ||
-      document.signers.some(
-        (signer: any) =>
-          signer.userId === session.user.id ||
-          signer.email === session.user.email
-      );
-
-    if (!hasAccess) {
-      return NextResponse.json({ error: "Access denied" }, { status: 403 });
-    }
-
-    // 🧾 Create audit log entry
-    await prisma.auditLog.create({
-      data: {
-        documentId: document.id,
-        userId: session.user.id,
-        action: "DOCUMENT_VIEWED",
-        details: { viewedBy: session.user.email },
-      },
-    });
-
-    return NextResponse.json({ document });
   } catch (error) {
-    console.error("Document fetch error:", error);
+    console.error("❌ File serve error:", error);
     return NextResponse.json(
-      { error: "Failed to fetch document" },
-      { status: 500 }
-    );
-  }
-}
-
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
-  try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const body = await request.json();
-    const { title, description, status, deadline, signingOrder } = body;
-
-    const document = await prisma.document.findUnique({
-      where: { id: params.id },
-      include: { sender: true },
-    });
-
-    if (!document) {
-      return NextResponse.json({ error: "Document not found" }, { status: 404 });
-    }
-
-    // ✅ Restrict edits to sender only
-    if (document.senderId !== session.user.id) {
-      return NextResponse.json({ error: "Access denied" }, { status: 403 });
-    }
-
-    const updatedDocument = await prisma.document.update({
-      where: { id: params.id },
-      data: {
-        ...(title && { title }),
-        ...(description !== undefined && { description }),
-        ...(status && { status }),
-        ...(deadline && { deadline: new Date(deadline) }),
-        ...(signingOrder && { signingOrder }),
-      },
-      include: {
-        sender: true,
-        signers: true,
-        fields: true,
-      },
-    });
-
-    // 🧾 Audit edit
-    await prisma.auditLog.create({
-      data: {
-        documentId: document.id,
-        userId: session.user.id,
-        action: "DOCUMENT_UPDATED",
-        details: { updatedBy: session.user.email },
-      },
-    });
-
-    return NextResponse.json({ document: updatedDocument });
-  } catch (error) {
-    console.error("Document update error:", error);
-    return NextResponse.json(
-      { error: "Failed to update document" },
-      { status: 500 }
+      { 
+        error: "File not found",
+        details: error instanceof Error ? error.message : "Unknown error"
+      }, 
+      { status: 404 }
     );
   }
 }

@@ -1,26 +1,29 @@
-
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter, useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
-import { 
-  ArrowLeft, 
-  Download, 
-  Mail, 
-  User, 
-  Calendar,
-  FileText,
-  CheckCircle,
+import {
+  ArrowLeft,
+  Download,
   Clock,
-  XCircle
+  XCircle,
+  CheckCircle,
+  FileText,
+  Save,
+  Trash2,
 } from 'lucide-react';
 import Link from 'next/link';
-import { formatDistanceToNow, format } from 'date-fns';
+import { formatDistanceToNow } from 'date-fns';
+
+// ✅ PDF Viewer Imports
+import { Worker, Viewer } from '@react-pdf-viewer/core';
+import '@react-pdf-viewer/core/lib/styles/index.css';
+import '@react-pdf-viewer/default-layout/lib/styles/index.css';
+import { defaultLayoutPlugin } from '@react-pdf-viewer/default-layout';
 
 interface DocumentDetails {
   id: string;
@@ -49,20 +52,39 @@ interface DocumentDetails {
   }>;
 }
 
+interface SignatureField {
+  id: string;
+  type: 'Signature' | 'Date' | 'Name' | 'Email' | 'Text';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  assignedTo?: string;
+  value?: string;
+}
+
 export default function DocumentDetailPage() {
   const { data: session } = useSession() || {};
   const router = useRouter();
   const params = useParams();
   const documentId = params?.id as string;
-  
+
   const [document, setDocument] = useState<DocumentDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
+  const [fields, setFields] = useState<SignatureField[]>([]);
+  const [selectedField, setSelectedField] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  // For drag/drop
+  const [dragType, setDragType] = useState<string | null>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+
+  // ✅ Initialize the PDF Viewer Plugin
+  const defaultLayoutPluginInstance = defaultLayoutPlugin();
 
   useEffect(() => {
-    if (documentId) {
-      fetchDocument();
-    }
+    if (documentId) fetchDocument();
   }, [documentId]);
 
   const fetchDocument = async () => {
@@ -71,6 +93,11 @@ export default function DocumentDetailPage() {
       if (response.ok) {
         const data = await response.json();
         setDocument(data.document);
+
+        // Load existing fields if any
+        if (data.document.fields) {
+          setFields(data.document.fields);
+        }
       } else {
         router.push('/dashboard/documents');
       }
@@ -99,6 +126,75 @@ export default function DocumentDetailPage() {
     }
   };
 
+  const handleDragStart = (type: string) => setDragType(type);
+  const handleDragEnd = () => setDragType(null);
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    if (!overlayRef.current || !dragType) return;
+
+    const rect = overlayRef.current.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    // Define field dimensions based on type
+    const dimensions = {
+      Signature: { width: 200, height: 50 },
+      Date: { width: 120, height: 30 },
+      Name: { width: 180, height: 30 },
+      Email: { width: 200, height: 30 },
+      Text: { width: 200, height: 30 },
+    };
+
+    const dims = dimensions[dragType as keyof typeof dimensions] || { width: 150, height: 30 };
+
+    const newField: SignatureField = {
+      id: `field_${Date.now()}`,
+      type: dragType as SignatureField['type'],
+      x,
+      y,
+      width: dims.width,
+      height: dims.height,
+    };
+
+    setFields((prev) => [...prev, newField]);
+    setSelectedField(newField.id);
+    setDragType(null);
+  };
+
+  const deleteField = (fieldId: string) => {
+    setFields((prev) => prev.filter((f) => f.id !== fieldId));
+    if (selectedField === fieldId) setSelectedField(null);
+  };
+
+  const saveFields = async () => {
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/documents/${documentId}/fields`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields }),
+      });
+
+      if (response.ok) {
+        alert('Fields saved successfully!');
+      }
+    } catch (error) {
+      console.error('Failed to save fields:', error);
+      alert('Failed to save fields');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const assignFieldToSigner = (fieldId: string, signerEmail: string) => {
+    setFields((prev) =>
+      prev.map((f) =>
+        f.id === fieldId ? { ...f, assignedTo: signerEmail } : f
+      )
+    );
+  };
+
   const getStatusIcon = (status: string) => {
     switch (status) {
       case 'SIGNED':
@@ -111,6 +207,21 @@ export default function DocumentDetailPage() {
         return <Clock className="w-5 h-5 text-gray-600" />;
     }
   };
+
+  // ✅ FIXED: Use cloudStoragePath directly - it already contains /api/files/documents/filename
+  const fileUrl = document?.cloudStoragePath || '';
+
+  // Debug logging
+  useEffect(() => {
+    if (document && fileUrl) {
+      console.log('=== PDF LOADING DEBUG ===');
+      console.log('Document ID:', document.id);
+      console.log('Title:', document.title);
+      console.log('Cloud Storage Path:', document.cloudStoragePath);
+      console.log('File URL (for viewer):', fileUrl);
+      console.log('========================');
+    }
+  }, [document, fileUrl]);
 
   if (loading) {
     return (
@@ -127,7 +238,9 @@ export default function DocumentDetailPage() {
           <CardContent className="py-12">
             <div className="text-center">
               <FileText className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-gray-900 mb-2">Document not found</h3>
+              <h3 className="text-lg font-medium text-gray-900 mb-2">
+                Document not found
+              </h3>
               <Link href="/dashboard/documents">
                 <Button>Back to Documents</Button>
               </Link>
@@ -139,7 +252,7 @@ export default function DocumentDetailPage() {
   }
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6">
+    <div className="p-6 max-w-7xl mx-auto space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-4">
@@ -152,178 +265,225 @@ export default function DocumentDetailPage() {
           <div>
             <h1 className="text-3xl font-bold text-gray-900">{document.title}</h1>
             <p className="text-gray-600 mt-1">
-              Created {formatDistanceToNow(new Date(document.createdAt), { addSuffix: true })}
+              Created{' '}
+              {formatDistanceToNow(new Date(document.createdAt), {
+                addSuffix: true,
+              })}
             </p>
           </div>
         </div>
-        <Button onClick={handleDownload} disabled={downloading}>
-          <Download className="w-4 h-4 mr-2" />
-          {downloading ? 'Downloading...' : 'Download'}
-        </Button>
+        <div className="flex gap-2">
+          <Button onClick={handleDownload} disabled={downloading} variant="outline">
+            <Download className="w-4 h-4 mr-2" />
+            {downloading ? 'Downloading...' : 'Download'}
+          </Button>
+          <Button onClick={saveFields} disabled={saving || fields.length === 0}>
+            <Save className="w-4 h-4 mr-2" />
+            {saving ? 'Saving...' : 'Save Fields'}
+          </Button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Content */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Document Info */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Document Details</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-gray-600">Status</span>
-                <Badge>
-                  {document.status.replace('_', ' ')}
-                </Badge>
-              </div>
-              <Separator />
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-gray-600">Sender</span>
-                <div className="text-right">
-                  <p className="font-medium">{document.sender.name}</p>
-                  <p className="text-sm text-gray-600">{document.sender.email}</p>
+      {/* Signers Info */}
+      {document.signers.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Signers</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {document.signers.map((signer) => (
+                <div key={signer.id} className="flex items-center justify-between">
+                  <div className="flex items-center space-x-3">
+                    {getStatusIcon(signer.status)}
+                    <div>
+                      <p className="font-medium">{signer.name || signer.email}</p>
+                      <p className="text-sm text-gray-500">{signer.email}</p>
+                    </div>
+                  </div>
+                  <Badge
+                    variant={
+                      signer.status === 'SIGNED'
+                        ? 'default'
+                        : signer.status === 'DECLINED'
+                        ? 'destructive'
+                        : 'secondary'
+                    }
+                  >
+                    {signer.status}
+                  </Badge>
                 </div>
-              </div>
-              <Separator />
-              {document.description && (
-                <>
-                  <div>
-                    <span className="text-sm font-medium text-gray-600">Description</span>
-                    <p className="mt-1 text-gray-900">{document.description}</p>
-                  </div>
-                  <Separator />
-                </>
-              )}
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-gray-600">Created</span>
-                <span className="text-gray-900">
-                  {format(new Date(document.createdAt), 'PPp')}
-                </span>
-              </div>
-              {document.deadline && (
-                <>
-                  <Separator />
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium text-gray-600">Deadline</span>
-                    <span className="text-gray-900">
-                      {format(new Date(document.deadline), 'PPp')}
-                    </span>
-                  </div>
-                </>
-              )}
-            </CardContent>
-          </Card>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
-          {/* Signers */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Signers ({document.signers.length})</CardTitle>
-              <CardDescription>
-                Track the signing progress of all recipients
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {document.signers.map((signer, index) => (
-                  <div key={signer.id}>
-                    {index > 0 && <Separator className="my-4" />}
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-start space-x-3">
-                        <div className="bg-gray-100 p-2 rounded-lg mt-1">
-                          {getStatusIcon(signer.status)}
-                        </div>
-                        <div>
-                          <p className="font-medium text-gray-900">
-                            {signer.name || signer.user?.name || 'Unknown'}
-                          </p>
-                          <p className="text-sm text-gray-600">{signer.email}</p>
-                          {signer.signedAt && (
-                            <p className="text-xs text-gray-500 mt-1">
-                              Signed {format(new Date(signer.signedAt), 'PPp')}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <Badge variant={
-                        signer.status === 'SIGNED' ? 'default' :
-                        signer.status === 'PENDING' ? 'secondary' :
-                        'destructive'
-                      }>
-                        {signer.status}
-                      </Badge>
+      {/* Field toolbox */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Signature Fields</CardTitle>
+          <CardDescription>Drag fields onto the document below</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-wrap gap-3">
+            {['Signature', 'Date', 'Name', 'Email', 'Text'].map((type) => (
+              <Button
+                key={type}
+                draggable
+                onDragStart={() => handleDragStart(type)}
+                onDragEnd={handleDragEnd}
+                variant="outline"
+                className="cursor-grab active:cursor-grabbing"
+              >
+                {type}
+              </Button>
+            ))}
+          </div>
+
+          {fields.length > 0 && (
+            <div className="mt-4 pt-4 border-t">
+              <p className="text-sm font-medium mb-2">Placed Fields ({fields.length})</p>
+              <div className="space-y-2 max-h-40 overflow-y-auto">
+                {fields.map((field) => (
+                  <div
+                    key={field.id}
+                    className={`flex items-center justify-between p-2 rounded ${
+                      selectedField === field.id ? 'bg-blue-50 border border-blue-200' : 'bg-gray-50'
+                    }`}
+                  >
+                    <span className="text-sm font-medium">{field.type}</span>
+                    <div className="flex items-center gap-2">
+                      {document.signers.length > 0 && (
+                        <select
+                          className="text-xs border rounded px-2 py-1"
+                          value={field.assignedTo || ''}
+                          onChange={(e) => assignFieldToSigner(field.id, e.target.value)}
+                        >
+                          <option value="">Assign to...</option>
+                          {document.signers.map((signer) => (
+                            <option key={signer.id} value={signer.email}>
+                              {signer.name || signer.email}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => deleteField(field.id)}
+                      >
+                        <Trash2 className="w-4 h-4 text-red-500" />
+                      </Button>
                     </div>
                   </div>
                 ))}
               </div>
-            </CardContent>
-          </Card>
-        </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
-        {/* Sidebar */}
-        <div className="space-y-6">
-          {/* Quick Stats */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Signing Progress</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">Signed</span>
-                  <span className="font-medium">
-                    {document.signers.filter(s => s.status === 'SIGNED').length} / {document.signers.length}
-                  </span>
+      {/* ✅ PDF Viewer with overlay */}
+      {fileUrl ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Document Preview</CardTitle>
+            <CardDescription>
+              {dragType ? `Drop the ${dragType} field on the document` : 'Viewing document'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="relative" style={{ height: '80vh' }}>
+            {/* Interactive overlay for fields */}
+            <div
+              className="absolute top-0 left-0 w-full h-full z-10 pointer-events-none"
+              ref={overlayRef}
+              onDrop={handleDrop}
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.currentTarget.style.pointerEvents = 'auto';
+              }}
+              onDragLeave={(e) => {
+                e.currentTarget.style.pointerEvents = 'none';
+              }}
+              style={{
+                backgroundColor: dragType ? 'rgba(59, 130, 246, 0.05)' : 'transparent',
+                border: dragType ? '2px dashed #3b82f6' : 'none',
+              }}
+            >
+              {fields.map((field) => (
+                <div
+                  key={field.id}
+                  className={`absolute pointer-events-auto cursor-pointer transition-all ${
+                    selectedField === field.id
+                      ? 'border-2 border-blue-600 bg-blue-100'
+                      : 'border border-blue-400 bg-blue-50'
+                  } hover:bg-blue-100`}
+                  style={{
+                    left: field.x,
+                    top: field.y,
+                    width: field.width,
+                    height: field.height,
+                  }}
+                  onClick={() => setSelectedField(field.id)}
+                >
+                  <div className="text-xs px-2 py-1 font-medium text-blue-900 truncate">
+                    {field.type}
+                    {field.assignedTo && (
+                      <span className="ml-1 text-[10px]">({field.assignedTo})</span>
+                    )}
+                  </div>
                 </div>
-                <div className="w-full bg-gray-200 rounded-full h-2">
-                  <div 
-                    className="bg-blue-600 h-2 rounded-full transition-all"
-                    style={{ 
-                      width: `${(document.signers.filter(s => s.status === 'SIGNED').length / document.signers.length) * 100}%` 
-                    }}
-                  />
-                </div>
-              </div>
-              <Separator />
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-600">Pending</span>
-                  <span className="font-medium">
-                    {document.signers.filter(s => s.status === 'PENDING').length}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-600">Declined</span>
-                  <span className="font-medium">
-                    {document.signers.filter(s => s.status === 'DECLINED').length}
-                  </span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+              ))}
+            </div>
 
-          {/* Actions */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Actions</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <Button variant="outline" className="w-full justify-start">
-                <Mail className="w-4 h-4 mr-2" />
-                Send Reminder
-              </Button>
-              <Button variant="outline" className="w-full justify-start">
-                <Download className="w-4 h-4 mr-2" />
-                Download PDF
-              </Button>
-              <Button variant="outline" className="w-full justify-start text-red-600 hover:text-red-700">
-                <XCircle className="w-4 h-4 mr-2" />
-                Cancel Document
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+            {/* PDF Viewer */}
+            <Worker workerUrl="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js">
+              <Viewer 
+                fileUrl={fileUrl} 
+                plugins={[defaultLayoutPluginInstance]}
+                onDocumentLoad={() => console.log('✅ PDF loaded successfully')}
+              />
+            </Worker>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardContent className="py-12">
+            <div className="text-center">
+              <FileText className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+              <h3 className="text-lg font-medium text-gray-900 mb-2">
+                No file available
+              </h3>
+              <p className="text-sm text-gray-500">
+                This document doesn't have a file path
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
+```
+
+## Key Changes:
+
+1. **Simplified fileUrl** - Just uses `document?.cloudStoragePath` directly
+2. **Added debug logging** - Shows what URL is being used
+3. **Changed Worker URL** - Using CDN instead of local file (more reliable)
+4. **Added onDocumentLoad callback** - Logs when PDF loads successfully
+
+Now test it and check the browser console. You should see:
+```
+=== PDF LOADING DEBUG ===
+Document ID: [your-doc-id]
+Title: weinsteinlease
+Cloud Storage Path: /api/files/documents/1761689046763-507db199d31b-weinsteinlease.pdf
+File URL (for viewer): /api/files/documents/1761689046763-507db199d31b-weinsteinlease.pdf
+========================
+```
+
+And when the PDF loads:
+```
+✅ PDF loaded successfully

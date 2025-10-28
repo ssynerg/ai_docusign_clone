@@ -1,9 +1,9 @@
 "use client";
 
-export const dynamic = "force-dynamic"; // ensure runtime evaluation, no prerender
+export const dynamic = "force-dynamic";
 
 import nextDynamic from "next/dynamic";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -23,14 +23,13 @@ import {
   X,
   Plus,
   ArrowLeft,
-  CheckCircle,
   Loader2,
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "react-hot-toast";
 import Draggable from "react-draggable";
 
-// ✅ Dynamic imports for client-only React PDF components
+// ✅ React-PDF dynamic imports
 const Document = nextDynamic(() => import("react-pdf").then((m) => m.Document), {
   ssr: false,
 });
@@ -38,10 +37,10 @@ const Page = nextDynamic(() => import("react-pdf").then((m) => m.Page), {
   ssr: false,
 });
 
-// ✅ Configure pdf.js worker (local copy for production)
+// ✅ PDF.js worker setup
 if (typeof window !== "undefined") {
   import("react-pdf").then(({ pdfjs }) => {
-    pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.js"; // Served from /public
+    pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.js";
   });
 }
 
@@ -55,9 +54,20 @@ export default function UploadDocumentPage() {
   const [description, setDescription] = useState("");
   const [signers, setSigners] = useState([{ email: "", name: "" }]);
   const [documentData, setDocumentData] = useState<any>(null);
+  const [documents, setDocuments] = useState<any[]>([]);
+  const [selectedDoc, setSelectedDoc] = useState<any>(null);
   const [numPages, setNumPages] = useState<number | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const topRef = useRef<HTMLDivElement | null>(null);
+
+  // 🧩 Load documents on mount
+  useEffect(() => {
+    fetch("/api/documents")
+      .then((res) => res.json())
+      .then((data) => setDocuments(data.documents || []))
+      .catch((err) => console.error("Doc load error:", err));
+  }, []);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files?.[0]) {
@@ -68,17 +78,16 @@ export default function UploadDocumentPage() {
   };
 
   const addSigner = () => setSigners([...signers, { email: "", name: "" }]);
-  const removeSigner = (i: number) =>
-    setSigners(signers.filter((_, idx) => idx !== i));
+  const removeSigner = (i: number) => setSigners(signers.filter((_, idx) => idx !== i));
   const updateSigner = (i: number, field: "email" | "name", val: string) =>
     setSigners(signers.map((s, idx) => (idx === i ? { ...s, [field]: val } : s)));
 
+  // 🧱 Upload handler
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!file) return toast.error("Please select a file to upload");
-    if (!title.trim()) return toast.error("Please provide a title");
-    if (signers.some((s) => !s.email.trim()))
-      return toast.error("All signers need emails");
+    if (!file) return toast.error("Select a file to upload");
+    if (!title.trim()) return toast.error("Enter a title");
+    if (signers.some((s) => !s.email.trim())) return toast.error("All signers need emails");
 
     setUploading(true);
     try {
@@ -93,14 +102,21 @@ export default function UploadDocumentPage() {
         body: formData,
       });
 
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || "Upload failed");
-      }
-
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Upload failed");
+
+      // ✅ Update state + switch to viewer
       setDocumentData(data.document);
-      toast.success("Document uploaded successfully!");
+      setDocuments((prev) => [...prev, data.document]);
+      setSelectedDoc(data.document);
+      toast.success("✅ Document uploaded successfully!");
+
+      // ✅ Auto scroll to top & focus PDF
+      setTimeout(() => {
+        if (topRef.current) {
+          topRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }, 300);
     } catch (err) {
       console.error("Upload error:", err);
       toast.error("Upload failed");
@@ -109,204 +125,320 @@ export default function UploadDocumentPage() {
     }
   };
 
+  // 💾 Save editor changes
+  const handleSave = async () => {
+    if (!selectedDoc) return;
+    const res = await fetch(`/api/documents/${selectedDoc.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: selectedDoc.title,
+        aiSummary: selectedDoc.aiSummary,
+        suggestedFields: selectedDoc.suggestedFields,
+      }),
+    });
+    if (res.ok) toast.success("Changes saved!");
+  };
+
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-8">
+    <div className="flex flex-col h-screen overflow-hidden">
+      <div ref={topRef} />
       {/* Header */}
-      <div className="flex items-center space-x-4">
+      <div className="flex items-center space-x-4 p-4 border-b bg-gray-50">
         <Link href="/dashboard/documents">
           <Button variant="outline" size="sm">
             <ArrowLeft className="w-4 h-4 mr-2" /> Back
           </Button>
         </Link>
         <div>
-          <h1 className="text-3xl font-bold">Upload Document</h1>
-          <p className="text-gray-600">Upload and view detected fields instantly</p>
+          <h1 className="text-2xl font-bold">Documents</h1>
+          <p className="text-gray-600">Upload, View, and Edit documents</p>
         </div>
       </div>
 
-      {/* Upload Form */}
-      {!documentData && (
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* File Picker */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Document File</CardTitle>
-              <CardDescription>Upload a PDF for signing</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-blue-500 transition-colors">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".pdf"
-                  className="hidden"
-                  id="file-upload"
-                  onChange={handleFileChange}
-                />
-                <label htmlFor="file-upload" className="cursor-pointer block">
-                  {file ? (
-                    <div className="flex items-center justify-center gap-3">
-                      <FileText className="w-8 h-8 text-blue-600" />
-                      <div>
-                        <p className="font-medium">{file.name}</p>
-                        <p className="text-sm text-gray-500">
-                          {(file.size / 1024 / 1024).toFixed(2)} MB
-                        </p>
-                      </div>
-                      <Button type="button" variant="ghost" onClick={() => setFile(null)}>
-                        <X className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  ) : (
-                    <>
-                      <Upload className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                      <p className="font-medium text-gray-900">
-                        Click to upload or drag and drop
-                      </p>
-                      <p className="text-sm text-gray-600">PDF files only (max 10MB)</p>
-                    </>
-                  )}
-                </label>
-              </div>
-            </CardContent>
-          </Card>
+      <div className="flex flex-1">
+        {/* Sidebar */}
+        <aside className="w-1/4 border-r overflow-y-auto bg-white">
+          <div className="p-4 border-b flex justify-between items-center">
+            <h2 className="font-semibold">Documents</h2>
+            <Button
+              size="sm"
+              onClick={() => {
+                setDocumentData(null);
+                setFile(null);
+                setTitle("");
+                setDescription("");
+                setSigners([{ email: "", name: "" }]);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            >
+              <Upload className="w-4 h-4 mr-1" /> New
+            </Button>
+          </div>
+          {documents.length === 0 && (
+            <p className="p-4 text-gray-400 text-sm">No documents yet.</p>
+          )}
+          {documents.map((doc) => (
+            <div
+              key={doc.id}
+              onClick={() => {
+                setSelectedDoc(doc);
+                setDocumentData(doc);
+                topRef.current?.scrollIntoView({ behavior: "smooth" });
+              }}
+              className={`p-3 border-b cursor-pointer ${
+                selectedDoc?.id === doc.id ? "bg-gray-100" : "hover:bg-gray-50"
+              }`}
+            >
+              <p className="font-medium truncate">{doc.title}</p>
+              <p className="text-xs text-gray-500">{doc.fileType}</p>
+            </div>
+          ))}
+        </aside>
 
-          {/* Title / Description */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Details</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <Label>Document Title *</Label>
-                <Input
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Enter document title"
-                  required
-                />
-              </div>
-              <div>
-                <Label>Description</Label>
-                <Textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  rows={3}
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Signers */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Signers</CardTitle>
-              <CardDescription>People who must sign this document</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {signers.map((s, i) => (
-                <div key={i} className="flex gap-4 items-end">
-                  <div className="flex-1">
-                    <Label>Name</Label>
-                    <Input
-                      value={s.name}
-                      onChange={(e) => updateSigner(i, "name", e.target.value)}
-                      placeholder="Signer name"
+        {/* Main Workspace */}
+        <main className="flex-1 p-6 overflow-y-auto bg-gray-50">
+          {/* Upload Form */}
+          {!documentData && (
+            <form onSubmit={handleSubmit} className="space-y-6 max-w-3xl mx-auto">
+              {/* File Upload */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Upload Document</CardTitle>
+                  <CardDescription>Select a PDF, DOC, or DOCX file to upload.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-blue-500 transition-colors">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".pdf,.doc,.docx"
+                      className="hidden"
+                      id="file-upload"
+                      onChange={handleFileChange}
                     />
+                    <label htmlFor="file-upload" className="cursor-pointer block">
+                      {file ? (
+                        <div className="flex items-center justify-center gap-3">
+                          <FileText className="w-8 h-8 text-blue-600" />
+                          <div>
+                            <p className="font-medium">{file.name}</p>
+                            <p className="text-sm text-gray-500">
+                              {(file.size / 1024 / 1024).toFixed(2)} MB
+                            </p>
+                          </div>
+                          <Button type="button" variant="ghost" onClick={() => setFile(null)}>
+                            <X className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <>
+                          <Upload className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                          <p className="font-medium text-gray-900">
+                            Click to upload or drag and drop
+                          </p>
+                          <p className="text-sm text-gray-600">
+                            PDF, DOC, or DOCX files only (max 10 MB)
+                          </p>
+                        </>
+                      )}
+                    </label>
                   </div>
-                  <div className="flex-1">
-                    <Label>Email *</Label>
+                </CardContent>
+              </Card>
+
+              {/* Title / Description */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Details</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div>
+                    <Label>Document Title *</Label>
                     <Input
-                      type="email"
-                      value={s.email}
-                      onChange={(e) => updateSigner(i, "email", e.target.value)}
-                      placeholder="signer@example.com"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="Enter document title"
                       required
                     />
                   </div>
-                  {signers.length > 1 && (
-                    <Button type="button" variant="outline" onClick={() => removeSigner(i)}>
-                      <X className="w-4 h-4" />
-                    </Button>
-                  )}
-                </div>
-              ))}
-              <Button type="button" variant="outline" onClick={addSigner} className="w-full">
-                <Plus className="w-4 h-4 mr-2" /> Add Signer
-              </Button>
-            </CardContent>
-          </Card>
-
-          {/* Submit */}
-          <div className="flex justify-end">
-            <Button type="submit" disabled={uploading}>
-              {uploading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin mr-2" /> Uploading...
-                </>
-              ) : (
-                <>
-                  <Upload className="w-4 h-4 mr-2" /> Upload Document
-                </>
-              )}
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {/* PDF Viewer */}
-      {documentData && (
-        <div className="mt-10">
-          <h2 className="text-2xl font-semibold mb-4 flex items-center">
-            <CheckCircle className="w-5 h-5 text-green-500 mr-2" /> Document Uploaded
-          </h2>
-
-          <div className="flex gap-8">
-            <div className="border rounded-lg shadow relative bg-white p-2">
-              <Document
-                file={documentData.cloudStoragePath || file}
-                onLoadSuccess={({ numPages }) => setNumPages(numPages)}
-              >
-                {Array.from({ length: numPages || 0 }, (_, index) => (
-                  <div key={`page_${index}`} className="relative">
-                    <Page pageNumber={index + 1} scale={1.1} />
-                    {documentData.suggestedFields?.map((field: any, i: number) => (
-                      <Draggable
-                        key={i}
-                        defaultPosition={{ x: field.x, y: field.y }}
-                        grid={[10, 10]}
-                      >
-                        <div
-                          className="absolute border border-blue-600 bg-white/80 text-xs rounded p-1 cursor-move shadow"
-                          style={{
-                            width: field.width,
-                            height: field.height,
-                          }}
-                        >
-                          {field.label}
-                        </div>
-                      </Draggable>
-                    ))}
+                  <div>
+                    <Label>Description</Label>
+                    <Textarea
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      rows={3}
+                    />
                   </div>
-                ))}
-              </Document>
-            </div>
-
-            <div className="flex-1">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Heuristic Summary</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-gray-700 whitespace-pre-wrap">
-                    {documentData.aiSummary || "No summary available."}
-                  </p>
                 </CardContent>
               </Card>
+
+              {/* Signers */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Signers</CardTitle>
+                  <CardDescription>People who must sign this document</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {signers.map((s, i) => (
+                    <div key={i} className="flex gap-4 items-end">
+                      <div className="flex-1">
+                        <Label>Name</Label>
+                        <Input
+                          value={s.name}
+                          onChange={(e) => updateSigner(i, "name", e.target.value)}
+                          placeholder="Signer name"
+                        />
+                      </div>
+                      <div className="flex-1">
+                        <Label>Email *</Label>
+                        <Input
+                          type="email"
+                          value={s.email}
+                          onChange={(e) => updateSigner(i, "email", e.target.value)}
+                          placeholder="signer@example.com"
+                          required
+                        />
+                      </div>
+                      {signers.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => removeSigner(i)}
+                        >
+                          <X className="w-4 h-4" />
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={addSigner}
+                    className="w-full"
+                  >
+                    <Plus className="w-4 h-4 mr-2" /> Add Signer
+                  </Button>
+                </CardContent>
+              </Card>
+
+              {/* Submit */}
+              <div className="flex justify-end">
+                <Button type="submit" disabled={uploading}>
+                  {uploading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin mr-2" /> Uploading...
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-4 h-4 mr-2" /> Upload Document
+                    </>
+                  )}
+                </Button>
+              </div>
+            </form>
+          )}
+
+          {/* PDF Viewer + Editor */}
+          {documentData && (
+            <div className="flex gap-8">
+              {/* PDF Viewer */}
+              <div className="w-2/3 border rounded shadow bg-white p-2 relative">
+                <Document
+                  file={documentData.cloudStoragePath || file}
+                  onLoadSuccess={({ numPages }) => setNumPages(numPages)}
+                >
+                  {Array.from({ length: numPages || 0 }, (_, index) => (
+                    <div key={`page_${index}`} className="relative mb-2">
+                      <Page pageNumber={index + 1} scale={1.1} />
+                      {documentData.suggestedFields?.map((field: any, i: number) => (
+                        <Draggable key={i} defaultPosition={{ x: field.x, y: field.y }}>
+                          <div
+                            className="absolute border border-blue-600 bg-white/80 text-xs rounded p-1 cursor-move shadow"
+                            style={{
+                              width: field.width,
+                              height: field.height,
+                            }}
+                          >
+                            {field.label}
+                          </div>
+                        </Draggable>
+                      ))}
+                    </div>
+                  ))}
+                </Document>
+              </div>
+
+              {/* Editor Panel */}
+              <div className="flex-1 flex flex-col gap-4">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Heuristic Summary</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <Textarea
+                      value={documentData.aiSummary || ""}
+                      onChange={(e) =>
+                        setDocumentData({
+                          ...documentData,
+                          aiSummary: e.target.value,
+                        })
+                      }
+                      rows={6}
+                      className="border p-2 rounded w-full"
+                    />
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Detected Fields</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {documentData.suggestedFields?.map((f: any, i: number) => (
+                      <div key={i} className="flex justify-between items-center">
+                        <Input
+                          value={f.name || ""}
+                          onChange={(e) => {
+                            const updated = [...documentData.suggestedFields];
+                            updated[i].name = e.target.value;
+                            setDocumentData({
+                              ...documentData,
+                              suggestedFields: updated,
+                            });
+                          }}
+                          placeholder="Field label"
+                          className="w-1/3"
+                        />
+                        <Input
+                          value={f.value || ""}
+                          onChange={(e) => {
+                            const updated = [...documentData.suggestedFields];
+                            updated[i].value = e.target.value;
+                            setDocumentData({
+                              ...documentData,
+                              suggestedFields: updated,
+                            });
+                          }}
+                          placeholder="Value"
+                          className="w-2/3"
+                        />
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+
+                <Button
+                  onClick={handleSave}
+                  className="self-start bg-green-600 text-white px-4 py-2 rounded"
+                >
+                  Save Changes
+                </Button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          )}
+        </main>
+      </div>
     </div>
   );
 }

@@ -2,16 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { uploadFile } from "@/lib/storage";
 import { getSubscriptionLimits, canPerformAction } from "@/lib/subscription-limits";
-import { verify } from "jsonwebtoken";
 import { analyzeDocumentHeuristically } from "@/lib/heuristic/document-analyzer";
+import fs from "fs";
+import path from "path";
+import crypto from "crypto";
+import { verify } from "jsonwebtoken";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   try {
-    // 1️⃣ Get session from NextAuth
+    // 1️⃣ Auth
     const session = await getServerSession(authOptions);
     let userId: string | null = session?.user?.id || null;
 
@@ -23,20 +25,20 @@ export async function POST(request: NextRequest) {
           const decoded: any = verify(token, process.env.NEXTAUTH_SECRET!);
           userId = decoded.userId || decoded.id || null;
         } catch {
-          console.warn("Invalid or expired JWT");
+          console.warn("⚠️ Invalid or expired JWT");
         }
       }
     }
 
-    if (!userId) {
+    if (!userId)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
 
-    // 2️⃣ Get user + subscription
+    // 2️⃣ User + subscription
     const user = await prisma.user.findUnique({
       where: { id: userId },
       include: { subscription: true },
     });
+
     if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
     if (!user.subscription)
@@ -45,7 +47,7 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
 
-    // 3️⃣ Check subscription limits
+    // 3️⃣ Limit check
     const limits = getSubscriptionLimits(user.subscription.tier);
     if (
       !canPerformAction(
@@ -72,6 +74,10 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
 
+    if (file.name.includes("..") || file.name.includes("/")) {
+      return NextResponse.json({ error: "Invalid file name" }, { status: 400 });
+    }
+
     // 5️⃣ Validate file type
     const allowedTypes = [
       "application/pdf",
@@ -86,9 +92,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 6️⃣ Upload to storage
+    // 6️⃣ Save locally (skip S3 for now)
     const buffer = Buffer.from(await file.arrayBuffer());
-    const cloudStoragePath = await uploadFile(buffer, file.name);
+
+    const localRoot =
+      process.env.LOCAL_STORAGE_PATH || path.resolve(process.cwd(), "uploads");
+    const localDir = path.join(localRoot, "documents");
+    await fs.promises.mkdir(localDir, { recursive: true });
+
+    // Secure, unique filename
+    const sanitizedFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const uniqueId = crypto.randomBytes(6).toString("hex");
+    const localFileName = `${Date.now()}-${uniqueId}-${sanitizedFileName}`;
+    const localPath = path.join(localDir, localFileName);
+
+    await fs.promises.writeFile(localPath, buffer);
+    console.log(`✅ Local file saved: ${localPath}`);
+
+    // Public API-accessible path
+    const cloudStoragePath = `/api/files/documents/${localFileName}`;
+    console.log("📦 Stored cloudStoragePath:", cloudStoragePath);
 
     // 7️⃣ Create DB record
     const document = await prisma.document.create({
@@ -104,14 +127,15 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // 8️⃣ Heuristic analysis for immediate field detection
-    const localPath = process.env.LOCAL_STORAGE_PATH
-      ? `${process.env.LOCAL_STORAGE_PATH}/${file.name}`
-      : `/tmp/${file.name}`;
+    // 8️⃣ Heuristic analysis (Python worker)
+    let analysis = { summary: null, fields: [] };
+    try {
+      analysis = await analyzeDocumentHeuristically(localPath);
+      console.log("✅ PDF analysis complete");
+    } catch (err) {
+      console.error("❌ PDF Analyzer failed:", err);
+    }
 
-    const analysis = await analyzeDocumentHeuristically(localPath);
-
-    // Update with suggested fields and summary
     await prisma.document.update({
       where: { id: document.id },
       data: {
@@ -121,7 +145,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // 9️⃣ Increment usage + log audit
+    // 9️⃣ Usage + audit
     await prisma.user.update({
       where: { id: userId },
       data: { documentsThisMonth: { increment: 1 } },
@@ -136,16 +160,21 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // ✅ Return document with fields for immediate rendering
+    // ✅ Clean JSON response
     return NextResponse.json({
       success: true,
       document: {
         ...document,
+        cloudStoragePath,
         suggestedFields: analysis.fields,
       },
     });
+
   } catch (error) {
     console.error("❌ Upload error:", error);
-    return NextResponse.json({ error: "Failed to upload document" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to upload document" },
+      { status: 500 }
+    );
   }
 }

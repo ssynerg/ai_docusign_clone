@@ -3,7 +3,7 @@ import { prisma } from '@/lib/db';
 import * as fs from 'fs';
 import * as path from 'path';
 import Tesseract from 'tesseract.js';
-import { getSummary } from '@/lib/ocr-utils'; // CPU summarizer helper
+import { getSummary } from '@/lib/ocr-utils';
 
 // ✅ Return all detected or manually added fields for a document
 export async function GET(
@@ -30,7 +30,7 @@ export async function POST(
     const document = await prisma.document.findUnique({
       where: { id: params.id },
     });
-
+    
     if (!document) {
       return NextResponse.json({ error: 'Document not found' }, { status: 404 });
     }
@@ -57,7 +57,7 @@ export async function POST(
       {
         fieldType: 'SIGNATURE',
         label: 'Signature',
-        assignedToId: null, // leave blank until sender assigns
+        assignedToId: null,
         pageNumber: 1,
         x: 100,
         y: 600,
@@ -76,7 +76,7 @@ export async function POST(
       },
     ];
 
-    // ✅ Save detected fields to DB (use assignedToId instead of assignedTo)
+    // ✅ Save detected fields to DB
     const createdFields = await Promise.all(
       suggestedFields.map(f =>
         prisma.documentField.create({
