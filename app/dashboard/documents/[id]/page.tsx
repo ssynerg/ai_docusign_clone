@@ -465,25 +465,3 @@ export default function DocumentDetailPage() {
     </div>
   );
 }
-```
-
-## Key Changes:
-
-1. **Simplified fileUrl** - Just uses `document?.cloudStoragePath` directly
-2. **Added debug logging** - Shows what URL is being used
-3. **Changed Worker URL** - Using CDN instead of local file (more reliable)
-4. **Added onDocumentLoad callback** - Logs when PDF loads successfully
-
-Now test it and check the browser console. You should see:
-```
-=== PDF LOADING DEBUG ===
-Document ID: [your-doc-id]
-Title: weinsteinlease
-Cloud Storage Path: /api/files/documents/1761689046763-507db199d31b-weinsteinlease.pdf
-File URL (for viewer): /api/files/documents/1761689046763-507db199d31b-weinsteinlease.pdf
-========================
-```
-
-And when the PDF loads:
-```
-✅ PDF loaded successfully
