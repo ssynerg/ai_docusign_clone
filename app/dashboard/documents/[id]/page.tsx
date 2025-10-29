@@ -25,6 +25,10 @@ import '@react-pdf-viewer/core/lib/styles/index.css';
 import '@react-pdf-viewer/default-layout/lib/styles/index.css';
 import { defaultLayoutPlugin } from '@react-pdf-viewer/default-layout';
 
+// ✅ Configure the worker path
+//setWorkerSrc(`${process.env.NEXT_PUBLIC_BASE_URL}/pdfjs/pdf.worker.min.js`);
+//console.log('✅ PDF Worker set to:', `${process.env.NEXT_PUBLIC_BASE_URL}/pdfjs/pdf.worker.min.js`);
+
 interface DocumentDetails {
   id: string;
   title: string;
@@ -438,10 +442,9 @@ export default function DocumentDetailPage() {
             </div>
 
             {/* PDF Viewer */}
-            <Worker workerUrl="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js">
+            <Worker workerUrl='${process.env.NEXT_PUBLIC_BASE_URL}/pdfjs/pdf.worker.min.js'>
               <Viewer 
-                fileUrl={fileUrl} 
-                plugins={[defaultLayoutPluginInstance]}
+                fileUrl={fileUrl} plugins={[defaultLayoutPluginInstance]}
                 onDocumentLoad={() => console.log('✅ PDF loaded successfully')}
               />
             </Worker>
