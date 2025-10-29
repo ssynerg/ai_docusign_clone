@@ -28,6 +28,8 @@ import {
 import Link from "next/link";
 import { toast } from "react-hot-toast";
 import Draggable from "react-draggable";
+// import dynamic from 'next/dynamic'; // for nextDynamic()
+import { pdfjs } from 'react-pdf';  // for pdfjs.GlobalWorkerOptions
 
 // ✅ React-PDF dynamic imports
 const Document = nextDynamic(() => import("react-pdf").then((m) => m.Document), {
@@ -100,6 +102,7 @@ export default function UploadDocumentPage() {
       const res = await fetch("/api/documents/upload", {
         method: "POST",
         body: formData,
+        credentials: "include" //ensures NextAuth session cookies are sent
       });
 
       const data = await res.json();
@@ -110,6 +113,17 @@ export default function UploadDocumentPage() {
       setDocuments((prev) => [...prev, data.document]);
       setSelectedDoc(data.document);
       toast.success("✅ Document uploaded successfully!");
+
+      // Send email invites to all signers
+      await fetch("/api/signers/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          documentId: data.document.id,
+          signers, // already in your form state
+        }),
+      });
+
 
       // ✅ Auto scroll to top & focus PDF
       setTimeout(() => {

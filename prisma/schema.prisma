@@ -144,6 +144,7 @@ model DocumentSigner {
   userId          String?
   email           String
   name            String
+  token           String?         @unique  //new line
   order           Int             @default(0)
   status          SignerStatus    @default(PENDING)
   signedAt        DateTime?
@@ -159,6 +160,7 @@ model DocumentSigner {
   document_fields DocumentField[]
   document        Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
   user            User?           @relation(fields: [userId], references: [id])
+
 
   @@unique([documentId, email])
   @@map("document_signers")
