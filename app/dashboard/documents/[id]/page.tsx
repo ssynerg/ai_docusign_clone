@@ -25,10 +25,9 @@ import '@react-pdf-viewer/core/lib/styles/index.css';
 import '@react-pdf-viewer/default-layout/lib/styles/index.css';
 import { defaultLayoutPlugin } from '@react-pdf-viewer/default-layout';
 
-// ✅ Configure the worker path
-//setWorkerSrc(`${process.env.NEXT_PUBLIC_BASE_URL}/pdfjs/pdf.worker.min.js`);
-//console.log('✅ PDF Worker set to:', `${process.env.NEXT_PUBLIC_BASE_URL}/pdfjs/pdf.worker.min.js`);
-
+// ================================================================
+// Interfaces
+// ================================================================
 interface DocumentDetails {
   id: string;
   title: string;
@@ -67,6 +66,9 @@ interface SignatureField {
   value?: string;
 }
 
+// ================================================================
+// Component
+// ================================================================
 export default function DocumentDetailPage() {
   const { data: session } = useSession() || {};
   const router = useRouter();
@@ -79,29 +81,28 @@ export default function DocumentDetailPage() {
   const [fields, setFields] = useState<SignatureField[]>([]);
   const [selectedField, setSelectedField] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  // For drag/drop
   const [dragType, setDragType] = useState<string | null>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
 
   // ✅ Initialize the PDF Viewer Plugin
   const defaultLayoutPluginInstance = defaultLayoutPlugin();
 
+  // ================================================================
+  // Fetch Document
+  // ================================================================
   useEffect(() => {
     if (documentId) fetchDocument();
   }, [documentId]);
 
   const fetchDocument = async () => {
     try {
-      const response = await fetch(`/api/documents/${documentId}`);
+      const response = await fetch(`/api/documents/${documentId}`, {
+        credentials: 'include',
+      });
       if (response.ok) {
         const data = await response.json();
         setDocument(data.document);
-
-        // Load existing fields if any
-        if (data.document.fields) {
-          setFields(data.document.fields);
-        }
+        if (data.document.fields) setFields(data.document.fields);
       } else {
         router.push('/dashboard/documents');
       }
@@ -112,10 +113,15 @@ export default function DocumentDetailPage() {
     }
   };
 
+  // ================================================================
+  // Handlers
+  // ================================================================
   const handleDownload = async () => {
     setDownloading(true);
     try {
-      const response = await fetch(`/api/documents/${documentId}/download`);
+      const response = await fetch(`/api/documents/${documentId}/download`, {
+        credentials: 'include',
+      });
       if (response.ok) {
         const data = await response.json();
         const a = window.document.createElement('a');
@@ -141,7 +147,6 @@ export default function DocumentDetailPage() {
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
-    // Define field dimensions based on type
     const dimensions = {
       Signature: { width: 200, height: 50 },
       Date: { width: 120, height: 30 },
@@ -177,9 +182,9 @@ export default function DocumentDetailPage() {
       const response = await fetch(`/api/documents/${documentId}/fields`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ fields }),
       });
-
       if (response.ok) {
         alert('Fields saved successfully!');
       }
@@ -193,9 +198,7 @@ export default function DocumentDetailPage() {
 
   const assignFieldToSigner = (fieldId: string, signerEmail: string) => {
     setFields((prev) =>
-      prev.map((f) =>
-        f.id === fieldId ? { ...f, assignedTo: signerEmail } : f
-      )
+      prev.map((f) => (f.id === fieldId ? { ...f, assignedTo: signerEmail } : f))
     );
   };
 
@@ -212,21 +215,39 @@ export default function DocumentDetailPage() {
     }
   };
 
-  // ✅ FIXED: Use cloudStoragePath directly - it already contains /api/files/documents/filename
-  const fileUrl = document?.cloudStoragePath || '';
+  // ================================================================
+  // File URL Handling
+  // ================================================================
+const fileUrl = (() => {
+  if (!document?.cloudStoragePath) return '';
 
-  // Debug logging
-  useEffect(() => {
-    if (document && fileUrl) {
-      console.log('=== PDF LOADING DEBUG ===');
-      console.log('Document ID:', document.id);
-      console.log('Title:', document.title);
-      console.log('Cloud Storage Path:', document.cloudStoragePath);
-      console.log('File URL (for viewer):', fileUrl);
-      console.log('========================');
-    }
-  }, [document, fileUrl]);
+  const path = document.cloudStoragePath.trim();
 
+  // 1️⃣ Full external URL (S3, CDN, etc.)
+  if (path.startsWith('http')) return path;
+
+  // 2️⃣ Already correct API path (/api/files/…)
+  if (path.startsWith('/api/files/')) {
+    return `${process.env.NEXT_PUBLIC_BASE_URL ?? ''}${path}`;
+  }
+
+  // 3️⃣ Relative file path (like documents/1761…pdf)
+  return `${process.env.NEXT_PUBLIC_BASE_URL ?? ''}/api/files/${path}`;
+})();
+
+useEffect(() => {
+  if (document && fileUrl) {
+    console.log('=== PDF LOADING DEBUG ===');
+    console.log('Document ID:', document.id);
+    console.log('Title:', document.title);
+    console.log('Cloud Storage Path:', document.cloudStoragePath);
+    console.log('Resolved File URL (for viewer):', fileUrl);
+    console.log('========================');
+  }
+}, [document, fileUrl]);
+  // ================================================================
+  // Render Logic
+  // ================================================================
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -242,9 +263,7 @@ export default function DocumentDetailPage() {
           <CardContent className="py-12">
             <div className="text-center">
               <FileText className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-gray-900 mb-2">
-                Document not found
-              </h3>
+              <h3 className="text-lg font-medium text-gray-900 mb-2">Document not found</h3>
               <Link href="/dashboard/documents">
                 <Button>Back to Documents</Button>
               </Link>
@@ -255,6 +274,9 @@ export default function DocumentDetailPage() {
     );
   }
 
+  // ================================================================
+  // Main Render
+  // ================================================================
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
       {/* Header */}
@@ -323,7 +345,7 @@ export default function DocumentDetailPage() {
         </Card>
       )}
 
-      {/* Field toolbox */}
+      {/* Field Toolbox */}
       <Card>
         <CardHeader>
           <CardTitle>Signature Fields</CardTitle>
@@ -353,7 +375,9 @@ export default function DocumentDetailPage() {
                   <div
                     key={field.id}
                     className={`flex items-center justify-between p-2 rounded ${
-                      selectedField === field.id ? 'bg-blue-50 border border-blue-200' : 'bg-gray-50'
+                      selectedField === field.id
+                        ? 'bg-blue-50 border border-blue-200'
+                        : 'bg-gray-50'
                     }`}
                   >
                     <span className="text-sm font-medium">{field.type}</span>
@@ -372,11 +396,7 @@ export default function DocumentDetailPage() {
                           ))}
                         </select>
                       )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => deleteField(field.id)}
-                      >
+                      <Button size="sm" variant="ghost" onClick={() => deleteField(field.id)}>
                         <Trash2 className="w-4 h-4 text-red-500" />
                       </Button>
                     </div>
@@ -394,11 +414,13 @@ export default function DocumentDetailPage() {
           <CardHeader>
             <CardTitle>Document Preview</CardTitle>
             <CardDescription>
-              {dragType ? `Drop the ${dragType} field on the document` : 'Viewing document'}
+              {dragType
+                ? `Drop the ${dragType} field on the document`
+                : 'Viewing document'}
             </CardDescription>
           </CardHeader>
           <CardContent className="relative" style={{ height: '80vh' }}>
-            {/* Interactive overlay for fields */}
+            {/* Overlay for draggable fields */}
             <div
               className="absolute top-0 left-0 w-full h-full z-10 pointer-events-none"
               ref={overlayRef}
@@ -442,9 +464,10 @@ export default function DocumentDetailPage() {
             </div>
 
             {/* PDF Viewer */}
-            <Worker workerUrl='${process.env.NEXT_PUBLIC_BASE_URL}/pdfjs/pdf.worker.min.js'>
-              <Viewer 
-                fileUrl={fileUrl} plugins={[defaultLayoutPluginInstance]}
+            <Worker workerUrl="/pdfjs/pdf.worker.min.js">
+              <Viewer
+                fileUrl={fileUrl}
+                plugins={[defaultLayoutPluginInstance]}
                 onDocumentLoad={() => console.log('✅ PDF loaded successfully')}
               />
             </Worker>
@@ -455,9 +478,7 @@ export default function DocumentDetailPage() {
           <CardContent className="py-12">
             <div className="text-center">
               <FileText className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-gray-900 mb-2">
-                No file available
-              </h3>
+              <h3 className="text-lg font-medium text-gray-900 mb-2">No file available</h3>
               <p className="text-sm text-gray-500">
                 This document doesn't have a file path
               </p>
