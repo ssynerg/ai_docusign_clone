@@ -115,14 +115,14 @@ export default function UploadDocumentPage() {
       toast.success("✅ Document uploaded successfully!");
 
       // Send email invites to all signers
-      await fetch("/api/signers/invite", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          documentId: data.document.id,
-          signers, // already in your form state
-        }),
-      });
+      // await fetch("/api/signers/invite", {
+      //   method: "POST",
+      //   headers: { "Content-Type": "application/json" },
+      //   body: JSON.stringify({
+      //     documentId: data.document.id,
+      //     signers, // already in your form state
+      //   }),
+      // });
 
 
       // ✅ Auto scroll to top & focus PDF
@@ -141,8 +141,14 @@ export default function UploadDocumentPage() {
 
   // 💾 Save editor changes
   const handleSave = async () => {
-    if (!selectedDoc) return;
-    const res = await fetch(`/api/documents/${selectedDoc.id}`, {
+  if (!selectedDoc) {
+    toast.error("No document selected!");
+    return;
+  }
+
+  try {
+    // Save document data first
+    const res = await fetch(`/api/documents/${selectedDoc.id}/save`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -151,8 +157,40 @@ export default function UploadDocumentPage() {
         suggestedFields: selectedDoc.suggestedFields,
       }),
     });
-    if (res.ok) toast.success("Changes saved!");
-  };
+
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error("Document save failed:", errText);
+      throw new Error("Failed to save document");
+    }
+
+    toast.success("Document saved successfully");
+
+    // Trigger email only after successful save
+    console.log("Sending email invites...");
+    const emailRes = await fetch("/api/signers/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        documentId: selectedDoc.id,
+        signers,
+      }),
+    });
+
+    const emailData = await emailRes.json();
+    if (emailRes.ok && emailData.success) {
+      toast.success("Emails sent successfully!");
+      console.log("Emails sent:", emailData);
+    } else {
+      console.error("Email error:", emailData.error);
+      toast.error("Document saved, but email sending failed.");
+    }
+  } catch (error) {
+    console.error("handleSave error:", error);
+    toast.error("Failed to save or send emails.");
+  }
+};
+
 
   return (
     <div className="flex flex-col h-screen overflow-hidden">
@@ -200,9 +238,8 @@ export default function UploadDocumentPage() {
                 setDocumentData(doc);
                 topRef.current?.scrollIntoView({ behavior: "smooth" });
               }}
-              className={`p-3 border-b cursor-pointer ${
-                selectedDoc?.id === doc.id ? "bg-gray-100" : "hover:bg-gray-50"
-              }`}
+              className={`p-3 border-b cursor-pointer ${selectedDoc?.id === doc.id ? "bg-gray-100" : "hover:bg-gray-50"
+                }`}
             >
               <p className="font-medium truncate">{doc.title}</p>
               <p className="text-xs text-gray-500">{doc.fileType}</p>

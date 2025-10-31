@@ -175,23 +175,34 @@ export default function DocumentDetailPage() {
     if (selectedField === id) setSelectedField(null);
   };
 
+  //Email
   const saveFields = async () => {
-    setSaving(true);
-    try {
-      await fetch(`/api/documents/${documentId}/fields`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ fields }),
-      });
-      alert('Fields saved successfully');
-    } catch (err) {
-      console.error(err);
-      alert('Save failed');
-    } finally {
-      setSaving(false);
+  setSaving(true);
+  try {
+    const res = await fetch(`/api/documents/${documentId}/save`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fields,
+        signers: document?.signers || [],
+        triggerEmail: true,
+      }),
+    });
+
+    const data = await res.json();
+    if (data.success) {
+      alert("Fields saved and emails sent!");
+    } else {
+      alert("Failed to save changes.");
     }
-  };
+  } catch (err) {
+    console.error("Save error:", err);
+    alert("Error saving document");
+  } finally {
+    setSaving(false);
+  }
+};
+
 
   // ─── Utility ────────────────────────────────────────────────
   const getStatusIcon = (status: string) => {
