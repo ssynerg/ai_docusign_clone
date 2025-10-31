@@ -48,19 +48,19 @@ export async function POST(request: NextRequest) {
       );
 
    // 3️⃣ Limit check
-    const limits = getSubscriptionLimits(user.subscription.tier);
-    if (
-      !canPerformAction(
-        user.subscription.tier,
-        user.documentsThisMonth,
-        limits.documentsPerMonth
-      )
-    ) {
-      return NextResponse.json(
-        { error: "Document limit reached for your tier." },
-        { status: 403 }
-      );
-    }
+    // const limits = getSubscriptionLimits(user.subscription.tier);
+    // if (
+    //   !canPerformAction(
+    //     user.subscription.tier,
+    //     user.documentsThisMonth,
+    //     limits.documentsPerMonth
+    //   )
+    // ) {
+    //   return NextResponse.json(
+    //     { error: "Document limit reached for your tier." },
+    //     { status: 403 }
+    //   );
+    // }
 
     // 4️⃣ Parse FormData
     const formData = await request.formData();
