@@ -55,6 +55,7 @@ export async function POST(req: Request) {
       );
     }
 
+    let signerCount = 0;
     // Loop through signers and send emails
     for (const signer of signers) {
       if (!signer.email) continue;
@@ -62,15 +63,59 @@ export async function POST(req: Request) {
       // Generate a unique secure token for each signer
       const token = crypto.randomBytes(20).toString("hex");
 
-      // Create signer entry in database
-      await prisma.documentSigner.create({
-        data: {
-          documentId,
-          name: signer.name || "",
-          email: signer.email,
-          token,
-        },
+      // Check if this signer is already invited to this document
+      const existingSigner = await prisma.documentSigner.findUnique({
+        where: {
+          documentId_email: {
+            documentId,
+            email: signer.email
+          }
+        }
       });
+
+      if (existingSigner) {
+        console.log(`Signer ${signer.email} already invited to document ${documentId}`);
+        continue; // Skip this signer and move to next
+      }
+
+      // Look for existing user with this email
+      const existingUser = await prisma.user.findUnique({
+        where: { email: signer.email },
+        select: { id: true }
+      });
+
+      try {
+        // Create signer entry in database with all required fields
+        const documentSigner = await prisma.documentSigner.create({
+          data: {
+            documentId: documentId,
+            userId: existingUser?.id, // Will be null if no user found
+            name: signer.name || "",
+            email: signer.email,
+            token,
+            status: "PENDING",
+            order: 0, // Default to 0 for parallel signing
+            createdAt: new Date(),
+            updatedAt: new Date()
+          },
+          include: {
+            user: {
+              select: {
+                id: true,
+                email: true,
+                name: true
+              }
+            }
+          }
+        });
+      } catch (error: any) {
+        // Handle unique constraint violation or other database errors
+        if (error.code === 'P2002') {
+          console.log(`Duplicate signer detected: ${signer.email} for document ${documentId}`);
+          continue; // Skip this signer and move to next
+        }
+        throw error; // Re-throw other errors
+      }
 
       const signLink = `${process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000"}/sign/${token}`;
       console.log(`Sending email to ${signer.email} → ${signLink}`);
@@ -89,9 +134,12 @@ export async function POST(req: Request) {
       });
 
       console.log(`Email sent to ${signer.email}`);
+      signerCount++;
     }
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({
+      signersInvited: signerCount,
+      success: true });
   } catch (error: any) {
     console.error("Error sending invites:", error);
     return NextResponse.json(

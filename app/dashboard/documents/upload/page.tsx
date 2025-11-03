@@ -115,14 +115,14 @@ export default function UploadDocumentPage() {
       toast.success("✅ Document uploaded successfully!");
 
       // Send email invites to all signers
-      // await fetch("/api/signers/invite", {
-      //   method: "POST",
-      //   headers: { "Content-Type": "application/json" },
-      //   body: JSON.stringify({
-      //     documentId: data.document.id,
-      //     signers, // already in your form state
-      //   }),
-      // });
+      await fetch("/api/signers/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          documentId: data.document.id,
+          signers, // already in your form state
+        }),
+      });
 
 
       // ✅ Auto scroll to top & focus PDF

@@ -16,6 +16,7 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useToast } from "@/hooks/use-toast";
+import { sign } from "node:crypto";
 
 // -----------------------------
 // Type Definitions
@@ -124,14 +125,27 @@ export default function AddSignerPage() {
 
     const { toast } = useToast();
 
+    const validateEmail = (email : string) => {
+        let regex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+        return regex.test(email);
+    };
+
 	const handleNewSigners = async () => {
-		// Implement the logic to add signers to the selected document
-        //Verify imput as well
 		console.log("Adding signers:", signers);
 
         const requestBody = {
             documentId: documents[0]?.id,
             signers: signers
+        }
+
+        for (const signer of signers) {
+            if (!validateEmail(signer.email) || !signer.name) {
+                toast({
+                    title: 'Error',
+                    description: 'Please provide valid email and name for all signers.',
+                });
+                return;
+            }
         }
         
         try {
@@ -145,10 +159,27 @@ export default function AddSignerPage() {
             //Handle response
             if(emailRes.ok) {
                 console.log("Email invites sent successfully");
-                toast({
-                    title: 'Invites Sent!',
-                    description: 'Successfully invited ' + signers.length + ' users.',
-                });
+
+                let data = await emailRes.json();
+                let invitedCount = data.signersInvited;
+                if (invitedCount <= 0) {
+                    toast({
+                        title: 'No Invites Sent',
+                        description: 'No signers were invited. Please check for duplicate or incorrect emails.',
+                    });
+                }
+                else if (invitedCount < signers.length) {
+                    toast({
+                        title: 'Partial Invites Sent',
+                        description: `Only ${invitedCount} out of ${signers.length} signers were invited. Please check for duplicate emails.`,
+                    });
+                } else {
+                    toast({
+                        title: 'Invites Sent!',
+                        description: 'Successfully invited ' + signers.length + ' users.',
+                    });
+                }
+
                 router.replace('/dashboard/signers');
             } else {
                 console.error("Failed to send email invites" + emailRes.statusText);
