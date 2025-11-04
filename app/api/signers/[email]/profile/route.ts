@@ -13,6 +13,11 @@ interface IndividualSignerStats {
   completedCount: number;
   pendingCount: number;
   documentIds: string[];
+  documents: Array<{
+    id: string;
+    title: string;
+    status: string;
+  }>;
 }
 
 export async function GET(req: Request) {
@@ -35,6 +40,7 @@ export async function GET(req: Request) {
     });
 
     // Get all document_signers for this email, only for documents owned by session user
+    // Once a user signs up data should be updated for all their email entries
     const sharedSigners = await prisma.documentSigner.findMany({
       where: {
         email,
@@ -44,7 +50,12 @@ export async function GET(req: Request) {
         documentId: true,
         status: true,
         name: true,
-        userId: true
+        userId: true,
+        document: {
+          select: {
+            title: true
+          }
+        }
       }
     });
 
@@ -52,7 +63,11 @@ export async function GET(req: Request) {
     const documentsCount = sharedSigners.length;
     const pendingCount = sharedSigners.filter(s => s.status === 'PENDING').length;
     const completedCount = sharedSigners.filter(s => s.status === 'COMPLETED').length;
-    
+    const companyName = userInfo?.companyName ?? null;
+    const image = userInfo?.image ?? null;
+    const userId = userInfo?.id ?? sharedSigners[0]?.userId ?? null;
+    const documentIds = sharedSigners.map(s => s.documentId);
+
     // Collect all possible names and sort them
     const allNames = [
       userInfo?.name,
@@ -62,11 +77,12 @@ export async function GET(req: Request) {
     const firstName = allNames.length > 0 
       ? allNames.sort((a, b) => a.localeCompare(b))[0]  // Get alphabetically first name
       : email;
-      
-    const companyName = userInfo?.companyName ?? null;
-    const image = userInfo?.image ?? null;
-    const userId = userInfo?.id ?? sharedSigners[0]?.userId ?? null;
-    const documentIds = sharedSigners.map(s => s.documentId);
+
+    const documents = sharedSigners.map(s => ({
+      id: s.documentId,
+      title: s.document.title,
+      status: s.status
+    }));
 
     const result: IndividualSignerStats = {
       id: userId,
@@ -77,7 +93,8 @@ export async function GET(req: Request) {
       documentsCount,
       completedCount,
       pendingCount,
-      documentIds
+      documentIds,
+      documents
     };
 
     return NextResponse.json(result);
