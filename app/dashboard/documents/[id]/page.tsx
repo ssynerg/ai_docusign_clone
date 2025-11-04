@@ -14,6 +14,7 @@ import {
   FileText,
   Save,
   Trash2,
+  CheckCircle as CheckIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -22,8 +23,8 @@ import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/esm/Page/TextLayer.css';
 import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
 
-// ✅ Worker for pdfjs-dist 5.4.149
-(pdfjs as any).GlobalWorkerOptions.workerSrc =
+// PDF.js worker
+pdfjs.GlobalWorkerOptions.workerSrc =
   'https://unpkg.com/pdfjs-dist@5.4.149/build/pdf.worker.min.mjs';
 
 // ─────────────────────────────────────────────────────────────
@@ -40,8 +41,8 @@ interface DocumentDetails {
   cloudStoragePath: string;
   sender: { id: string; name: string; email: string };
   signers: Array<{ id: string; email: string; name: string | null; status: string; signedAt: string | null }>;
+  fields?: SignatureField[];
 }
-
 interface SignatureField {
   id: string;
   type: 'Signature' | 'Date' | 'Name' | 'Email' | 'Text';
@@ -49,6 +50,20 @@ interface SignatureField {
   x: number;
   y: number;
   width: number;
+  height: number;
+}
+interface DetectedField {
+  label: string;
+  value: string;
+  page: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+interface PageOffset {
+  page: number;
+  top: number;
   height: number;
 }
 
@@ -66,15 +81,17 @@ export default function DocumentDetailPage() {
   const [downloading, setDownloading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [numPages, setNumPages] = useState(0);
-
   const [fields, setFields] = useState<SignatureField[]>([]);
   const [selectedField, setSelectedField] = useState<string | null>(null);
   const [dragType, setDragType] = useState<string | null>(null);
-  const [pageOffsets, setPageOffsets] = useState<{ page: number; top: number; height: number }[]>([]);
+  const [pageOffsets, setPageOffsets] = useState<PageOffset[]>([]);
+  const [detectedFields, setDetectedFields] = useState<DetectedField[]>([]);
+  const [detecting, setDetecting] = useState(false);
 
   const viewerRef = useRef<HTMLDivElement>(null);
+  const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-  // ─── Load document ─────────────────────────────────────────
+  // ─── Load document ───────────────────────────────────────
   useEffect(() => {
     if (documentId) fetchDocument();
   }, [documentId]);
@@ -93,7 +110,7 @@ export default function DocumentDetailPage() {
     }
   };
 
-  // ─── File URL ───────────────────────────────────────────────
+  // ─── File URL ───────────────────────────────────────────
   const fileUrl = (() => {
     if (!document?.cloudStoragePath) return '';
     const base = process.env.NEXT_PUBLIC_BASE_URL ?? 'https://doc.synergytech.cloud';
@@ -103,7 +120,48 @@ export default function DocumentDetailPage() {
     return `${base}/api/files/${path}`;
   })();
 
-  // ─── Handlers ───────────────────────────────────────────────
+  // ─── Auto‑detect fields ─────────────────────────────────
+  useEffect(() => {
+    if (fileUrl && documentId) detectFields();
+  }, [fileUrl, documentId]);
+
+  const detectFields = async () => {
+    setDetecting(true);
+    try {
+      const res = await fetch(`/api/documents/${documentId}/field/auto-detect`);
+      const data = await res.json();
+      if (Array.isArray(data.fields)) setDetectedFields(data.fields);
+    } catch (err) {
+      console.error('Auto‑detect failed:', err);
+    } finally {
+      setDetecting(false);
+    }
+  };
+
+  // ─── Apply detected fields ─────────────────────────────
+  const applyDetectedFields = () => {
+    const scale = 1.25;
+    const newFields: SignatureField[] = detectedFields.map((f, i) => ({
+      id: `detected_${i}_${Date.now()}`,
+      type:
+        f.label.includes('Signature') ? 'Signature' :
+        f.label.includes('Date') ? 'Date' :
+        f.label.includes('Name') ? 'Name' :
+        f.label.includes('Email') ? 'Email' : 'Text',
+      pageNumber: f.page,
+      x: f.x / scale,
+      y: f.y / scale,
+      width: f.width / scale,
+      height: f.height / scale,
+    }));
+
+    setFields(prev => [...prev, ...newFields]);
+    alert(`${newFields.length} detected fields added!`);
+  };
+
+  const isDragging = !!dragType;
+
+  // ─── Handlers ───────────────────────────────────────────
   const handleDownload = async () => {
     setDownloading(true);
     try {
@@ -122,29 +180,33 @@ export default function DocumentDetailPage() {
   const handleDragStart = (type: string) => setDragType(type);
   const handleDragEnd = () => setDragType(null);
 
-  // track page offsets for multi-page positioning
-  const onPageRender = (pageNumber: number, el: HTMLDivElement | null) => {
-    if (!el || !viewerRef.current) return;
+  const handlePageRender = (pageIndex: number) => {
+    const container = pageRefs.current[pageIndex];
+    if (!container || !viewerRef.current) return;
+
+    const top = container.offsetTop;
+    const height = container.offsetHeight;
+
     setPageOffsets(prev => {
-      if (prev.some(p => p.page === pageNumber)) return prev;
-      const top = el.offsetTop;
-      const height = el.offsetHeight;
-      return [...prev, { page: pageNumber, top, height }];
+      if (prev.some(p => p.page === pageIndex + 1)) return prev;
+      return [...prev, { page: pageIndex + 1, top, height }];
     });
   };
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
-    if (!viewerRef.current || !dragType) return;
+    if (!dragType || !viewerRef.current) return;
 
     const rect = viewerRef.current.getBoundingClientRect();
-    const scrollY = viewerRef.current.scrollTop;
-    const x = e.clientX - rect.left + viewerRef.current.scrollLeft;
-    const yGlobal = e.clientY - rect.top + scrollY;
+    const scrollTop = viewerRef.current.scrollTop;
+    const x = e.clientX - rect.left;
+    const yGlobal = e.clientY - rect.top + scrollTop;
 
     const page = pageOffsets.find(p => yGlobal >= p.top && yGlobal <= p.top + p.height);
-    const pageNumber = page ? page.page : 1;
-    const y = yGlobal - (page ? page.top : 0);
+    if (!page) return;
+
+    const y = yGlobal - page.top;
+    const pageNumber = page.page;
 
     const dims: Record<string, { width: number; height: number }> = {
       Signature: { width: 200, height: 50 },
@@ -155,12 +217,13 @@ export default function DocumentDetailPage() {
     };
     const d = dims[dragType] ?? { width: 150, height: 30 };
 
+    const scale = 1.25;
     const newField: SignatureField = {
-      id: `field_${Date.now()}`,
+      id: `field_${Date.now()}_${Math.random()}`,
       type: dragType as SignatureField['type'],
       pageNumber,
-      x,
-      y,
+      x: x / scale,
+      y: y / scale,
       width: d.width,
       height: d.height,
     };
@@ -175,50 +238,39 @@ export default function DocumentDetailPage() {
     if (selectedField === id) setSelectedField(null);
   };
 
-  //Email
   const saveFields = async () => {
-  setSaving(true);
-  try {
-    const res = await fetch(`/api/documents/${documentId}/save`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        fields,
-        signers: document?.signers || [],
-        triggerEmail: true,
-      }),
-    });
-
-    const data = await res.json();
-    if (data.success) {
-      alert("Fields saved and emails sent!");
-    } else {
-      alert("Failed to save changes.");
-    }
-  } catch (err) {
-    console.error("Save error:", err);
-    alert("Error saving document");
-  } finally {
-    setSaving(false);
-  }
-};
-
-
-  // ─── Utility ────────────────────────────────────────────────
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'SIGNED':
-        return <CheckCircle className="w-5 h-5 text-green-600" />;
-      case 'PENDING':
-        return <Clock className="w-5 h-5 text-yellow-600" />;
-      case 'DECLINED':
-        return <XCircle className="w-5 h-5 text-red-600" />;
-      default:
-        return <Clock className="w-5 h-5 text-gray-600" />;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/documents/${documentId}/save`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fields,
+          signers: document?.signers || [],
+          triggerEmail: true,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) alert('Fields saved and emails sent!');
+      else alert(data.error || 'Failed to save.');
+    } catch (err) {
+      console.error('Save error:', err);
+      alert('Error saving document');
+    } finally {
+      setSaving(false);
     }
   };
 
-  // ─── Render ─────────────────────────────────────────────────
+  const getStatusIcon = (status: string) => {
+    switch (status) {
+      case 'SIGNED': return <CheckCircle className="w-5 h-5 text-green-600" />;
+      case 'PENDING': return <Clock className="w-5 h-5 text-yellow-600" />;
+      case 'DECLINED': return <XCircle className="w-5 h-5 text-red-600" />;
+      default: return <Clock className="w-5 h-5 text-gray-600" />;
+    }
+  };
+
+  // ─── Render ─────────────────────────────────────────────
   if (loading)
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -231,22 +283,20 @@ export default function DocumentDetailPage() {
       <div className="p-6 text-center">
         <FileText className="w-12 h-12 text-gray-400 mx-auto mb-4" />
         <h3 className="text-lg font-medium text-gray-900 mb-2">Document not found</h3>
-        <Link href="/dashboard/documents">
-          <Button>Back</Button>
-        </Link>
+        <Link href="/dashboard/documents"><Button>Back</Button></Link>
       </div>
     );
 
-  // ─── Main UI ────────────────────────────────────────────────
+  const scale = 1.25;
+
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* header */}
+
+      {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Link href="/dashboard/documents">
-            <Button variant="outline" size="sm">
-              <ArrowLeft className="w-4 h-4 mr-2" /> Back
-            </Button>
+            <Button variant="outline" size="sm"><ArrowLeft className="w-4 h-4 mr-2" /> Back</Button>
           </Link>
           <div>
             <h1 className="text-3xl font-bold">{document.title}</h1>
@@ -260,19 +310,17 @@ export default function DocumentDetailPage() {
             <Download className="w-4 h-4 mr-2" />
             {downloading ? 'Downloading…' : 'Download'}
           </Button>
-          <Button onClick={saveFields} disabled={saving || !fields.length}>
+          <Button onClick={saveFields} disabled={saving || fields.length === 0}>
             <Save className="w-4 h-4 mr-2" />
             {saving ? 'Saving…' : 'Save Fields'}
           </Button>
         </div>
       </div>
 
-      {/* signers */}
+      {/* Signers */}
       {document.signers.length > 0 && (
         <Card>
-          <CardHeader>
-            <CardTitle>Signers</CardTitle>
-          </CardHeader>
+          <CardHeader><CardTitle>Signers</CardTitle></CardHeader>
           <CardContent>
             {document.signers.map(s => (
               <div key={s.id} className="flex items-center justify-between mb-2">
@@ -284,13 +332,7 @@ export default function DocumentDetailPage() {
                   </div>
                 </div>
                 <Badge
-                  variant={
-                    s.status === 'SIGNED'
-                      ? 'default'
-                      : s.status === 'DECLINED'
-                      ? 'destructive'
-                      : 'secondary'
-                  }
+                  variant={s.status === 'SIGNED' ? 'default' : s.status === 'DECLINED' ? 'destructive' : 'secondary'}
                 >
                   {s.status}
                 </Badge>
@@ -300,11 +342,11 @@ export default function DocumentDetailPage() {
         </Card>
       )}
 
-      {/* toolbox */}
+      {/* Toolbox */}
       <Card>
         <CardHeader>
           <CardTitle>Signature Fields</CardTitle>
-          <CardDescription>Drag & drop fields onto pages</CardDescription>
+          <CardDescription>Drag & drop onto the document</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="flex flex-wrap gap-3 mb-4">
@@ -321,6 +363,7 @@ export default function DocumentDetailPage() {
               </Button>
             ))}
           </div>
+
           {fields.length > 0 && (
             <div className="border-t pt-3 space-y-2 max-h-40 overflow-y-auto">
               {fields.map(f => (
@@ -330,9 +373,7 @@ export default function DocumentDetailPage() {
                     selectedField === f.id ? 'bg-blue-50 border border-blue-300' : 'bg-gray-50'
                   }`}
                 >
-                  <span className="text-sm">
-                    {f.type} — Page {f.pageNumber}
-                  </span>
+                  <span className="text-sm">{f.type} — Page {f.pageNumber}</span>
                   <Button size="sm" variant="ghost" onClick={() => deleteField(f.id)}>
                     <Trash2 className="w-4 h-4 text-red-500" />
                   </Button>
@@ -343,42 +384,40 @@ export default function DocumentDetailPage() {
         </CardContent>
       </Card>
 
-      {/* PDF viewer */}
+      {/* PDF Viewer + AI overlays + floating button */}
       {fileUrl ? (
         <Card>
           <CardHeader>
             <CardTitle>Document Preview</CardTitle>
-            <CardDescription>Scroll continuously and drop anywhere</CardDescription>
+            <CardDescription>
+              {detecting
+                ? 'AI is detecting fields…'
+                : detectedFields.length
+                ? `${detectedFields.length} field${detectedFields.length > 1 ? 's' : ''} detected – click “Save Changes” to apply`
+                : 'Drag a field from the toolbox'}
+            </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="relative">
             <div
               ref={viewerRef}
               onDrop={handleDrop}
-              onDragOver={e => e.preventDefault()}
-              className="relative h-[80vh] overflow-y-scroll overflow-x-hidden border rounded bg-gray-50 p-4"
-              style={{ scrollBehavior: 'smooth', WebkitOverflowScrolling: 'touch' }}
+              onDragOver={e => isDragging && e.preventDefault()}
+              className="pdf-viewer"
             >
-              {/* overlay fields */}
+              {/* USER‑PLACED FIELDS */}
               {fields.map(f => {
-                const pageMeta = pageOffsets.find(p => p.page === f.pageNumber);
-                const topOffset = pageMeta ? pageMeta.top + f.y : f.y;
-                const scale = 1.25;
+                const offset = pageOffsets.find(p => p.page === f.pageNumber);
+                const top = offset ? offset.top + f.y * scale : f.y * scale;
                 return (
                   <div
                     key={f.id}
                     onClick={() => setSelectedField(f.id)}
-                    className={`absolute border text-[10px] font-semibold flex items-center justify-center cursor-pointer ${
-                      selectedField === f.id
-                        ? 'border-blue-600 bg-blue-100'
-                        : 'border-blue-400 bg-blue-50'
-                    }`}
+                    className={`document-field ${selectedField === f.id ? 'selected' : ''}`}
                     style={{
                       left: `${f.x * scale}px`,
-                      top: `${topOffset * scale}px`,
+                      top: `${top}px`,
                       width: `${f.width * scale}px`,
                       height: `${f.height * scale}px`,
-                      position: 'absolute',
-                      zIndex: 10,
                     }}
                   >
                     {f.type}
@@ -386,28 +425,94 @@ export default function DocumentDetailPage() {
                 );
               })}
 
-              {/* continuous pages */}
+              {/* AI DETECTED FIELDS – OVERLAY */}
+              {detectedFields.map((f, i) => {
+                const offset = pageOffsets.find(p => p.page === f.page);
+                if (!offset) return null;
+                const top = offset.top + f.y * scale;
+                const left = f.x * scale;
+                return (
+                  <div
+                    key={`detected-${i}`}
+                    className="absolute pointer-events-none z-30"
+                    style={{
+                      left: `${left}px`,
+                      top: `${top}px`,
+                      width: `${f.width * scale}px`,
+                      height: `${f.height * scale}px`,
+                    }}
+                  >
+                    {/* Dashed border */}
+                    <div
+                      className="absolute inset-0 border-2 border-dashed border-green-500 rounded bg-green-50 bg-opacity-20"
+                      title={`${f.label}: ${f.value || '(empty)'}`}
+                    />
+                    {/* Label badge */}
+                    <div className="absolute -top-6 left-0 bg-green-600 text-white text-xs font-semibold px-2 py-0.5 rounded-t">
+                      {f.label}
+                    </div>
+                    {/* Value preview */}
+                    {f.value && (
+                      <div className="absolute -bottom-6 right-0 bg-gray-800 text-white text-xs px-2 py-0.5 rounded-b truncate max-w-full">
+                        {f.value}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {/* PDF PAGES */}
               <Suspense fallback={<div className="text-center p-4">Loading PDF…</div>}>
-                <Document file={fileUrl} onLoadSuccess={({ numPages }) => setNumPages(numPages)}>
+                <Document
+                  file={fileUrl}
+                  onLoadSuccess={({ numPages }) => {
+                    setNumPages(numPages);
+                    pageRefs.current = new Array(numPages).fill(null);
+                  }}
+                >
                   <div className="flex flex-col items-center w-full">
                     {Array.from({ length: numPages }, (_, i) => (
                       <div
                         key={i}
-                        ref={(el) => onPageRender(i + 1, el)}
-                        className="relative mb-6 flex justify-center"
+                        ref={el => {
+                          pageRefs.current[i] = el;
+                          if (el) requestAnimationFrame(() => handlePageRender(i));
+                        }}
+                        className="pdf-page-wrapper"
                       >
-                        <Page
-                          pageNumber={i + 1}
-                          scale={1.25}
-                          renderAnnotationLayer
-                          renderTextLayer
-                        />
+                        <div className="pdf-page-inner">
+                          <Page
+                            pageNumber={i + 1}
+                            scale={scale}
+                            renderAnnotationLayer={true}
+                            renderTextLayer={true}
+                          />
+                        </div>
                       </div>
                     ))}
                   </div>
                 </Document>
               </Suspense>
+
+              {/* Debug end */}
+              <div className="h-96 bg-red-200 flex items-center justify-center text-4xl font-bold">
+                END OF DOCUMENT
+              </div>
             </div>
+
+            {/* Floating Save‑Changes button */}
+            {detectedFields.length > 0 && (
+              <div className="fixed bottom-6 right-6 z-50">
+                <Button
+                  onClick={applyDetectedFields}
+                  disabled={detecting}
+                  className="bg-green-600 hover:bg-green-700 shadow-lg"
+                >
+                  <CheckIcon className="w-4 h-4 mr-2" />
+                  {detecting ? 'Detecting…' : 'Save Changes'}
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
       ) : (
