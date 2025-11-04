@@ -1,8 +1,10 @@
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* ──────────────────────────────────────
+   1. THEME & BASE STYLES
+   ────────────────────────────────────── */
 @layer base {
   :root {
     --background: 0 0% 100%;
@@ -65,11 +67,65 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground font-sans;
   }
 }
 
-/* Custom scrollbar styles */
+/* ──────────────────────────────────────
+   2. PDF VIEWER & SCROLL FIXES
+   ────────────────────────────────────── */
+
+/* Main scrollable container */
+.pdf-viewer {
+  @apply h-screen overflow-y-auto overflow-x-hidden bg-gray-50 p-6;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Each page wrapper – forces stacking */
+.pdf-page-wrapper {
+  @apply w-full mb-12;
+  min-height: 900px;               /* fallback until JS measures */
+  position: relative;
+}
+
+/* Inner page – keeps the PDF in flow */
+.pdf-page-inner {
+  @apply relative inline-block w-full max-w-4xl mx-auto;
+}
+
+/* Signature fields – absolute, positioned by JS */
+.document-field {
+  position: absolute;
+  border: 2px solid transparent;
+  background: rgba(59, 130, 246, 0.1);
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  z-index: 10;
+  user-select: none;
+}
+.document-field:hover {
+  border-color: #3b82f6;
+  background: rgba(59, 130, 246, 0.2);
+  transform: translateY(-1px);
+}
+.document-field.selected {
+  border-color: #1d4ed8;
+  background: rgba(29, 78, 216, 0.2);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.3);
+  z-index: 20;
+}
+
+/* ──────────────────────────────────────
+   3. UTILITIES & ANIMATIONS
+   ────────────────────────────────────── */
+
 .scrollbar-hide {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -78,122 +134,74 @@
   display: none;
 }
 
-/* Animation keyframes */
 @keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(30px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(30px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
-
 @keyframes slideInRight {
-  from {
-    opacity: 0;
-    transform: translateX(30px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
+  from { opacity: 0; transform: translateX(30px); }
+  to   { opacity: 1; transform: translateX(0); }
 }
-
 @keyframes pulse {
-  0%, 100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: .5;
-  }
+  0%, 100% { opacity: 1; }
+  50%      { opacity: .5; }
 }
 
-/* Custom utility classes */
-.animate-fade-in-up {
-  animation: fadeInUp 0.6s ease-out;
-}
+.animate-fade-in-up   { animation: fadeInUp   0.6s ease-out; }
+.animate-slide-in-right { animation: slideInRight 0.5s ease-out; }
+.animate-pulse        { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
 
-.animate-slide-in-right {
-  animation: slideInRight 0.5s ease-out;
-}
+/* ──────────────────────────────────────
+   4. GRADIENTS & HOVER EFFECTS
+   ────────────────────────────────────── */
 
-.animate-pulse {
-  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
+.bg-gradient-primary   { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+.bg-gradient-secondary { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); }
+.bg-gradient-success   { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); }
 
-/* Gradient backgrounds */
-.bg-gradient-primary {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-}
-
-.bg-gradient-secondary {
-  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-}
-
-.bg-gradient-success {
-  background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
-}
-
-/* Card hover effects */
 .card-hover {
   @apply transition-all duration-300 ease-in-out;
 }
-
 .card-hover:hover {
   @apply shadow-lg scale-105;
 }
 
-/* Button loading state */
 .btn-loading {
   @apply opacity-70 cursor-not-allowed;
 }
 
-/* Focus states */
 .focus-visible {
   @apply focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2;
 }
 
-/* Custom component styles */
+/* ──────────────────────────────────────
+   5. SIGNATURE CANVAS
+   ────────────────────────────────────── */
+
 .signature-canvas {
   border: 2px dashed #e5e7eb;
   border-radius: 8px;
   background: #fafafa;
+  transition: all 0.2s ease;
 }
-
 .signature-canvas.active {
   border-color: #3b82f6;
   background: #eff6ff;
 }
 
-.document-field {
-  border: 2px solid transparent;
-  background: rgba(59, 130, 246, 0.1);
-  border-radius: 4px;
-  position: absolute;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
+/* ──────────────────────────────────────
+   6. DARK MODE OVERRIDES
+   ────────────────────────────────────── */
 
-.document-field:hover {
-  border-color: #3b82f6;
-  background: rgba(59, 130, 246, 0.2);
-}
-
-.document-field.selected {
-  border-color: #1d4ed8;
-  background: rgba(29, 78, 216, 0.2);
-  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.3);
-}
-
-/* Dark mode compatibility */
 @media (prefers-color-scheme: dark) {
+  .pdf-viewer {
+    @apply bg-gray-900;
+  }
+
   .signature-canvas {
     border-color: #374151;
     background: #1f2937;
   }
-
   .signature-canvas.active {
     border-color: #60a5fa;
     background: #1e3a8a;
@@ -202,16 +210,28 @@
   .document-field {
     background: rgba(96, 165, 250, 0.1);
   }
-
   .document-field:hover {
     border-color: #60a5fa;
     background: rgba(96, 165, 250, 0.2);
   }
-
   .document-field.selected {
     border-color: #93c5fd;
     background: rgba(147, 197, 253, 0.2);
-    box-shadow: 0 0 0 2px rgba(147, 197, 253, 0.3);
+    box-shadow: 0 0 0 3px rgba(147, 197, 253, 0.3);
   }
 }
 
+/* ──────────────────────────────────────
+   7. PRINT & ACCESSIBILITY
+   ────────────────────────────────────── */
+
+@media print {
+  .pdf-viewer {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .document-field {
+    border: 1px solid #000 !important;
+    background: transparent !important;
+  }
+}
