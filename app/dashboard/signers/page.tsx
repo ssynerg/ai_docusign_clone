@@ -5,32 +5,44 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { useEffect } from 'react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import Link from 'next/link';
 import { Search, UserPlus, Mail, FileText } from 'lucide-react';
 
+interface SignerStats {
+  id: string | null;
+  name: string;
+  email: string;
+  companyName: string | null;
+  image: string | null;
+  documentsCount: number;
+  completedCount: number;
+  pendingCount: number;
+}
+
 export default function SignersPage() {
   const [searchQuery, setSearchQuery] = useState('');
+  const [signers, setSigners] = useState<SignerStats[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const signers = [
-    {
-      id: '1',
-      name: 'John Doe',
-      email: 'john@example.com',
-      documentsCount: 15,
-      completedCount: 12,
-      pendingCount: 3
-    },
-    {
-      id: '2',
-      name: 'Jane Smith',
-      email: 'jane@example.com',
-      documentsCount: 8,
-      completedCount: 8,
-      pendingCount: 0
-    }
-  ];
+  useEffect(() => {
+    const fetchSigners = async () => {
+      try {
+        const response = await fetch('/api/signers/stats');
+        if (response.ok) {
+          const data = await response.json();
+          setSigners(data.signers);
+        }
+      } catch (error) {
+        console.error('Failed to fetch signers:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    fetchSigners();
+  }, []);
 
   const filteredSigners = signers.filter(s => 
     s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -68,13 +80,13 @@ export default function SignersPage() {
 
       <div className="grid gap-4">
         {filteredSigners.map((signer) => (
-          <Card key={signer.id}>
+          <Card key={signer.id + signer.email}>
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-4">
                   <Avatar className="h-12 w-12">
                     <AvatarFallback className="bg-blue-100 text-blue-600 font-semibold">
-                      {signer.name.split(' ').map(n => n[0]).join('')}
+                      {signer.name.split(' ').map(n => n[0].toUpperCase()).join('')}
                     </AvatarFallback>
                   </Avatar>
                   <div>
@@ -91,12 +103,12 @@ export default function SignersPage() {
                     <p className="text-sm text-gray-600">Total</p>
                   </div>
                   <div className="text-center">
-                    <p className="text-2xl font-bold text-green-600">{signer.completedCount}</p>
-                    <p className="text-sm text-gray-600">Completed</p>
-                  </div>
-                  <div className="text-center">
                     <p className="text-2xl font-bold text-yellow-600">{signer.pendingCount}</p>
                     <p className="text-sm text-gray-600">Pending</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-2xl font-bold text-green-600">{signer.completedCount}</p>
+                    <p className="text-sm text-gray-600">Completed</p>
                   </div>
                   <Button variant="outline">View Documents</Button>
                 </div>
