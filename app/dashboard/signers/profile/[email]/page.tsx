@@ -1,27 +1,68 @@
 "use client";
 
 import { Mail, Clock, CheckCircle, Eye } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+	Card,
+	CardContent,
+	CardHeader,
+	CardTitle,
+	CardDescription,
+} from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 
-interface IndividualSignerStats {
-	id: string | null;
-	name: string;
-	email: string;
-	companyName: string | null;
-	image: string | null;
-	documentsCount: number;
-	completedCount: number;
-	pendingCount: number;
-	documentIds: string[];
-	documents: Array<{
-		id: string;
-		title: string;
-		status: string;
-	}>;
+// ---------------
+// Data structure for individual signer profile
+// ---------------
+export interface IndividualSignerStats {
+  id: string | null;
+  name: string;
+  email: string;
+  companyName: string | null;
+  image: string | null;
+  documentsCount: number;
+  completedCount: number;
+  pendingCount: number;
+  documentIds: string[];
+  documents: Array<{
+    id: string;
+    title: string;
+    date: Date;
+    status: string;
+  }>;
+}
+
+//List documents based on status filter
+function documentList(signer: IndividualSignerStats, filterStatus: string) {
+	return signer.documents
+		.filter((doc) => doc.status === filterStatus)
+		.map((doc) => (
+			<div
+				key={doc.id}
+				className="mb-4 p-4 border rounded-lg basis-1/6 flex-grow-0"
+			>
+				<div className="flex flex-col items-center">
+					<h3 className="font-semibold text-gray-900">
+						{doc.title.length > 21
+							? doc.title.slice(0, 20) + "..."
+							: doc.title}
+					</h3>
+                    <div className="flex items-center gap-2">
+                        <p className="text-sm text-gray-600 mb-2">
+                            {new Date(doc.date).toLocaleDateString()}
+                        </p>
+                        <Link href={`/dashboard/documents/${doc.id}`}>
+                            <Button variant="outline" size="sm">
+                                <Eye className="w-4 h-4 mr-2" />
+                                View
+                            </Button>
+                        </Link>
+                    </div>
+				</div>
+			</div>
+		));
 }
 
 export default function SignerProfile({
@@ -29,10 +70,9 @@ export default function SignerProfile({
 }: {
 	params: { email: string };
 }) {
+    //Find and display individual signer profile data
 	const [signer, setSigner] = useState<IndividualSignerStats>();
 	const [loading, setLoading] = useState(true);
-
-    //TODO: Handle wrapping, comment, and import more data
 
 	useEffect(() => {
 		const fetchSigners = async () => {
@@ -64,6 +104,7 @@ export default function SignerProfile({
 		return <div>Signer not found.</div>;
 	}
 
+    // Display signer profile and document information
 	return (
 		<>
 			<Card key={signer.id + signer.email}>
@@ -117,85 +158,61 @@ export default function SignerProfile({
 			<Card className="mt-6">
 				<CardHeader>
 					<CardTitle>
-                        <div className="flex items-center gap-2">
-                            <div className={`p-3 rounded-lg bg-orange-100 flex-initial`}>
-                                <Clock className={`w-6 h-6 text-orange-600`} />
-                            </div>
-                            Pending Documents
-                        </div>
+						<div className="flex items-center gap-2">
+							<div
+								className={`p-3 rounded-lg bg-orange-100 flex-initial`}
+							>
+								<Clock className={`w-6 h-6 text-orange-600`} />
+							</div>
+							Pending Documents
+						</div>
 					</CardTitle>
 					<CardDescription>
 						These documents shared that are pending their signature.
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="p-6">
-                    {signer.pendingCount === 0 ? (
-                        <p className="text-gray-600">No pending documents.</p>
-                    ) : (
-                        <div className="flex flex-wrap gap-2">
-                            {
-                            signer.documents
-                                .filter(doc => doc.status === 'PENDING')
-                                .map(doc => (
-                                    <div key={doc.id} className="mb-4 p-4 border rounded-lg basis-1/6 flex-grow-0">
-                                        <div className="flex flex-col items-center">
-                                            <h3 className="font-semibold text-gray-900">{(doc.title.length > 21) ? doc.title.slice(0, 20) + '...' : doc.title}</h3>
-                                            <Link href={`/dashboard/documents/${doc.id}`}>
-                                                <Button variant="outline" size="sm">
-                                                    <Eye className="w-4 h-4 mr-2" />
-                                                    View
-                                                </Button>
-                                            </Link>
-                                        </div>
-                                    </div>
-                                ))
+					{signer.pendingCount === 0 ? (
+						<p className="text-gray-600">No pending documents.</p>
+					) : (
+						<div className="flex flex-wrap gap-2">
+							{
+                                documentList(signer, "PENDING")
                             }
-                        </div>
-                        )
-                    }
-                </CardContent>
+						</div>
+					)}
+				</CardContent>
 			</Card>
 
-            			<Card className="mt-6">
+			<Card className="mt-6">
 				<CardHeader>
 					<CardTitle>
-                        <div className="flex items-center gap-2">
-                            <div className={`p-3 rounded-lg bg-green-100 flex-initial`}>
-                                <CheckCircle className={`w-6 h-6 text-green-600`} />
-                            </div>
-                            Completed Documents
-                        </div>
+						<div className="flex items-center gap-2">
+							<div
+								className={`p-3 rounded-lg bg-green-100 flex-initial`}
+							>
+								<CheckCircle
+									className={`w-6 h-6 text-green-600`}
+								/>
+							</div>
+							Completed Documents
+						</div>
 					</CardTitle>
 					<CardDescription>
 						These documents shared that have their signature.
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="p-6">
-                    {signer.completedCount === 0 ? (
-                        <p className="text-gray-600">No completed documents.</p>
-                    ) : (
-                        <div className="flex flex-wrap gap-2">
-                            {
-                            signer.documents
-                                .filter(doc => doc.status === 'COMPLETED')
-                                .map(doc => (
-                                    <div key={doc.id} className="mb-4 p-4 border rounded-lg basis-1/6 flex-grow-0">
-                                        <div className="flex flex-col items-center">
-                                            <h3 className="font-semibold text-gray-900">{(doc.title.length > 21) ? doc.title.slice(0, 20) + '...' : doc.title}</h3>
-                                            <Link href={`/dashboard/documents/${doc.id}`}>
-                                                <Button variant="outline" size="sm">
-                                                    <Eye className="w-4 h-4 mr-2" />
-                                                    View
-                                                </Button>
-                                            </Link>
-                                        </div>
-                                    </div>
-                                ))
+					{signer.completedCount === 0 ? (
+						<p className="text-gray-600">No completed documents.</p>
+					) : (
+						<div className="flex flex-wrap gap-2">
+							{
+                                documentList(signer, "COMPLETED")
                             }
-                        </div>
-                        )
-                    }
-                </CardContent>
+						</div>
+					)}
+				</CardContent>
 			</Card>
 		</>
 	);

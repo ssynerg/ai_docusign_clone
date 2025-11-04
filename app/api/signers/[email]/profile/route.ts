@@ -3,7 +3,10 @@ import { prisma } from "@/lib/db";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 
-interface IndividualSignerStats {
+// ---------------
+// Data structure for individual signer profile
+// ---------------
+export interface IndividualSignerStats {
   id: string | null;
   name: string;
   email: string;
@@ -16,11 +19,13 @@ interface IndividualSignerStats {
   documents: Array<{
     id: string;
     title: string;
+    date: Date;
     status: string;
   }>;
 }
 
 export async function GET(req: Request) {
+  // Extract email from the URL path
   const url = new URL(req.url);
   const rawEmail = url.pathname.split("/signers/")[1].split("/profile")[0];
   // Double decode to handle potential double encoding
@@ -40,7 +45,7 @@ export async function GET(req: Request) {
     });
 
     // Get all document_signers for this email, only for documents owned by session user
-    // Once a user signs up data should be updated for all their email entries
+    // TODO: Once a user signs up data should be updated for all their email entries
     const sharedSigners = await prisma.documentSigner.findMany({
       where: {
         email,
@@ -53,7 +58,9 @@ export async function GET(req: Request) {
         userId: true,
         document: {
           select: {
-            title: true
+            title: true,
+            createdAt: true,
+            status: true
           }
         }
       }
@@ -81,6 +88,7 @@ export async function GET(req: Request) {
     const documents = sharedSigners.map(s => ({
       id: s.documentId,
       title: s.document.title,
+      date: s.document.createdAt,
       status: s.status
     }));
 
