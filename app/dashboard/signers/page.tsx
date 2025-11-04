@@ -110,7 +110,9 @@ export default function SignersPage() {
                     <p className="text-2xl font-bold text-green-600">{signer.completedCount}</p>
                     <p className="text-sm text-gray-600">Completed</p>
                   </div>
-                  <Button variant="outline">View Documents</Button>
+                  <Link href="/dashboard/signers/profile/[email]" as={`/dashboard/signers/profile/${encodeURIComponent(signer.email)}`}>
+                    <Button variant="outline">View Documents</Button>
+                  </Link>
                 </div>
               </div>
             </CardContent>

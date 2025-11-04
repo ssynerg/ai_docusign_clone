@@ -3,6 +3,17 @@ import { prisma } from "@/lib/db";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 
+interface SignerStats {
+  id: string | null;
+  name: string;
+  email: string;
+  companyName: string | null;
+  image: string | null;
+  documentsCount: number;
+  completedCount: number;
+  pendingCount: number;
+}
+
 export async function GET() {
 	const session = await getServerSession(authOptions);
 	const user = session?.user;
@@ -11,22 +22,37 @@ export async function GET() {
 		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 	}
 	try {
-        BigInt.prototype.toJSON = function () {
-            const int = Number.parseInt(this.toString());
-            return int ?? this.toString();
-        };
         // TODO: Add pagination support for large datasets
 		// Get grouped signer statistics with user data when available
-		const signerStats = await prisma.$queryRaw`
+		const signerStats : SignerStats[] = await prisma.$queryRaw`
         WITH owned_documents AS (
         SELECT id
         FROM documents
         WHERE "senderId" = ${user.id}
+        ), all_signer_names AS (
+        SELECT 
+        email,
+        name
+        FROM document_signers ds
+        INNER JOIN owned_documents od ON ds."documentId" = od.id
+        UNION
+        SELECT 
+        u.email,
+        u.name
+        FROM users u
+        INNER JOIN document_signers ds ON ds.email = u.email
+        INNER JOIN owned_documents od ON ds."documentId" = od.id
+        WHERE u.name IS NOT NULL
+        ), first_names AS (
+        SELECT 
+        email,
+        MIN(name) as first_alphabetical_name
+        FROM all_signer_names
+        GROUP BY email
         ), grouped_signers AS (
         SELECT 
         email,
         "userId",
-        MIN(name) as users_name,
         COUNT(DISTINCT ds."documentId") as documents_count,
         COUNT(CASE WHEN status = 'PENDING' THEN 1 END) as pending_count,
         COUNT(CASE WHEN status = 'COMPLETED' THEN 1 END) as completed_count
@@ -36,7 +62,7 @@ export async function GET() {
         )
         SELECT 
         gs.email,
-        COALESCE(u.name, gs.users_name) as name,
+        fn.first_alphabetical_name as name,
         u."companyName" as "companyName",
         u.image,
         gs.documents_count as "documentsCount",
@@ -44,10 +70,21 @@ export async function GET() {
         gs.completed_count as "completedCount"
         FROM grouped_signers gs
         LEFT JOIN users u ON gs."userId" = u.id
+        LEFT JOIN first_names fn ON gs.email = fn.email
         ORDER BY gs.documents_count DESC;
         `;
 
-		return NextResponse.json({ signers: signerStats });
+        //Must preform to handle type-safety issues with BigInt
+        const safeResults = signerStats.map(row => ({
+            ...row,
+            documentsCount: row.documentsCount?.toString(),
+            pendingCount: row.pendingCount?.toString(),
+            completedCount: row.completedCount?.toString(),
+        }));
+
+
+
+		return NextResponse.json({ signers: safeResults });
 	} catch (error: any) {
 		console.error("Error fetching signer stats:", error);
 		return NextResponse.json(
