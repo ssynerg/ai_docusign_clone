@@ -2,10 +2,22 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
+// -----------------------------
+// Type Definitions
+// -----------------------------
+interface Signer {
+  name: string;
+  email: string;
+  document?: {
+    title: string;
+    cloudStoragePath: string;
+  };
+}
+
 export default function SignPage() {
   const { token } = useParams();
   const [loading, setLoading] = useState(true);
-  const [signer, setSigner] = useState<any>(null);
+  const [signer, setSigner] = useState<Signer>();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -26,6 +38,7 @@ export default function SignPage() {
 
   if (loading) return <div className="flex items-center justify-center h-screen">Loading...</div>;
   if (error) return <div className="text-center text-red-500 mt-10">{error}</div>;
+  if (!signer) return <div className="text-center text-red-500 mt-10">Signer not found.</div>;
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-gray-50">

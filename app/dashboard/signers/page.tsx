@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import Link from 'next/link';
 import { Search, UserPlus, Mail, FileText } from 'lucide-react';
 
 export default function SignersPage() {
@@ -43,10 +44,12 @@ export default function SignersPage() {
           <h1 className="text-3xl font-bold text-gray-900">Signers</h1>
           <p className="text-gray-600 mt-1">Manage people who sign your documents</p>
         </div>
-        <Button>
-          <UserPlus className="w-4 h-4 mr-2" />
-          Add Signer
-        </Button>
+        <Link href="/dashboard/signers/add">
+          <Button>
+            <UserPlus className="w-4 h-4 mr-2" />
+            Add Signer
+          </Button>
+        </Link>
       </div>
 
       <Card>
