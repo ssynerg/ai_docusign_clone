@@ -28,6 +28,7 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
       ENTERPRISE: 'bg-gold-100 text-gold-800 bg-gradient-to-r from-yellow-400 to-orange-500'
     };
     
+    //Upgrade not hot-reloading, needs to be fixed later
     return (
       <Badge className={`text-xs ${tierColors[subscription.tier as keyof typeof tierColors] || 'bg-gray-100 text-gray-800'}`}>
         {subscription.tier === 'ENTERPRISE' && <Crown className="w-3 h-3 mr-1" />}
@@ -35,6 +36,14 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
       </Badge>
     );
   };
+  
+  if (!user) {
+    return (
+      <header className="bg-white border-b border-gray-200 px-6 py-4">
+        <h2>Loading...</h2>
+      </header>
+    );
+  }
 
   return (
     <header className="bg-white border-b border-gray-200 px-6 py-4">
@@ -75,7 +84,7 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
               <Button variant="ghost" className="flex items-center space-x-3 hover:bg-gray-100">
                 <div className="text-right hidden sm:block">
                   <p className="text-sm font-medium text-gray-900">
-                    {user?.name || 'User'}
+                    {user?.name || 'User Not Found'}
                   </p>
                   <div className="flex items-center space-x-2">
                     <p className="text-xs text-gray-500">{user?.email}</p>

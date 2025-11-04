@@ -33,7 +33,7 @@ export const authOptions: NextAuthOptions = {
         return {
           id: user.id,
           email: user.email,
-          name: user.name ?? null,
+          name: user.name || null,
           role: user.role as UserRole,
           subscription: user.subscription
             ? {
@@ -76,6 +76,7 @@ export const authOptions: NextAuthOptions = {
         session.user = {
           id: token.userId as string,
           email: token.email as string,
+          name: session.user?.name || null,
           role: token.role as UserRole,
           subscription: token.subscription as any,
         };
