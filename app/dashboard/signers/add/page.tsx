@@ -40,42 +40,48 @@ interface Document {
 }
 
 export default function AddSignerPage() {
+    //Session management
 	const { data: session, status } = useSession() || {};
 	const router = useRouter();
-	const [documents, setDocuments] = useState<Document[]>([]);
-	const [loading, setLoading] = useState(true);
-
+    
+    useEffect(() => {
+        if (status === "unauthenticated") {
+            router.push("/auth/login");
+        } else if (status === "authenticated") {
+            fetchDocuments();
+        }
+    }, [status, router]);
+    
+    // Toast notifications
+    const { toast } = useToast();
+    
+    // Signer management
 	const [signers, setSigners] = useState([{ email: "", name: "" }]);
 	const addSigner = () => setSigners([...signers, { email: "", name: "" }]);
 	const removeSigner = (i: number) =>
 		setSigners(signers.filter((_, idx) => idx !== i));
 	const updateSigner = (i: number, field: "email" | "name", val: string) =>
 		setSigners(
-			signers.map((s, idx) => (idx === i ? { ...s, [field]: val } : s))
+            signers.map((s, idx) => (idx === i ? { ...s, [field]: val } : s))
 		);
-
-	useEffect(() => {
-		if (status === "unauthenticated") {
-			router.push("/auth/login");
-		} else if (status === "authenticated") {
-			fetchDocuments();
-		}
-	}, [status, router]);
-
-	const fetchDocuments = async () => {
-		try {
-			const response = await fetch("/api/documents");
-			if (response.ok) {
-				const data = await response.json();
-				setDocuments(data.documents || []);
-			}
-		} catch (error) {
-			console.error("Failed to fetch documents:", error);
-		} finally {
-			setLoading(false);
-		}
-	};
-
+    
+    // Document management    
+    const [documents, setDocuments] = useState<Document[]>([]);
+    const [loading, setLoading] = useState(true);
+    const fetchDocuments = async () => {
+        try {
+            const response = await fetch("/api/documents");
+            if (response.ok) {
+                const data = await response.json();
+                setDocuments(data.documents || []);
+            }
+        } catch (error) {
+            console.error("Failed to fetch documents:", error);
+        } finally {
+            setLoading(false);
+        }
+    };
+        
 	// Combobox state
 	const [query, setQuery] = useState("");
 	const [isOpen, setIsOpen] = useState(false);
@@ -101,9 +107,9 @@ export default function AddSignerPage() {
 	const onSelect = (d: Document) => {
 		setQuery(d.title);
 		setIsOpen(false);
-		//  ADD FUNCTIONALITY HERE TO MAKE CONNECTION
 	};
 
+    //Allow for keyboard navigation
 	const onKeyDown: React.KeyboardEventHandler<HTMLInputElement> = (e) => {
 		if (!isOpen) return;
 		if (e.key === "ArrowDown") {
@@ -123,13 +129,13 @@ export default function AddSignerPage() {
 		}
 	};
 
-    const { toast } = useToast();
-
+    // Validate email format
     const validateEmail = (email : string) => {
         let regex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
         return regex.test(email);
     };
 
+    // Handle adding signers
 	const handleNewSigners = async () => {
 		console.log("Adding signers:", signers);
 
@@ -162,6 +168,7 @@ export default function AddSignerPage() {
 
                 let data = await emailRes.json();
                 let invitedCount = data.signersInvited;
+                // Show appropriate toast based on number of invites sent
                 if (invitedCount <= 0) {
                     toast({
                         title: 'No Invites Sent',
@@ -183,7 +190,7 @@ export default function AddSignerPage() {
                 router.replace('/dashboard/signers');
             } else {
                 console.error("Failed to send email invites" + emailRes.statusText);
-                //WAITING FOR EMAIL ENVIRONMENT VARIABLES TO BE ABLE TO TEST
+                //TODO: Environment variables for email set temporarily
             }
         } catch (error) {
             console.error("Error adding signers:", error);
@@ -191,6 +198,7 @@ export default function AddSignerPage() {
         }
 	};
 
+    // Render component
 	return (
 		<div className="grid gap-4">
 			<Card>
@@ -202,59 +210,65 @@ export default function AddSignerPage() {
 				</CardHeader>
 				<CardContent className="space-y-4 grid">
 					<Label htmlFor="doc-combobox">Document</Label>
-					<div ref={comboboxRef} className="relative">
-						<Input
-							id="doc-combobox"
-							placeholder="Search documents..."
-							value={query}
-							onChange={(e) => {
-								setQuery(e.target.value);
-								setIsOpen(true);
-								setHighlighted(0);
-							}}
-							onFocus={() => setIsOpen(true)}
-							onKeyDown={onKeyDown}
-						/>
+                    {loading ?
+                    <div>Loading documents...</div>
+                    :
+                    <>
+                        <div ref={comboboxRef} className="relative">
+                            <Input
+                                id="doc-combobox"
+                                placeholder="Search documents..."
+                                value={query}
+                                onChange={(e) => {
+                                    setQuery(e.target.value);
+                                    setIsOpen(true);
+                                    setHighlighted(0);
+                                }}
+                                onFocus={() => setIsOpen(true)}
+                                onKeyDown={onKeyDown}
+                            />
 
-						{isOpen && (
-							<ul className="absolute z-50 mt-1 w-full max-h-60 overflow-auto rounded-md border bg-white shadow-lg">
-								{filtered.length === 0 ? (
-									<li className="px-3 py-2 text-sm text-gray-500">
-										No documents
-									</li>
-								) : (
-									filtered.map((d, idx) => (
-										<li
-											key={d.id}
-											className={`px-3 py-2 cursor-pointer text-sm hover:bg-gray-100 ${
-												highlighted === idx
-													? "bg-gray-100"
-													: ""
-											}`}
-											onMouseEnter={() =>
-												setHighlighted(idx)
-											}
-											onClick={() => onSelect(d)}
-										>
-											<div className="font-medium truncate">
-												{d.title}
-											</div>
-											<div className="text-xs text-gray-500">
-												{d.sender?.name ||
-													d.sender?.email}
-											</div>
-										</li>
-									))
-								)}
-							</ul>
-						)}
-					</div>
-					<Link href="/dashboard/documents/upload">
-						<Button>
-							<UploadIcon className="w-4 h-4 mr-2" />
-							Upload New Document
-						</Button>
-					</Link>
+                            {isOpen && (
+                                <ul className="absolute z-50 mt-1 w-full max-h-60 overflow-auto rounded-md border bg-white shadow-lg">
+                                    {filtered.length === 0 ? (
+                                        <li className="px-3 py-2 text-sm text-gray-500">
+                                            No documents
+                                        </li>
+                                    ) : (
+                                        filtered.map((d, idx) => (
+                                            <li
+                                                key={d.id}
+                                                className={`px-3 py-2 cursor-pointer text-sm hover:bg-gray-100 ${
+                                                    highlighted === idx
+                                                        ? "bg-gray-100"
+                                                        : ""
+                                                }`}
+                                                onMouseEnter={() =>
+                                                    setHighlighted(idx)
+                                                }
+                                                onClick={() => onSelect(d)}
+                                            >
+                                                <div className="font-medium truncate">
+                                                    {d.title}
+                                                </div>
+                                                <div className="text-xs text-gray-500">
+                                                    {d.sender?.name ||
+                                                        d.sender?.email}
+                                                </div>
+                                            </li>
+                                        ))
+                                    )}
+                                </ul>
+                            )}
+                        </div>
+                        <Link href="/dashboard/documents/upload">
+                            <Button>
+                                <UploadIcon className="w-4 h-4 mr-2" />
+                                Upload New Document
+                            </Button>
+                        </Link>
+                    </>
+                    }
 				</CardContent>
 			</Card>
 

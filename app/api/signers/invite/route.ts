@@ -86,6 +86,7 @@ export async function POST(req: Request) {
 
       try {
         // Create signer entry in database with all required fields
+        // TODO: Where there is no existing user, will need to update record once they sign up
         const documentSigner = await prisma.documentSigner.create({
           data: {
             documentId: documentId,

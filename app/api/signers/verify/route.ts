@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 
 export async function GET(req: Request) {
   try {
+    // Extract token from query parameters
     const url = new URL(req.url);
     const token = url.searchParams.get('token');
 
@@ -23,6 +24,7 @@ export async function GET(req: Request) {
       }
     });
 
+    // If no signer found, return error
     if (!signer) {
       return NextResponse.json({ error: 'Invalid or expired token' }, { status: 404 });
     }
@@ -31,6 +33,7 @@ export async function GET(req: Request) {
         return NextResponse.json({ error: 'Associated document not found' }, { status: 404 });
     }
 
+    // Prepare and return signer data
     const result = {
       name: signer.name,
       email: signer.email,
