@@ -18,7 +18,8 @@ import {
   Clock,
   CheckCircle,
   XCircle,
-  AlertCircle
+  AlertCircle,
+  Archive
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -46,6 +47,7 @@ interface Document {
   createdAt: string;
   updatedAt: string;
   aiSummary?: string | null;
+  archived: boolean;
   sender: {
     name: string;
     email: string;
@@ -82,7 +84,7 @@ export default function DocumentsPage() {
 
   const fetchDocuments = async () => {
     try {
-      const response = await fetch('/api/documents');
+      const response = await fetch('/api/documents?archived=true');
       if (response.ok) {
         const data = await response.json();
         setDocuments(data.documents || []);
@@ -255,9 +257,15 @@ export default function DocumentsPage() {
               <CardContent className="p-6">
                 <div className="flex items-start justify-between">
                   <div className="flex items-start space-x-4 flex-1">
-                    <div className="bg-blue-100 p-3 rounded-lg">
-                      <FileText className="w-6 h-6 text-blue-600" />
-                    </div>
+                    {doc.archived ? (
+                      <div className="bg-orange-100 p-3 rounded-lg">
+                        <Archive className="w-6 h-6 text-orange-600" />
+                      </div>
+                    ):(
+                      <div className="bg-blue-100 p-3 rounded-lg">
+                        <FileText className="w-6 h-6 text-blue-600" />
+                      </div>
+                    )}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center space-x-3 mb-2">
                         <h3 className="text-lg font-semibold text-gray-900 truncate">

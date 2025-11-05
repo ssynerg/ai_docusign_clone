@@ -114,6 +114,7 @@ model Document {
   originalFileName String
   fileType         String
   fileSize         Int
+  archived         Boolean          @default(false)
   status           DocumentStatus   @default(DRAFT)
   signingOrder     SigningOrder     @default(PARALLEL)
   deadline         DateTime?

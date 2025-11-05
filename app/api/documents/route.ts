@@ -14,8 +14,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { searchParams } = new URL(request.url);
-    const status = searchParams.get("status");
+  const { searchParams } = new URL(request.url);
+  const status = searchParams.get("status");
+  // optional archived query param (true|false). If omitted we default to excluding archived documents.
+  const archivedParam = searchParams.get("archived");
     const page = Math.max(parseInt(searchParams.get("page") || "1", 10), 1);
     const limit = Math.min(Math.max(parseInt(searchParams.get("limit") || "10", 10), 1), 100);
     const skip = (page - 1) * limit;
@@ -40,6 +42,12 @@ export async function GET(request: NextRequest) {
         },
       };
       if (status) whereClause.status = status;
+    }
+
+    // apply archived filter last so it behaves like an optional parameter similar to `status`.
+    // If the client provided `archived`, use it. Otherwise default to excluding archived documents.
+    if (!archivedParam || archivedParam == "false") {
+      whereClause.archived = false;
     }
 
     const [documents, total] = await Promise.all([
