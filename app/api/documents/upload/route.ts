@@ -110,7 +110,7 @@ export async function POST(request: NextRequest) {
     console.log(`✅ Local file saved: ${localPath}`);
 
     // Public API-accessible path
-    const cloudStoragePath = localPath;
+    const cloudStoragePath = path.join("api", "files", "documents", localFileName);
     console.log("📦 Stored cloudStoragePath:", cloudStoragePath);
 
     // 7️⃣ Create DB record

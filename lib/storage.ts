@@ -135,7 +135,7 @@ export async function getFileBuffer(storagePath: string, provider: CloudProvider
   switch (provider) {
     case CloudProvider.LOCAL:
       // Local storage handling (default)
-      const localFilePath = storagePath;
+      const localFilePath = path.join(process.env.LOCAL_STORAGE_PATH ?? "", storagePath);
       console.log('Fetching file from local storage:', localFilePath);
       if (fs.existsSync(localFilePath)) {
         return await readFile(localFilePath);

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import DocumentViewer from "@/components/document/viewer";
 
 // -----------------------------
 // Type Definitions
@@ -46,12 +47,7 @@ export default function SignPage() {
         Hello, {signer.name}! 👋
       </h1>
       <p className="mb-6">You're signing document: <strong>{signer.document?.title}</strong></p>
-      <iframe
-        src={signer.document?.cloudStoragePath}
-        width="80%"
-        height="600px"
-        className="border rounded-md shadow"
-      />
+      <DocumentViewer location={signer.document?.cloudStoragePath || ""} />
       <button
         className="mt-6 bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700"
         onClick={async () => {

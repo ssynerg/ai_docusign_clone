@@ -1,18 +1,16 @@
 export default function DocumentViewer({ location }: { location: string }) {
 	// Ensure URL has proper protocol and is properly formatted
 	const getFullUrl = (path: string) => {
-		// For local storage, we need to access it through the public URL
-		if (path.startsWith('/uploads/')) {
-			return `${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'}${path}`;
-		}
-		
 		// If it's already a full URL, return as is
 		if (path.startsWith('http://') || path.startsWith('https://')) {
 			return path;
 		}
 
-		// Default case: prepend the base URL
-		return `${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'}/uploads/${path}`;
+		// Ensure path starts with /
+		const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+		
+		// Create absolute URL from the root
+		return `${window.location.origin}${normalizedPath}`;
 	};
 
 	const fullUrl = getFullUrl(location);
@@ -21,8 +19,8 @@ export default function DocumentViewer({ location }: { location: string }) {
 	return (
 		<iframe
 			src={fullUrl}
-			width="80%"
-			height="800px"
+			width="100%"
+			height="100%"
 			className="border rounded-md shadow"
 			sandbox="allow-same-origin allow-scripts allow-forms"
 		/>
