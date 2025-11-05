@@ -1,6 +1,7 @@
 
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { CloudProvider } from "@prisma/client";
 import * as fs from 'fs';
 import * as path from 'path';
 import { promisify } from 'util';
@@ -129,27 +130,24 @@ export async function getFileDownloadUrl(storagePath: string): Promise<string> {
 /**
  * Get file buffer (for direct file serving)
  */
-export async function getFileBuffer(storagePath: string): Promise<Buffer> {
+export async function getFileBuffer(storagePath: string, provider: CloudProvider): Promise<Buffer> {
   // Try local storage first
-  if (STORAGE_MODE === 'local' || STORAGE_MODE === 'hybrid') {
-    const localFilePath = path.join(LOCAL_STORAGE_PATH, storagePath);
-    
-    if (fs.existsSync(localFilePath)) {
-      return await readFile(localFilePath);
-    }
-
-    // If hybrid mode and file not found locally, try S3
-    if (STORAGE_MODE === 'hybrid' && s3Client) {
-      console.log('File not found locally, fetching from S3:', storagePath);
+  switch (provider) {
+    case CloudProvider.LOCAL:
+      // Local storage handling (default)
+      const localFilePath = storagePath;
+      console.log('Fetching file from local storage:', localFilePath);
+      if (fs.existsSync(localFilePath)) {
+        return await readFile(localFilePath);
+      }
+      throw new Error('File not found in local storage');
+    case CloudProvider.AWS:
+      // WARNING: Untested path - ensure S3Client is configured
       return await getFileFromS3(storagePath);
-    }
-
-    throw new Error('File not found in local storage');
-  }
-
-  // S3-only mode
-  if (STORAGE_MODE === 's3' && s3Client) {
-    return await getFileFromS3(storagePath);
+    case CloudProvider.AZURE:
+    case CloudProvider.GOOGLE:
+    default:
+      throw Error("❌ Currently unsupported cloud provider for file retrieval");
   }
 
   throw new Error('Storage not properly configured');
