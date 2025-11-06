@@ -19,7 +19,8 @@ import {
   CheckCircle,
   XCircle,
   AlertCircle,
-  Archive
+  Archive,
+  Delete
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -125,6 +126,57 @@ export default function DocumentsPage() {
       </Badge>
     );
   };
+
+  const handleArchive = async (id: string, archived: boolean) => {
+    const ok = window.confirm(archived ? 'Unarchive this document?' : 'Move this document to archive?');
+    if (!ok) return;
+    
+    try {
+      // Try archive endpoint first (may not exist)
+      const res = await fetch(`/api/documents/${id}/archive`, { method: 'PUT' });
+      if (res.ok) {
+
+        // Set archived true optimistically
+        setDocuments(prev => prev.map(d => d.id === id ? { ...d, archived: !d.archived } : d));
+        return;
+      }
+
+      // Fallback: PATCH status to DRAFT (or other) if archive endpoint missing
+      const patchRes = await fetch(`/api/documents/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'DRAFT' }),
+      });
+      if (patchRes.ok) {
+        // setDocuments(prev => prev.filter(d => d.id !== id));
+      } else {
+        console.error('Archive failed', await patchRes.text());
+        alert('Failed to archive document');
+      }
+    } catch (err) {
+      console.error('Archive error', err);
+      alert('Failed to archive document');
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    const ok = window.confirm('Permanently delete this document? This cannot be undone.');
+    if (!ok) return;
+    try {
+      const res = await fetch(`/api/documents/${id}/delete`, { method: 'DELETE' });
+      if (res.ok) {
+        // remove from list optimistically
+        setDocuments(prev => prev.filter(d => d.id !== id));
+      } else {
+        console.error('Delete failed', await res.text());
+        alert('Failed to delete document');
+      }
+    } catch (err) {
+      console.error('Delete error', err);
+      alert('Failed to delete document');
+    }
+  };
+
 
   // -----------------------------
   // AI Document Analysis
@@ -321,15 +373,20 @@ export default function DocumentsPage() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem>
-                          <Download className="w-4 h-4 mr-2" />
-                          Download
-                        </DropdownMenuItem>
-                        <DropdownMenuItem className="text-red-600">
-                          <XCircle className="w-4 h-4 mr-2" />
-                          Cancel
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
+                      <DropdownMenuItem onClick={() => handleArchive(doc.id, doc.archived)}>
+                        <span className="flex items-center text-orange-600 hover:text-orange-800">
+                          <Archive className="mr-2 h-4 w-4" />
+                          {doc.archived ? 'Unarchive' : 'Archive'}
+                        </span>
+                      </DropdownMenuItem>
+
+                      <DropdownMenuItem onClick={() => handleDelete(doc.id)}>
+                        <span className="flex items-center text-red-600">
+                          <Delete className="mr-2 h-4 w-4" />
+                          Delete
+                        </span>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
                 </div>

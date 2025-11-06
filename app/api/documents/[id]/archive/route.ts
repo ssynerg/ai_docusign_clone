@@ -12,9 +12,20 @@ export async function PUT(
       return NextResponse.json({ error: 'Missing document id' }, { status: 400 });
     }
 
+    // Get current document to flip the archived state
+    const current = await prisma.document.findUnique({
+      where: { id },
+      select: { archived: true },
+    });
+
+    if (!current) {
+      return NextResponse.json({ error: 'Document not found' }, { status: 404 });
+    }
+
+    // Toggle archived: false -> true, true -> false
     const updated = await prisma.document.update({
       where: { id },
-      data: { archived: true },
+      data: { archived: !current.archived },
     });
 
     return NextResponse.json({ document: updated }, { status: 200 });
