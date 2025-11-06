@@ -29,6 +29,7 @@ import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/esm/Page/TextLayer.css";
 import "react-pdf/dist/esm/Page/AnnotationLayer.css";
 import DocumentViewer from "@/components/document/viewer";
+import { CloudProvider } from "@prisma/client";
 
 // PDF.js worker
 pdfjs.GlobalWorkerOptions.workerSrc =
@@ -46,7 +47,7 @@ interface DocumentDetails {
 	updatedAt: string;
 	deadline: string | null;
 	cloudStoragePath: string;
-	cloudProvider: string;
+	cloudProvider: CloudProvider;
 	sender: { id: string; name: string; email: string };
 	signers: Array<{
 		id: string;
@@ -117,7 +118,6 @@ export default function DocumentDetailPage() {
 					credentials: "include",
 				});
 				const data = await res.json();
-				console.log("Document data:", data);
 				setDocument(data);
 				// if (data?.fields) setFields(data.document.fields);
 			} catch (err) {

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import DocumentViewer from "@/components/document/viewer";
 import { getStorageDir } from "@/lib/storage";
+import { CloudProvider } from "@prisma/client";
 
 // -----------------------------
 // Type Definitions
@@ -13,6 +14,7 @@ interface Signer {
   document?: {
     title: string;
     cloudStoragePath: string;
+    provider: CloudProvider;
   };
 }
 
@@ -38,8 +40,6 @@ export default function SignPage() {
     };
     fetchSigner();
   }, [token]);
-
-  console.log("Signer data:", signer);
 
   if (loading) return <div className="flex items-center justify-center h-screen">Loading...</div>;
   if (error) return <div className="text-center text-red-500 mt-10">{error}</div>;

@@ -8,19 +8,23 @@ export default function DocumentViewer({
 	location: string;
 	provider: CloudProvider;
 }) {
+	/**
+	 * To use this component all you must do is provide the location given by the database and cloud provider in the same entry
+	 * This component will handle fetching the actual serving URL and embedding it in an iframe for viewing.
+	 * It uses the /api/files/location endpoint to resolve the actual URL.
+	 */
+
 	const [fullUrl, setFullUrl] = useState<string>("");
 	const [resolving, setResolving] = useState<boolean>(true);
 
 	useEffect(() => {
 		const getFullUrl = async (path: string, provider: CloudProvider) => {
 			try {
-				console.log("Resolving storage location for path:", path, "and provider:", provider);
 				const res = await fetch(
 					`/api/files/location?path=${path}&provider=${provider}`
 				);
 				if (!res.ok) throw new Error("Failed to resolve file location");
 				const data = await res.json();
-				console.log("Storage location resolved to URL:", data.storage);
 				setFullUrl(data.storage);
 				setResolving(false);
 				return data.storage;
@@ -35,8 +39,6 @@ export default function DocumentViewer({
 	if (resolving) {
 		return <div className="flex items-center justify-center h-64">Loading document...</div>;
 	}
-
-	console.log("Rendering iframe with URL:", fullUrl);
 
 	return (
 		<div className="h-full w-full">

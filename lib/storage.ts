@@ -132,7 +132,7 @@ export async function getDocPathById(fileId: string): Promise<{storagePath: stri
 //Finds the actual storage path based on file ID
 export async function resolveStoragePathById(fileId: string): Promise<{storagePath: string, provider: CloudProvider}> {
   const { storagePath, provider } = await getDocPathById(fileId);
-  return {storagePath: getStorageDir(storagePath, provider), provider };
+  return {storagePath: (await getStorageDir(storagePath, provider)).path, provider };
 }
 
 // Ensure local storage directory exists
@@ -278,38 +278,6 @@ export async function deleteFile(storagePath: string, provider: CloudProvider): 
     case CloudProvider.GOOGLE:
     default:
       throw Error("❌ Currently unsupported cloud provider for file retrieval");
-  }
-
- 
-  //TODO: Match the setup for this to getFileBuffer's switch statement
- 
-  // Delete from local storage
-  if (STORAGE_MODE === 'local' || STORAGE_MODE === 'hybrid') {
-    const localFilePath = path.join(LOCAL_STORAGE_PATH, storagePath);
-    
-    try {
-      if (fs.existsSync(localFilePath)) {
-        await unlink(localFilePath);
-        console.log(`File deleted locally: ${localFilePath}`);
-      }
-    } catch (error) {
-      console.error('Error deleting local file:', error);
-    }
-  }
-
-  // Delete from S3 if in hybrid or S3 mode
-  if ((STORAGE_MODE === 'hybrid' || STORAGE_MODE === 's3') && s3Client) {
-    try {
-      const s3Key = `${folderPrefix}${storagePath}`;
-      const command = new DeleteObjectCommand({
-        Bucket: bucketName,
-        Key: s3Key
-      });
-      await s3Client.send(command);
-      console.log(`File deleted from S3: ${s3Key}`);
-    } catch (error) {
-      console.error('Error deleting S3 file:', error);
-    }
   }
 }
 

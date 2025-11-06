@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(req: Request) {
   try {
     // Extract token from query parameters
@@ -46,8 +48,6 @@ export async function GET(req: Request) {
         provider: signer.document.cloudProvider
       } : undefined
     };
-
-    console.log('Signer verified:', result);
 
     return NextResponse.json(result);
   } catch (err: any) {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { CloudProvider } from '@prisma/client';
 
 interface DocumentDetails {
   id: string;
@@ -10,7 +11,7 @@ interface DocumentDetails {
   updatedAt: string;
   deadline: string | null;
   cloudStoragePath: string;
-  cloudProvider: string | null;
+  cloudProvider: CloudProvider | null;
   sender: { id: string; name: string; email: string };
   signers: Array<{ id: string; email: string; name: string | null; userId: string | null; status: string; signedAt: string | null }>;
   fields?: SignatureField[];

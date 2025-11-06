@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServingLocation } from '@/lib/storage';
 import { CloudProvider } from '@prisma/client';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
