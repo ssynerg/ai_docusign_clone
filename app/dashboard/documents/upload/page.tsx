@@ -241,10 +241,10 @@ export default function UploadDocumentPage() {
 	};
 
 	return (
-		<div className="flex flex-col h-screen overflow-hidden">
+		<div className="flex flex-col h-90">
 			<div ref={topRef} />
 			{/* Header */}
-			<div className="flex items-center space-x-4 p-4 border-b bg-gray-50">
+			<div className="flex items-center space-x-4 p-2 m-2 border-b bg-gray-50">
 				<Link href="/dashboard/documents">
 					<Button variant="outline" size="sm">
 						<ArrowLeft className="w-4 h-4 mr-2" /> Back
@@ -258,9 +258,9 @@ export default function UploadDocumentPage() {
 				</div>
 			</div>
 
-			<div className="flex flex-1">
+			<div className="flex flex-1 bg-gray-50 overflow-auto">
 				{/* Sidebar */}
-				<aside className="w-1/4 border-r overflow-y-auto bg-white">
+				<aside className="w-1/4 border-r rounded-md bg-white">
 					<div className="p-4 border-b flex justify-between items-center">
 						<h2 className="font-semibold">Documents</h2>
 						<Button
@@ -307,7 +307,7 @@ export default function UploadDocumentPage() {
 				</aside>
 
 				{/* Main Workspace */}
-				<main className="flex-1 p-6 overflow-y-auto bg-gray-50">
+				<main className="flex-1 overflow-y-auto">
 					{/* Upload Form */}
 					{!documentData && (
 						<form
