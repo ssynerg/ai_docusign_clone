@@ -23,6 +23,7 @@ import Draggable from "react-draggable";
 // import dynamic from 'next/dynamic'; // for nextDynamic()
 import { pdfjs } from "react-pdf"; // for pdfjs.GlobalWorkerOptions
 import { useToast } from "@/hooks/use-toast";
+import { NotificationType } from "@prisma/client";
 
 // ✅ React-PDF dynamic imports
 const Document = nextDynamic(
@@ -220,6 +221,24 @@ export default function UploadDocumentPage() {
 					});
 				}
 				console.log("Emails sent:", emailData);
+
+				// Create notification for the document creator
+				try {
+					await fetch("/api/dashboard/notifications/create", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							email: session?.user?.email,
+							subject: "Document Created Successfully",
+							message: `Your document "${selectedDoc.title}" has been created and invites have been sent to ${invitedCount} signer${invitedCount !== 1 ? 's' : ''}.`,
+							type: NotificationType.DOCUMENT_SENT,
+							documentId: selectedDoc.id,
+						}),
+					});
+				} catch (notifErr) {
+					console.error("Failed to create notification:", notifErr);
+					// Don't block the main flow if notification fails
+				}
 
 				router.replace('/dashboard/documents');
 			} else {
