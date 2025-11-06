@@ -24,7 +24,7 @@ export async function PUT(req: Request) {
     await prisma.notification.updateMany({
       where: {
         email: session.user.email,
-        id: notificationId,
+        id: notificationId ?? undefined,
         read: false,
       },
       data: {
