@@ -104,9 +104,6 @@ export function NotificationBell() {
 		} else if (notification.documentId) {
             // Navigate based on notification type
 			switch (notification.type) {
-				case NotificationType.SIGNATURE_REQUESTED:
-					router.push(`/sign/${notification.documentId}`);
-					break;
 				// TODO: Add more cases as needed for different notification types
 				default:
 					router.push(

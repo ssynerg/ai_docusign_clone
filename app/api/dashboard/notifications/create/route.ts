@@ -1,10 +1,9 @@
 // API endpoint for creating notifications
 
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { NotificationStatus } from "@prisma/client";
+import { createNotification } from "@/lib/notifications";
 
 export const dynamic = 'force-dynamic';
 
@@ -21,28 +20,14 @@ export async function POST(request: Request) {
     // Parse the request body
     const { email, subject, message, type, documentId, redirectURL } = await request.json();
 
-    if (!email) {
-      return NextResponse.json({ error: "Email is required" }, { status: 400 });
-    }
-
-    // Search for the user to see if they exist
-    const user = await prisma.user.findUnique({
-      where: { email },
-    });
-
-    // Create the notification in the database
-    const notification = await prisma.notification.create({
-      data: {
-        email,
-        userId: user ? user.id : null,
-        subject,
-        message,
-        type,
-        status: NotificationStatus.SENT, // Change in the future if implementing scheduled sending
-        documentId,
-        redirectURL,
-      },
-    });
+    let notification = await createNotification(
+      email,
+      subject,
+      message,
+      type,
+      documentId,
+      redirectURL
+    );
 
     return NextResponse.json(notification);
   } catch (error) {
