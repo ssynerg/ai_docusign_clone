@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(req: Request) {
   try {
     // Extract token from query parameters
     const url = new URL(req.url);
     const token = url.searchParams.get('token');
+
+    console.log('Verifying signer with token:', token);
 
     if (!token) {
       return NextResponse.json({ error: 'Missing token' }, { status: 400 });
@@ -19,6 +23,7 @@ export async function GET(req: Request) {
           select: {
             title: true,
             cloudStoragePath: true,
+            cloudProvider: true
           }
         }
       }
@@ -39,7 +44,8 @@ export async function GET(req: Request) {
       email: signer.email,
       document: signer.document ? {
         title: signer.document.title,
-        cloudStoragePath: signer.document.cloudStoragePath
+        cloudStoragePath: signer.document.cloudStoragePath,
+        provider: signer.document.cloudProvider
       } : undefined
     };
 

@@ -9,6 +9,8 @@ export async function GET(
   { params }: { params: { path: string[] } }
 ) {
   try {
+    console.log("🗂️ Requested file path segments:", params.path);
+
     const filePath = params.path.join("/");
 
     // 🧱 Path security
@@ -25,7 +27,7 @@ export async function GET(
       resolvedPath = `documents/${filePath}`;
     }
 
-    const buffer = await getFileBuffer(resolvedPath);
+    const buffer = await getFileBuffer(resolvedPath, 'LOCAL');
     const ext = path.extname(resolvedPath).toLowerCase();
 
     const contentTypes: Record<string, string> = {

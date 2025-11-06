@@ -110,9 +110,11 @@ model Document {
   title            String
   description      String?
   cloudStoragePath String
+  cloudProvider    CloudProvider    @default(LOCAL)
   originalFileName String
   fileType         String
   fileSize         Int
+  archived         Boolean          @default(false)
   status           DocumentStatus   @default(DRAFT)
   signingOrder     SigningOrder     @default(PARALLEL)
   deadline         DateTime?
@@ -309,6 +311,13 @@ enum UserRole {
   ADMIN
   CORPORATE
   SYSTEM_ADMIN
+}
+
+enum CloudProvider {
+  LOCAL
+  AWS
+  AZURE
+  GOOGLE
 }
 
 enum SubscriptionTier {

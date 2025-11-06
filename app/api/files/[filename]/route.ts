@@ -11,6 +11,8 @@ export async function GET(
   { params }: { params: { filename: string } }
 ) {
   try {
+    console.log("🗂️ Requested file:", params.filename);
+    
     // Construct absolute path to file under /uploads/
     const filePath = path.join(process.cwd(), "uploads", params.filename);
 

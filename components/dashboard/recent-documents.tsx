@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { FileText, Clock, CheckCircle, XCircle, Eye, Download, MoreVertical } from 'lucide-react';
+import { FileText, Clock, CheckCircle, XCircle, Eye, Download, MoreVertical, Archive, Share, Delete } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { formatDistanceToNow } from 'date-fns';
 
@@ -54,6 +54,55 @@ export function RecentDocuments() {
 
     fetchDocuments();
   }, [session?.user?.id]);
+
+  // ─── Actions: archive / delete ─────────────────────────
+  const handleArchive = async (id: string) => {
+    const ok = window.confirm('Move this document to archive?');
+    if (!ok) return;
+    try {
+      // Try archive endpoint first (may not exist)
+      const res = await fetch(`/api/documents/${id}/archive`, { method: 'PUT' });
+      if (res.ok) {
+        // remove from list optimistically
+        setDocuments(prev => prev.filter(d => d.id !== id));
+        return;
+      }
+
+      // Fallback: PATCH status to DRAFT (or other) if archive endpoint missing
+      const patchRes = await fetch(`/api/documents/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'DRAFT' }),
+      });
+      if (patchRes.ok) {
+        setDocuments(prev => prev.filter(d => d.id !== id));
+      } else {
+        console.error('Archive failed', await patchRes.text());
+        alert('Failed to archive document');
+      }
+    } catch (err) {
+      console.error('Archive error', err);
+      alert('Failed to archive document');
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    const ok = window.confirm('Permanently delete this document? This cannot be undone.');
+    if (!ok) return;
+    try {
+      const res = await fetch(`/api/documents/${id}/delete`, { method: 'DELETE' });
+      if (res.ok) {
+        // remove from list optimistically
+        setDocuments(prev => prev.filter(d => d.id !== id));
+      } else {
+        console.error('Delete failed', await res.text());
+        alert('Failed to delete document');
+      }
+    } catch (err) {
+      console.error('Delete error', err);
+      alert('Failed to delete document');
+    }
+  };
 
   const getStatusIcon = (status: string) => {
     switch (status) {
@@ -173,13 +222,18 @@ export function RecentDocuments() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem>
-                        <Eye className="mr-2 h-4 w-4" />
-                        View Details
+                      <DropdownMenuItem onClick={() => handleArchive(document.id)}>
+                        <span className="flex items-center text-orange-600 hover:text-orange-800">
+                          <Archive className="mr-2 h-4 w-4" />
+                          Archive
+                        </span>
                       </DropdownMenuItem>
-                      <DropdownMenuItem>
-                        <Download className="mr-2 h-4 w-4" />
-                        Download
+
+                      <DropdownMenuItem onClick={() => handleDelete(document.id)}>
+                        <span className="flex items-center text-red-600">
+                          <Delete className="mr-2 h-4 w-4" />
+                          Delete
+                        </span>
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
