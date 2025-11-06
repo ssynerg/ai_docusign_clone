@@ -46,6 +46,7 @@ interface DocumentDetails {
 	updatedAt: string;
 	deadline: string | null;
 	cloudStoragePath: string;
+	cloudProvider: string;
 	sender: { id: string; name: string; email: string };
 	signers: Array<{
 		id: string;
@@ -338,7 +339,7 @@ export default function DocumentDetailPage() {
       </div>
     </div>
       <div className="w-full h-full p-4">
-			<DocumentViewer location={document.cloudStoragePath} />
+			<DocumentViewer location={document.cloudStoragePath} provider={document.cloudProvider} />
 		</div>
     </>
 	);

@@ -8,6 +8,7 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { verify } from "jsonwebtoken";
+import { getStorageDir } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -95,22 +96,24 @@ export async function POST(request: NextRequest) {
     // 6️⃣ Save locally (skip S3 for now)
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    const localRoot =
-      process.env.LOCAL_STORAGE_PATH || path.resolve(process.cwd(), "uploads");
-    const localDir = path.join(localRoot, "documents");
-    await fs.promises.mkdir(localDir, { recursive: true });
-
+    
+    
     // Secure, unique filename
     const sanitizedFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const uniqueId = crypto.randomBytes(6).toString("hex");
     const localFileName = `${Date.now()}-${uniqueId}-${sanitizedFileName}`;
-    const localPath = path.join(localDir, localFileName);
+    const filePathKey = path.join("documents", localFileName);
+    const localPath = await getStorageDir(
+      filePathKey,
+      "LOCAL"
+    ).then(res => res.path);
+    await fs.promises.mkdir(path.dirname(localPath), { recursive: true });
 
     await fs.promises.writeFile(localPath, buffer);
     console.log(`✅ Local file saved: ${localPath}`);
 
     // Public API-accessible path
-    const cloudStoragePath = path.join("api", "files", "documents", localFileName);
+    const cloudStoragePath = filePathKey;
     console.log("📦 Stored cloudStoragePath:", cloudStoragePath);
 
     // 7️⃣ Create DB record

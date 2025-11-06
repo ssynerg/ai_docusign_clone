@@ -92,7 +92,8 @@ export function RecentDocuments() {
     try {
       const res = await fetch(`/api/documents/${id}/delete`, { method: 'DELETE' });
       if (res.ok) {
-        // setDocuments(prev => prev.filter(d => d.id !== id));
+        // remove from list optimistically
+        setDocuments(prev => prev.filter(d => d.id !== id));
       } else {
         console.error('Delete failed', await res.text());
         alert('Failed to delete document');

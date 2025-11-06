@@ -5,6 +5,12 @@ import { CloudProvider } from "@prisma/client";
 import * as fs from 'fs';
 import * as path from 'path';
 import { promisify } from 'util';
+import { prisma } from "./db";
+import { get } from "http";
+
+//Proper way to do this in the future would be to have separate modules for each storage type
+// and then have this file orchestrate which one to use based on config.
+// Simmilar to https://refactoring.guru/design-patterns/strategy
 
 const writeFile = promisify(fs.writeFile);
 const readFile = promisify(fs.readFile);
@@ -34,6 +40,99 @@ if (s3Enabled && process.env.AWS_BUCKET_NAME) {
   });
   bucketName = process.env.AWS_BUCKET_NAME;
   folderPrefix = process.env.AWS_FOLDER_PREFIX || '';
+}
+
+// Get storage prefix based on provider
+export function getStoragePrefix(provider: CloudProvider): string {
+  switch (provider) {
+    case CloudProvider.LOCAL:
+      return LOCAL_STORAGE_PATH;
+    case CloudProvider.AWS:
+      return `s3://${bucketName}/${folderPrefix}`;
+    case CloudProvider.AZURE:
+    case CloudProvider.GOOGLE:
+    default:
+      throw Error("❌ Currently unsupported cloud provider for storage prefix");
+  }
+}
+
+//Resolves the appropriate storage directories based on type
+export async function getStorageDir(filePath: string, provider: CloudProvider): Promise<{ path: string }> {
+  console.log(`Resolving storage dir for provider: ${provider}, filePath: ${filePath}`);
+  switch (provider) {
+    case CloudProvider.LOCAL:
+      let res = path.join(getStoragePrefix(provider), filePath)
+      return { path: res };
+    case CloudProvider.AWS:
+      // WARNING: Untested path - ensure S3Client is configured
+      return { path: `${folderPrefix}${filePath}` };
+    case CloudProvider.AZURE:
+    case CloudProvider.GOOGLE:
+    default:
+      throw Error("❌ Currently unsupported cloud provider for storage directory");
+  }
+}
+
+/**
+ * Resolves a storage path to a browser-accessible URL
+ * 
+ * WHY THIS EXISTS & WHY THERE'S NO /api/files/documents/ FOLDER:
+ * ================================================================
+ * Next.js uses DYNAMIC ROUTING with [...path] catch-all segments. 
+ * The route at app/api/files/[...path]/route.ts matches ANY path after /api/files/:
+ * 
+ *   /api/files/documents/file.pdf       → params.path = ["documents", "file.pdf"]
+ *   /api/files/templates/template.pdf   → params.path = ["templates", "template.pdf"]
+ *   /api/files/any/nested/path.pdf      → params.path = ["any", "nested", "path.pdf"]
+ * 
+ * There is NO physical "documents" folder under app/api/files/ - it's a DYNAMIC route!
+ * The [...path] parameter captures all URL segments, and the route handler (route.ts)
+ * uses them to locate the actual file in the filesystem at LOCAL_STORAGE_PATH.
+ * 
+ * This function converts storage paths (relative file paths like "documents/file.pdf")
+ * into HTTP URLs that browsers can request ("/api/files/documents/file.pdf"), which
+ * Next.js will route to app/api/files/[...path]/route.ts for serving.
+ * 
+ * @param filePath - Relative storage path (e.g., "documents/filename.pdf")
+ * @param provider - Cloud provider enum (LOCAL, AWS, etc.)
+ * @returns Browser-accessible URL (for LOCAL: "/api/files/documents/filename.pdf")
+ */
+export async function getServingLocation(filePath: string, provider: CloudProvider): Promise<string> {
+  switch (provider) {
+    case CloudProvider.LOCAL:
+      // For local storage, construct API route URL
+      // The /api/files/[...path] route will handle this and serve from LOCAL_STORAGE_PATH
+      return `/api/files/${filePath}`;
+      
+    case CloudProvider.AWS:
+      // WARNING: Untested path - ensure S3Client is configured
+      return await getS3SignedUrl(filePath);
+      
+    case CloudProvider.AZURE:
+    case CloudProvider.GOOGLE:
+    default:
+      throw Error("❌ Currently unsupported cloud provider for serving location");
+  }
+}
+
+// Gets the raw storage path and provider for a given file ID, may not be it's actual location
+export async function getDocPathById(fileId: string): Promise<{storagePath: string, provider: CloudProvider}> {
+  const res = await prisma.document.findUnique({
+    where: { id: fileId },
+    select: { cloudStoragePath: true, cloudProvider: true }
+  });
+
+  if (!res) {
+    throw new Error('File not found in database');
+  }
+
+  return { storagePath: res.cloudStoragePath, provider: res.cloudProvider };
+}
+
+//Finds the actual storage path based on file ID
+export async function resolveStoragePathById(fileId: string): Promise<{storagePath: string, provider: CloudProvider}> {
+  const { storagePath, provider } = await getDocPathById(fileId);
+  return {storagePath: getStorageDir(storagePath, provider), provider };
 }
 
 // Ensure local storage directory exists
@@ -131,7 +230,6 @@ export async function getFileDownloadUrl(storagePath: string): Promise<string> {
  * Get file buffer (for direct file serving)
  */
 export async function getFileBuffer(storagePath: string, provider: CloudProvider): Promise<Buffer> {
-  // Try local storage first
   switch (provider) {
     case CloudProvider.LOCAL:
       // Local storage handling (default)
@@ -149,14 +247,42 @@ export async function getFileBuffer(storagePath: string, provider: CloudProvider
     default:
       throw Error("❌ Currently unsupported cloud provider for file retrieval");
   }
-
-  throw new Error('Storage not properly configured');
 }
 
 /**
  * Delete a file from storage
  */
-export async function deleteFile(storagePath: string): Promise<void> {
+export async function deleteFile(storagePath: string, provider: CloudProvider): Promise<void> {
+   switch (provider) {
+    case CloudProvider.LOCAL:
+      // Local storage handling (default)
+      const localFilePath = (await getStorageDir(storagePath, provider)).path;
+      console.log('Deleting file from local storage:', localFilePath);
+      await unlink(localFilePath);
+      return;
+    case CloudProvider.AWS:
+      // WARNING: Untested path - ensure S3Client is configured
+      try {
+        const s3Key = `${folderPrefix}${storagePath}`;
+        const command = new DeleteObjectCommand({
+          Bucket: bucketName,
+          Key: s3Key
+        });
+        if (!s3Client) throw new Error('S3 not configured');
+        await s3Client.send(command);
+        console.log(`File deleted from S3: ${s3Key}`);
+      } catch (error) {
+        console.error('Error deleting S3 file:', error);
+      }
+    case CloudProvider.AZURE:
+    case CloudProvider.GOOGLE:
+    default:
+      throw Error("❌ Currently unsupported cloud provider for file retrieval");
+  }
+
+ 
+  //TODO: Match the setup for this to getFileBuffer's switch statement
+ 
   // Delete from local storage
   if (STORAGE_MODE === 'local' || STORAGE_MODE === 'hybrid') {
     const localFilePath = path.join(LOCAL_STORAGE_PATH, storagePath);
