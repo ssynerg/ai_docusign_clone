@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Menu, Search, Bell, User, Settings, LogOut, Crown } from 'lucide-react';
+import { NotificationBell } from './notifications/notification-bell';
 
 interface DashboardHeaderProps {
   onMenuClick: () => void;
@@ -73,10 +74,7 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
         {/* Right side - Notifications and User Menu */}
         <div className="flex items-center space-x-4">
           {/* Notifications */}
-          <Button variant="ghost" size="sm" className="relative">
-            <Bell className="w-5 h-5" />
-            <span className="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full"></span>
-          </Button>
+          <NotificationBell />
 
           {/* User Menu */}
           <DropdownMenu>
