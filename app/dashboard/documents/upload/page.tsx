@@ -23,6 +23,7 @@ import Draggable from "react-draggable";
 // import dynamic from 'next/dynamic'; // for nextDynamic()
 import { pdfjs } from "react-pdf"; // for pdfjs.GlobalWorkerOptions
 import { useToast } from "@/hooks/use-toast";
+import DocumentViewer from "@/components/document/viewer";
 
 // ✅ React-PDF dynamic imports
 const Document = nextDynamic(
@@ -501,51 +502,12 @@ export default function UploadDocumentPage() {
 
 					{/* PDF Viewer + Editor */}
 					{documentData && (
-						<div className="flex gap-8">
+						<div className="flex gap-8 h-full">
 							{/* PDF Viewer */}
-							<div className="w-2/3 border rounded shadow bg-white p-2 relative">
-								<Document
-									file={documentData.cloudStoragePath || file}
-									onLoadSuccess={({ numPages }) =>
-										setNumPages(numPages)
-									}
-								>
-									{Array.from(
-										{ length: numPages || 0 },
-										(_, index) => (
-											<div
-												key={`page_${index}`}
-												className="relative mb-2"
-											>
-												<Page
-													pageNumber={index + 1}
-													scale={1.1}
-												/>
-												{documentData.suggestedFields?.map(
-													(field: any, i: number) => (
-														<Draggable
-															key={i}
-															defaultPosition={{
-																x: field.x,
-																y: field.y,
-															}}
-														>
-															<div
-																className="absolute border border-blue-600 bg-white/80 text-xs rounded p-1 cursor-move shadow"
-																style={{
-																	width: field.width,
-																	height: field.height,
-																}}
-															>
-																{field.label}
-															</div>
-														</Draggable>
-													)
-												)}
-											</div>
-										)
-									)}
-								</Document>
+							<div className="w-2/3 h-full border rounded shadow bg-white p-2 relative">
+								<div className="w-full h-full p-4">
+									<DocumentViewer location={documentData.cloudStoragePath} provider={documentData.cloudProvider} />
+								</div>
 							</div>
 
 							{/* Editor Panel */}
