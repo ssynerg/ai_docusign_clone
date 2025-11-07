@@ -23,6 +23,7 @@ import Draggable from "react-draggable";
 // import dynamic from 'next/dynamic'; // for nextDynamic()
 import { pdfjs } from "react-pdf"; // for pdfjs.GlobalWorkerOptions
 import { useToast } from "@/hooks/use-toast";
+import DocumentViewer from "@/components/document/viewer";
 
 import DocumentViewer from "@/components/document/viewer";
 
