@@ -21,6 +21,7 @@ const mkdir = promisify(fs.mkdir);
 const STORAGE_MODE = process.env.STORAGE_MODE || 'hybrid'; // 'local', 's3', 'hybrid'
 const LOCAL_STORAGE_PATH = process.env.LOCAL_STORAGE_PATH || path.join(process.cwd(), 'uploads');
 const ENABLE_S3_BACKUP = process.env.ENABLE_S3_BACKUP !== 'false'; // Default true for hybrid
+const SERVING_PATH = process.env.NEXTAUTH_URL || "http://localhost:3000";
 
 // S3 configuration
 const s3Enabled = STORAGE_MODE === 's3' || (STORAGE_MODE === 'hybrid' && ENABLE_S3_BACKUP);
@@ -198,32 +199,19 @@ export async function uploadFile(buffer: Buffer, fileName: string, fileType: 'do
  * - For S3-only, returns signed URL
  * - For hybrid, returns local path (with S3 fallback)
  */
-export async function getFileDownloadUrl(storagePath: string): Promise<string> {
-  // For local or hybrid mode, serve from local first
-  if (STORAGE_MODE === 'local' || STORAGE_MODE === 'hybrid') {
-    const localFilePath = path.join(LOCAL_STORAGE_PATH, storagePath);
-    
-    // Check if file exists locally
-    if (fs.existsSync(localFilePath)) {
-      // Return a relative path that can be served by the API
-      return `/api/files/${storagePath}`;
-    }
-
-    // If hybrid mode and file not found locally, try S3
-    if (STORAGE_MODE === 'hybrid' && s3Client) {
-      console.log('File not found locally, fetching from S3:', storagePath);
+export async function getFileDownloadUrl(storagePath: string, provider: CloudProvider): Promise<string> {
+  switch (provider) {
+    case CloudProvider.LOCAL:
+      // For local storage, return the local file path
+      return SERVING_PATH + "/" + storagePath;
+    case CloudProvider.AWS:
+      // For S3, return a signed URL
       return await getS3SignedUrl(storagePath);
-    }
-
-    throw new Error('File not found in local storage');
+    case CloudProvider.AZURE:
+    case CloudProvider.GOOGLE:
+    default:
+      throw Error("❌ Currently unsupported cloud provider for serving location");
   }
-
-  // S3-only mode
-  if (STORAGE_MODE === 's3' && s3Client) {
-    return await getS3SignedUrl(storagePath);
-  }
-
-  throw new Error('Storage not properly configured');
 }
 
 /**
@@ -314,7 +302,7 @@ async function getFileFromS3(storagePath: string): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-function getContentType(fileName: string): string {
+export function getContentType(fileName: string): string {
   const ext = fileName.split('.').pop()?.toLowerCase();
   const contentTypes: Record<string, string> = {
     'pdf': 'application/pdf',

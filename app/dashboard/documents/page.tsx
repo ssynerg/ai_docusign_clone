@@ -22,7 +22,8 @@ import {
   Archive,
   Delete,
   DownloadCloud,
-  UserPlus
+  UserPlus,
+  DownloadIcon
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -127,19 +128,30 @@ export default function DocumentsPage() {
   const handleDownload = async (id: string) => {
     try {
       const res = await fetch(`/api/documents/${id}/download`);
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `document_${id}`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-      } else {
+      if (!res.ok) {
         console.error('Download failed', await res.text());
         alert('Failed to download document');
+        return;
       }
+
+      // Get filename from Content-Disposition header if present
+      const disposition = res.headers.get('Content-Disposition');
+      let suggestedName = `document_${id}`;
+      if (disposition && /filename="?([^";]+)"?/i.test(disposition)) {
+        const match = disposition.match(/filename="?([^";]+)"?/i);
+        if (match?.[1]) suggestedName = match[1];
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = suggestedName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      // Cleanup object URL
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       console.error('Download error', err);
       alert('Failed to download document');
@@ -408,7 +420,7 @@ export default function DocumentsPage() {
                       <DropdownMenuContent align="end">
 
                       <DropdownMenuItem onClick={() => handleDownload(doc.id)}>
-                          <DownloadCloud className="mr-2 h-4 w-4" />
+                          <DownloadIcon className="mr-2 h-4 w-4" />
                           Download
                       </DropdownMenuItem>
 

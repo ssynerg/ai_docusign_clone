@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { getFileDownloadUrl } from "@/lib/storage";
+import { getFileBuffer, getContentType } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -36,10 +36,28 @@ export async function GET(
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
 
-    // Generate signed URL
-    const downloadUrl = await getFileDownloadUrl(document.cloudStoragePath);
+    // Derive filename from storage path
+    const fileName = document.cloudStoragePath.split('/').pop() || `document-${document.id}`;
+    const contentType = getContentType(fileName);
 
-    return NextResponse.json({ downloadUrl });
+    try {
+      // Fetch file buffer based on provider
+      const fileBuffer = await getFileBuffer(document.cloudStoragePath, document.cloudProvider);
+
+      // Return binary response with download headers
+      const bytes = new Uint8Array(fileBuffer); // Convert Buffer to acceptable BodyInit
+      return new Response(bytes, {
+        headers: {
+          'Content-Type': contentType,
+          'Content-Disposition': `attachment; filename="${fileName}"`,
+          'Content-Length': fileBuffer.length.toString(),
+          'Cache-Control': 'private, no-store'
+        }
+      });
+    } catch (fileErr) {
+      console.error("File retrieval failed", fileErr);
+      return NextResponse.json({ error: "Failed to retrieve file" }, { status: 500 });
+    }
 
   } catch (error) {
     console.error("Document download error:", error);
