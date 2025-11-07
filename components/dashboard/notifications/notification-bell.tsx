@@ -180,21 +180,24 @@ export function NotificationBell() {
 						Mark all as read
 					</Button>
 				</div>
-				<DropdownMenuSeparator />
-				{/* Notification items will go here */}
-				{notifications.length === 0 ? (
-					<div className="p-4 text-sm text-gray-500">
-						No new notifications
-					</div>
-				) : (
-					notifications.map((notification) =>
-						notificationElement(
-							notification,
-							notificationClickHandler,
-							markAsRead
+                {/* TODO: Make notifications scrollable once passes size */}
+				<div className="max-h-[100px] sm:max-h-[300px] md:max-h-[500px] overflow-y-auto w-full overflow-x-hidden">
+					<DropdownMenuSeparator />
+					{/* Notification items will go here */}
+					{notifications.length === 0 ? (
+						<div className="p-4 text-sm text-gray-500">
+							No new notifications
+						</div>
+					) : (
+						notifications.map((notification) =>
+							notificationElement(
+								notification,
+								notificationClickHandler,
+								markAsRead
+							)
 						)
-					)
-				)}
+					)}
+				</div>
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);
