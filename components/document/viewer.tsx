@@ -45,7 +45,6 @@ export default function DocumentViewer({
 			<iframe
 				src={fullUrl}
 				className="border rounded-md shadow w-full h-full"
-				sandbox="allow-same-origin allow-scripts allow-forms"
 			/>
 		</div>
 	);
