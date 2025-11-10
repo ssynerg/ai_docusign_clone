@@ -25,8 +25,6 @@ import { pdfjs } from "react-pdf"; // for pdfjs.GlobalWorkerOptions
 import { useToast } from "@/hooks/use-toast";
 import DocumentViewer from "@/components/document/viewer";
 
-import DocumentViewer from "@/components/document/viewer";
-
 import { NotificationType } from "@prisma/client";
 
 

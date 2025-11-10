@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { Building2, Users, Shield, Sparkles, Plug, Lock, Phone } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 interface EnterpriseFormData {
     companyName: string;
@@ -29,6 +30,8 @@ export default function EnterpriseContactPage() {
         teamSize: "",
         message: "",
     });
+
+    const route = useRouter();
     
     // Changable points
     const enterpriseTalkingPoints = [
@@ -71,7 +74,8 @@ export default function EnterpriseContactPage() {
         setSubmitting(true);
         try {
             // TODO: API will be resolved with SSK-57
-            const res = await fetch("/api/enterprise/contact", {
+            console.log("Submitting enterprise request:", form);
+            const res = await fetch("/api/enterprise/request", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -85,6 +89,9 @@ export default function EnterpriseContactPage() {
             if (res.ok) {
                 toast({ title: "Request submitted", description: "Our team will reach out shortly." });
                 setForm({ companyName: "", contactName: "", email: "", teamSize: "", message: "" });
+
+                // Redirect to dashboard billing page after submission not working, likely an issue with the form submission flow
+                route.replace("/dashboard/billing");
             } else {
                 const data = await res.json().catch(() => ({}));
                 toast({ title: "Submission failed", description: data.error || "Please try again later." });
