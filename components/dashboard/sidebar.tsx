@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
@@ -24,25 +24,30 @@ import {
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
+import { useSidebar } from '@/contexts/sidebar-context';
 
-// interface SidebarProps {
-//   isOpen: boolean;
-//   onClose: () => void;
-// }
-interface SidebarProps {
-  isOpen: boolean;
-  onClose: () => void;
-  isCollapsed?: boolean;
-  setIsCollapsed?: (value: boolean) => void;
-}
-
-// export function Sidebar({ isOpen, onClose }: SidebarProps) {
-//   const { data: session } = useSession();
-//   const pathname = usePathname();
-
-export function Sidebar({ isOpen, onClose, isCollapsed, setIsCollapsed }: SidebarProps) {
+export function Sidebar() {
   const { data: session } = useSession();
   const pathname = usePathname();
+
+  const { isOpen, setIsOpen, toggleOpen } = useSidebar();
+
+  useEffect(() => {
+    console.log('Is Sidebar open:', isOpen);
+  }, [isOpen]);
+
+  //Use these functions to manage state once
+  const actionOpen = () => {
+    setIsOpen(true);
+  }
+
+  const actionClose = () => {
+    setIsOpen(false);
+  }
+
+  const actionToggle = () => {
+    setIsOpen(!isOpen);
+  }
 
   const navigation = [
     { name: 'Dashboard', href: '/dashboard', icon: Home, roles: ['ADMIN', 'SENDER', 'SIGNER'] },
@@ -65,53 +70,45 @@ export function Sidebar({ isOpen, onClose, isCollapsed, setIsCollapsed }: Sideba
   const filteredNavigation = navigation.filter(item => item.roles.includes(session?.user?.role || 'SIGNER'));
   const filteredQuickActions = quickActions.filter(item => item.roles.includes(session?.user?.role || 'SIGNER'));
 
+  // Want to re-add animations, should also make sidebar sticky when collapsed
   return (
     <>
       {/* Overlay */}
       {isOpen && (
         <div 
-          className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden"
-          onClick={onClose}
+          className="fixed inset-0 bg-black bg-opacity-50 z-40"
+          onClick={() => actionClose()}
         />
       )}
 
       {/* Sidebar container */}
       <div
         className={cn(
-          "fixed top-0 left-0 z-50 h-full bg-white border-r border-gray-200 transition-all duration-300 ease-in-out flex flex-col",
-          isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
-          isCollapsed ? "w-20" : "w-72" // increased collapsed width for better icon spacing
+          "fixed top-0 left-0 z-50 max-h-screen min-h-screen bg-white border-r border-gray-200 transition-all duration-300 ease-in-out flex flex-col w-full lg:w-min",
+          isOpen ? "flex" : "hidden lg:flex lg:static"
         )}
       >
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200">
           <div
             className="flex items-center space-x-2 cursor-pointer"
-            onClick={() => setIsCollapsed && setIsCollapsed(!isCollapsed)} // click logo toggles collapse
+            onClick={() => actionToggle()} // click logo toggles collapse
           >
             <div className="bg-blue-600 p-2 rounded-lg">
               <FileSignature className="w-5 h-5 text-white" />
             </div>
             {/* Hide text when collapsed */}
-            {!isCollapsed && (
+            {isOpen ? (
               <span className="text-lg font-bold text-gray-900">SynergySign</span>
+            ) : (
+              <span className="text-lg font-bold text-gray-900 block lg:hidden">SynergySign</span>
             )}
           </div>
-
-          {/* Old inline arrows (now moved to bottom) */}
-          {/* <Button
-            variant="ghost"
-            size="sm"
-            className="hidden lg:flex"
-            onClick={() => setIsCollapsed && setIsCollapsed(!isCollapsed)}
-          >
-            <span className="text-gray-500 text-xs">{isCollapsed ? '>>' : '<<'}</span>
-          </Button> */}
 
           <Button
             variant="ghost"
             size="sm"
-            onClick={onClose}
+            onClick={() => actionClose()}
             className="lg:hidden"
           >
             <X className="w-4 h-4" />
@@ -119,7 +116,7 @@ export function Sidebar({ isOpen, onClose, isCollapsed, setIsCollapsed }: Sideba
         </div>
 
         {/* Quick Actions */}
-        {!isCollapsed && (
+        {isOpen && (
           <div className="p-4 border-b border-gray-200">
             <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
               Quick Actions
@@ -129,7 +126,7 @@ export function Sidebar({ isOpen, onClose, isCollapsed, setIsCollapsed }: Sideba
                 <Link
                   key={action.name}
                   href={action.href}
-                  onClick={onClose}
+                  onClick={() => actionClose()}
                   className={cn(
                     "flex items-center space-x-3 px-3 py-2 rounded-lg text-white text-sm font-medium transition-colors",
                     action.color
@@ -144,20 +141,20 @@ export function Sidebar({ isOpen, onClose, isCollapsed, setIsCollapsed }: Sideba
         )}
 
         {/* Navigation */}
-        <nav className="flex-1 p-4 overflow-y-auto">
-          <h3 className={`text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3 ${isCollapsed ? 'hidden' : ''}`}>
+        <nav className="p-4 overflow-y-auto">
+          <h3 className={`text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3 ${isOpen ? '' : 'hidden'}`}>
             Navigation
           </h3>
-          <div className="space-y-1">
+          <div className="space-y-1 flex flex-col">
             {filteredNavigation.map((item) => {
               const isActive = pathname === item.href;
               return (
                 <Link
                   key={item.name}
                   href={item.href}
-                  onClick={onClose}
+                  onClick={() => actionClose()}
                   className={cn(
-                    "flex items-center space-x-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
+                    "inline-flex items-center space-x-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
                     isActive 
                       ? "bg-blue-100 text-blue-700 border-r-2 border-blue-700" 
                       : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
@@ -165,7 +162,7 @@ export function Sidebar({ isOpen, onClose, isCollapsed, setIsCollapsed }: Sideba
                 >
                   <item.icon className="w-5 h-5" />
                   {/* Hide text in collapsed mode */}
-                  {!isCollapsed && <span>{item.name}</span>}
+                  {isOpen && <span>{item.name}</span>}
                 </Link>
               );
             })}
@@ -173,7 +170,7 @@ export function Sidebar({ isOpen, onClose, isCollapsed, setIsCollapsed }: Sideba
         </nav>
 
         {/* Subscription Info */}
-        {!isCollapsed && (
+        {isOpen && (
           <div className="p-4 border-t border-gray-200">
             <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-3">
               <div className="flex items-center justify-between mb-2">
@@ -199,17 +196,17 @@ export function Sidebar({ isOpen, onClose, isCollapsed, setIsCollapsed }: Sideba
         )}
 
         {/* Collapse / Expand Arrow — now fixed at bottom */}
-        <div className="flex justify-center py-3 border-t border-gray-200 mt-auto">
+        <div className="justify-center py-3 border-t border-gray-200 mt-auto hidden lg:flex">
           <Button
             variant="ghost"
             size="icon"
             className="h-9 w-9 rounded-md hover:bg-gray-100"
             onClick={(e) => {
               e.stopPropagation();
-              setIsCollapsed && setIsCollapsed(!isCollapsed);
+              actionToggle();
             }}
           >
-            {isCollapsed ? (
+            {!isOpen ? (
               <ChevronRight className="w-5 h-5 text-gray-600" />
             ) : (
               <ChevronLeft className="w-5 h-5 text-gray-600" />
