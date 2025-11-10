@@ -23,6 +23,10 @@ import Draggable from "react-draggable";
 // import dynamic from 'next/dynamic'; // for nextDynamic()
 import { pdfjs } from "react-pdf"; // for pdfjs.GlobalWorkerOptions
 import { useToast } from "@/hooks/use-toast";
+import DocumentViewer from "@/components/document/viewer";
+
+import { NotificationType } from "@prisma/client";
+
 
 // ✅ React-PDF dynamic imports
 const Document = nextDynamic(
@@ -239,9 +243,9 @@ export default function UploadDocumentPage() {
 			});
 		}
 	};
-
+	const viewerWidth = 0.4 * window.innerWidth;
 	return (
-		<div className="flex flex-col h-screen overflow-hidden">
+		<div className="flex flex-col h-screen w-full overflow-hidden">
 			<div ref={topRef} />
 			{/* Header */}
 			<div className="flex items-center space-x-4 p-4 border-b bg-gray-50">
@@ -258,9 +262,9 @@ export default function UploadDocumentPage() {
 				</div>
 			</div>
 
-			<div className="flex flex-1">
+			<div className="flex flex-1 bg-gray-50 overflow-hidden w-full min-w-0">
 				{/* Sidebar */}
-				<aside className="w-1/4 border-r overflow-y-auto bg-white">
+				<aside className="border-r rounded-md bg-white overflow-y-auto overflow-x-hidden w-20 md:w-64 transition-all duration-300">
 					<div className="p-4 border-b flex justify-between items-center">
 						<h2 className="font-semibold">Documents</h2>
 						<Button
@@ -307,7 +311,7 @@ export default function UploadDocumentPage() {
 				</aside>
 
 				{/* Main Workspace */}
-				<main className="flex-1 p-6 overflow-y-auto bg-gray-50">
+				<main className="flex-1 overflow-y-auto min-w-0">
 					{/* Upload Form */}
 					{!documentData && (
 						<form
@@ -501,55 +505,54 @@ export default function UploadDocumentPage() {
 
 					{/* PDF Viewer + Editor */}
 					{documentData && (
-						<div className="flex gap-8">
+						<div className="flex flex-1 gap-4 h-full min-w-0">
 							{/* PDF Viewer */}
-							<div className="w-2/3 border rounded shadow bg-white p-2 relative">
-								<Document
-									file={documentData.cloudStoragePath || file}
-									onLoadSuccess={({ numPages }) =>
-										setNumPages(numPages)
-									}
+							<div
+								style={{
+									width: `${viewerWidth}px`,
+									height: "85vh",
+									border: "1px solid #ddd",
+									borderRadius: "8px",
+									boxShadow: "0 2px 4px rgba(0,0,0,0.1)",
+									background: "#fff",
+									overflow: "hidden",
+									display: "flex",
+									flexDirection: "column",
+									flexShrink: 0,
+									padding: "0.5rem",
+								}}
 								>
-									{Array.from(
-										{ length: numPages || 0 },
-										(_, index) => (
-											<div
-												key={`page_${index}`}
-												className="relative mb-2"
-											>
-												<Page
-													pageNumber={index + 1}
-													scale={1.1}
-												/>
-												{documentData.suggestedFields?.map(
-													(field: any, i: number) => (
-														<Draggable
-															key={i}
-															defaultPosition={{
-																x: field.x,
-																y: field.y,
-															}}
-														>
-															<div
-																className="absolute border border-blue-600 bg-white/80 text-xs rounded p-1 cursor-move shadow"
-																style={{
-																	width: field.width,
-																	height: field.height,
-																}}
-															>
-																{field.label}
-															</div>
-														</Draggable>
-													)
-												)}
-											</div>
-										)
-									)}
-								</Document>
+								<div
+									style={{
+									flex: 1,
+									overflow: "auto",
+									width: "100%",
+									height: "100%",
+									display: "flex",
+									justifyContent: "center",
+									alignItems: "flex-start",
+									padding:'0.5rem',
+									}}
+								>
+									{(() => {
+									const rawPath = documentData.cloudStoragePath || "";
+									const pdfUrl = rawPath.startsWith("/api/files/")
+										? rawPath
+										: `/api/files/${rawPath.replace(/^\/?/, "")}`;
+
+									return (
+										<DocumentViewer
+										location={pdfUrl}
+										provider={documentData.cloudProvider}
+										documentId={documentData.id}
+										/>
+									);
+									})()}
+								</div>
 							</div>
 
 							{/* Editor Panel */}
-							<div className="flex-1 flex flex-col gap-4">
+							<div className="flex-[1] flex flex-col gap-4 min-w-0 overflow-hidden">
 								<Card>
 									<CardHeader>
 										<CardTitle>Heuristic Summary</CardTitle>
