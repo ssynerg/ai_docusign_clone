@@ -36,34 +36,55 @@ export async function GET(request: Request) {
             );
         }
 
-        // Get optional days parameter from URL, default to DEFAULT_LOOKBACK_DAYS
+        // Get optional parameters from URL
         const { searchParams } = new URL(request.url);
         const daysParam = searchParams.get('days');
-        const lookbackDays = daysParam ? parseInt(daysParam, 10) : DEFAULT_LOOKBACK_DAYS;
+        const companyNameFilter = searchParams.get('companyName');
+        const statusFilter = searchParams.get('status');
         
-        // Validate days parameter
-        const validLookbackDays = isNaN(lookbackDays) || lookbackDays < 1 ? DEFAULT_LOOKBACK_DAYS : lookbackDays;
+        //Removed for now - always show all requests
+        
+        // const lookbackDays = daysParam ? parseInt(daysParam, 10) : DEFAULT_LOOKBACK_DAYS;
+        
+        // // Validate days parameter
+        // const validLookbackDays = isNaN(lookbackDays) || lookbackDays < 1 ? DEFAULT_LOOKBACK_DAYS : lookbackDays;
 
-        // Calculate lookback date
-        const lookbackDate = new Date();
-        lookbackDate.setDate(lookbackDate.getDate() - validLookbackDays);
+        // // Calculate lookback date
+        // const lookbackDate = new Date();
+        // lookbackDate.setDate(lookbackDate.getDate() - validLookbackDays);
 
-        // Get requests that are pending/discussion OR created within lookback period
+        // Build where clause
+        const whereClause: any = {
+            // OR: [
+            //     {
+            //         status: {
+            //             in: ["PENDING", "DISCUSSION"]
+            //         }
+            //     },
+            //     {
+            //         createdAt: {
+            //             gte: lookbackDate
+            //         }
+            //     }
+            // ]
+        };
+
+        // Add company name filter if provided
+        if (companyNameFilter && companyNameFilter.trim() !== '') {
+            whereClause.companyName = {
+                contains: companyNameFilter,
+                mode: 'insensitive'
+            };
+        }
+
+        // Add status filter if provided (and not "ALL")
+        if (statusFilter && statusFilter !== 'ALL') {
+            whereClause.status = statusFilter;
+        }
+
+        // Get requests with filters applied
         const requests = await prisma.enterpriseRequests.findMany({
-            where: {
-                OR: [
-                    {
-                        status: {
-                            in: ["PENDING", "DISCUSSION"]
-                        }
-                    },
-                    {
-                        createdAt: {
-                            gte: lookbackDate
-                        }
-                    }
-                ]
-            },
+            where: whereClause,
             select: {
                 id: true,
                 companyName: true,

@@ -90,7 +90,7 @@ function StatusDropdown({
 				{statusOptions.map((status) => (
 					<DropdownMenuItem
 						key={status}
-						onClick={() => onStatusChange(status)}
+						onClick={() => { if (status !== currentStatus) onStatusChange(status); }}
 						className={
 							"cursor-pointer opacity-100 focus:bg-transparent focus:text-white " +
 							getStatusColor(status)
@@ -104,9 +104,7 @@ function StatusDropdown({
 	);
 }
 
-function RequestTile({ request }: { request: EnterpriseRequest }) {
-	const [localStatus, setLocalStatus] = useState(request.status);
-
+function RequestTile({ request, onStatusChange }: { request: EnterpriseRequest; onStatusChange: (requestId: string, status: string) => void }) {
 	const handleStatusChange = async (status: string) => {
 		const res = await fetch("/api/enterprise/update-status/", {
 			method: "PATCH",
@@ -116,10 +114,8 @@ function RequestTile({ request }: { request: EnterpriseRequest }) {
 			body: JSON.stringify({ requestId: request.id, status }),
 		});
 
-		console.log(res);
 		if (res.ok) {
-			setLocalStatus(status as EnterpriseStatus);
-			console.log("Status updated successfully");
+			onStatusChange(request.id.toString(), status);
 		} else {
 			console.error("Failed to update status");
 		}
@@ -137,7 +133,7 @@ function RequestTile({ request }: { request: EnterpriseRequest }) {
 					</CardTitle>
 					<div>
 						<StatusDropdown
-							currentStatus={localStatus}
+							currentStatus={request.status}
 							statusOptions={possibleStatuses}
 							onStatusChange={handleStatusChange}
 						/>
@@ -192,26 +188,80 @@ function RequestTile({ request }: { request: EnterpriseRequest }) {
 
 export default function AdminEnterprisesRequestsPage() {
 	const [requests, setRequests] = useState<EnterpriseRequest[]>([]);
-	const [loading, setLoading] = useState(true);
+	const [isInitialLoading, setIsInitialLoading] = useState(true);
+	const [isFetching, setIsFetching] = useState(false);
 	const [searchQuery, setSearchQuery] = useState("");
+	const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
+    const [searchStatus, setSearchStatus] = useState("ALL");
+
+	// Debounce search query
+	useEffect(() => {
+		const timer = setTimeout(() => {
+			setDebouncedSearchQuery(searchQuery);
+		}, 300);
+
+		return () => clearTimeout(timer);
+	}, [searchQuery]);
 
 	useEffect(() => {
 		async function fetchRequests() {
-			const res = await fetch("/api/enterprise/requests");
+			// Build query params
+			const params = new URLSearchParams();
+			
+			if (debouncedSearchQuery.trim()) {
+				params.append('companyName', debouncedSearchQuery.trim());
+			}
+			
+			if (searchStatus && searchStatus !== 'ALL') {
+				params.append('status', searchStatus);
+			}
+
+			const queryString = params.toString();
+			const url = `/api/enterprise/requests${queryString ? `?${queryString}` : ''}`;
+			
+			setIsFetching(true);
+			const res = await fetch(url);
 			const data = await res.json();
 			setRequests(data.requests);
-			setLoading(false);
+			setIsFetching(false);
+			setIsInitialLoading(false);
 		}
 
 		fetchRequests();
-	}, []);
+	}, [debouncedSearchQuery, searchStatus]);
 
-	if (loading) {
-		return <div>Loading...</div>;
-	}
+    const handleQueryStatusChange = (status: string) => {
+        setSearchStatus(status);
+    };
 
-	if (requests.length === 0) {
-		return <div className="p-8">No enterprise requests found.</div>;
+	const handleStatusChange = (requestId: string, status: string) => {
+        if (status != searchStatus && searchStatus !== "ALL") {
+            // If the new status doesn't match the current filter, remove the request from the list
+            setRequests(prev => prev.filter(r => r.id !== requestId));
+            return;
+        }
+        
+		setRequests(prev => {
+			const updated = prev.map(r => (
+				r.id === requestId ? { ...r, status: status as EnterpriseStatus } : r
+			)) as EnterpriseRequest[];
+			const statusOrder = possibleStatuses;
+			updated.sort((a, b) => {
+				const aIndex = statusOrder.indexOf(a.status as unknown as string);
+				const bIndex = statusOrder.indexOf(b.status as unknown as string);
+				// Unknown statuses go to end
+				const safeA = aIndex === -1 ? 999 : aIndex;
+				const safeB = bIndex === -1 ? 999 : bIndex;
+				if (safeA !== safeB) return safeA - safeB;
+				// Secondary sort: newest first
+				return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+			});
+			return updated;
+		});
+	};
+
+	if (isInitialLoading) {
+		return <div className="p-8">Loading...</div>;
 	}
 
 	return (
@@ -227,33 +277,41 @@ export default function AdminEnterprisesRequestsPage() {
 			</div>
             <Card>
                 <CardContent className="pt-6">
-                    <div className="flex">
-                        <div className="relative">
+                    <div className="flex w-full justify-between items-center space-x-4">
+                        <div className="relative w-full">
                             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
                             <Input
-                                placeholder="Search signers..."
+                                placeholder="Search by company name..."
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 className="pl-10"
                                 />
                         </div>
-                        
+
+                        <StatusDropdown
+                            currentStatus={searchStatus}
+                            statusOptions={["ALL", ...possibleStatuses]}
+                            onStatusChange={handleQueryStatusChange}
+                        />
                     </div>
                 </CardContent>
             </Card>
 			<Card className="p-6 space-y-4">
 				<CardContent>
-					{requests.length > 0 ? (
+					{isFetching && requests.length === 0 ? (
+						<div className="text-center py-8 text-muted-foreground">Loading requests...</div>
+					) : requests.length > 0 ? (
 						<div className="flex flex-col space-y-4">
 							{requests.map((request) => (
 								<RequestTile
 									key={request.id.toString()}
 									request={request}
+									onStatusChange={handleStatusChange}
 								/>
 							))}
 						</div>
 					) : (
-						<div>No enterprise requests yet.</div>
+						<div className="text-center py-8 text-muted-foreground">No enterprise requests found.</div>
 					)}
 				</CardContent>
 			</Card>
