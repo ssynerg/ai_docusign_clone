@@ -7,6 +7,8 @@ import Link from 'next/link';
 import EnterpriseList from '@/components/admin/enterprise-list';
 
 export default async function EnterprisesPage() {
+  //NOTE: This page does not dynamically update the pending requests count badge when redirecting
+
   // Fetch enterprises with related user count
   const enterprises = await prisma.enterpriseAccount.findMany({
     include: {
