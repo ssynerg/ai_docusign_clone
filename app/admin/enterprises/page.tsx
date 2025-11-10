@@ -1,7 +1,8 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { prisma } from '@/lib/db';
-import { Plus } from 'lucide-react';
+import { NotepadText, Plus } from 'lucide-react';
 import Link from 'next/link';
 import EnterpriseList from '@/components/admin/enterprise-list';
 
@@ -16,6 +17,10 @@ export default async function EnterprisesPage() {
     orderBy: { createdAt: 'desc' },
   });
 
+  const pendingRequests = await prisma.enterpriseRequests.count({
+    where: { status: "PENDING" }
+  });
+  
   // Fix type mismatch: Prisma returns customPricing as string|null
   // Convert to number|null for the EnterpriseList prop
   const formattedEnterprises = enterprises.map((e) => ({
@@ -30,12 +35,27 @@ export default async function EnterprisesPage() {
           <h1 className="text-3xl font-bold text-gray-900">Enterprise Management</h1>
           <p className="text-gray-600">Manage enterprise accounts and their settings</p>
         </div>
-        <Link href="/admin/enterprises/create">
-          <Button>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Enterprise
-          </Button>
-        </Link>
+        <div>
+          <Link className='px-2' href="/admin/enterprises/requests">
+            <Button>
+              <NotepadText className="h-4 w-4 mr-2" />
+              Requests
+
+              {pendingRequests > 0 && (
+                <Badge className="ml-2" variant="secondary">
+                  {pendingRequests}
+                </Badge>
+              )}
+            </Button>
+          </Link>
+
+          <Link href="/admin/enterprises/create">
+            <Button>
+              <Plus className="h-4 w-4 mr-2" />
+              Add Enterprise
+            </Button>
+          </Link>
+        </div>
       </div>
 
       <EnterpriseList initialEnterprises={formattedEnterprises} />

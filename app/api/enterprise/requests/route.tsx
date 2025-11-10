@@ -75,9 +75,10 @@ export async function GET(request: Request) {
                 createdAt: true,
                 submitter: true
             },
-            orderBy: {
-                createdAt: "desc"
-            }
+            orderBy: [
+                { status: "asc" },
+                { createdAt: "desc" }
+            ]
         });
 
         return new Response(

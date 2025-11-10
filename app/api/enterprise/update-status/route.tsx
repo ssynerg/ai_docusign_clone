@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 import { getServerSession } from "next-auth";
 import { UserRole, EnterpriseStatus } from "@prisma/client";
 
-export async function PUT(request: Request) {
+export async function PATCH(request: Request) {
     try {
         const session = await getServerSession(authOptions);
         
@@ -34,6 +34,8 @@ export async function PUT(request: Request) {
 
         const data = await request.json();
         const { requestId, status } = data;
+
+        console.log("Received data:", data);
 
         // Validate request ID
         if (!requestId) {
