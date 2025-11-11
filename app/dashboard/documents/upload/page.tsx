@@ -27,7 +27,6 @@ import DocumentViewer from "@/components/document/viewer";
 
 import { NotificationType } from "@prisma/client";
 
-
 // ✅ React-PDF dynamic imports
 const Document = nextDynamic(
 	() => import("react-pdf").then((m) => m.Document),
@@ -188,7 +187,6 @@ export default function UploadDocumentPage() {
 			}
 
 			// Trigger email only after successful save
-      //TODO: Fix error thrown when saving
 			console.log("Sending email invites...");
 			const emailRes = await fetch("/api/signers/invite", {
 				method: "POST",
@@ -233,7 +231,11 @@ export default function UploadDocumentPage() {
 						body: JSON.stringify({
 							email: session?.user?.email,
 							subject: "Document Created Successfully",
-							message: `Your document "${selectedDoc.title}" has been created and invites have been sent to ${invitedCount} signer${invitedCount !== 1 ? 's' : ''}.`,
+							message: `Your document "${
+								selectedDoc.title
+							}" has been created and invites have been sent to ${invitedCount} signer${
+								invitedCount !== 1 ? "s" : ""
+							}.`,
 							type: NotificationType.DOCUMENT_SENT,
 							documentId: selectedDoc.id,
 						}),
@@ -243,7 +245,7 @@ export default function UploadDocumentPage() {
 					// Don't block the main flow if notification fails
 				}
 
-				router.replace('/dashboard/documents');
+				router.replace("/dashboard/documents");
 			} else {
 				console.error("Email error:", emailData.error);
 				toast({
@@ -525,6 +527,14 @@ export default function UploadDocumentPage() {
 					{documentData && (
 						<div className="flex flex-1 gap-4 h-full min-w-0">
 							{/* PDF Viewer */}
+
+							<div className="w-2/3 h-full border rounded shadow bg-white p-2 relative">
+								<div className="w-full h-full p-4">
+									<DocumentViewer
+										location={documentData.cloudStoragePath}
+										provider={documentData.cloudProvider}
+									/>
+
 							<div
 								style={{
 									width: `${viewerWidth}px`,
@@ -566,6 +576,7 @@ export default function UploadDocumentPage() {
 										/>
 									);
 									})()}
+
 								</div>
 							</div>
 

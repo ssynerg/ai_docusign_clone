@@ -1,13 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { NotificationType } from "@prisma/client";
-import nodemailer from "nodemailer";
 import crypto from "crypto";
-import dotenv from "dotenv";
 import { createNotification } from "@/lib/notifications";
-
-// Explicitly load .env (important when running in dev / Vercel local)
-// dotenv.config({ path: ".env.local" });
+import { sendEmail } from "@/lib/email";
 
 export async function POST(req: Request) {
   try {
@@ -22,37 +18,11 @@ export async function POST(req: Request) {
     }
 
     // Check environment variables
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-      console.error("Missing EMAIL_USER or EMAIL_PASS in environment variables.");
+    if (!process.env.GOOGLE_USER_EMAIL || !process.env.GOOGLE_CLIENT_ID ||
+        !process.env.GOOGLE_CLIENT_SECRET || !process.env.GOOGLE_REFRESH_TOKEN) {
+      console.error("Missing Google email or OAuth credentials in environment variables.");
       return NextResponse.json(
         { success: false, error: "Email credentials not configured" },
-        { status: 500 }
-      );
-    }
-
-    console.log("Starting email send process...");
-    console.log("EMAIL_USER:", process.env.EMAIL_USER);
-    console.log("EMAIL_PASS:", process.env.EMAIL_PASS ? "loaded" : "missing");
-
-    // Configure transporter with correct Gmail settings
-    const transporter = nodemailer.createTransport({
-      host: "smtp.gmail.com",
-      port: 465,
-      secure: true, // use SSL
-      auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
-      },
-    });
-
-    // Verify SMTP connection
-    try {
-      await transporter.verify();
-      console.log("SMTP connection established successfully");
-    } catch (err) {
-      console.error("SMTP verification failed:", err);
-      return NextResponse.json(
-        { success: false, error: "SMTP verification failed" },
         { status: 500 }
       );
     }
@@ -124,19 +94,22 @@ export async function POST(req: Request) {
       console.log(`Sending email to ${signer.email} → ${signLink}`);
 
       // Send the invite email
-      await transporter.sendMail({
-        from: `"SynergySign" <${process.env.EMAIL_USER}>`,
-        to: signer.email,
-        subject: `Signature Request – ${signer.name || "Document Signer"}`,
-        html: `
+      const emailRes = await sendEmail(
+        signer.email,
+        `Signature Request – ${signer.name || "Document Signer"}`,
+        `
           <p>Hi ${signer.name || "there"},</p>
           <p>You’ve been invited to sign a document on <b>SynergySign</b>.</p>
           <p><a href="${signLink}" target="_blank">Click here to review and sign the document</a>.</p>
           <p>Thank you,<br/>SynergySign Team</p>
         `,
-      });
+      );
 
-      console.log(`Email sent to ${signer.email}`);
+      if (!emailRes.success) {
+        console.error(`Failed to send email to ${signer.email}:`, emailRes.messageId);
+        continue;
+      }
+
       signerCount++;
 
       createNotification(

@@ -421,6 +421,7 @@ enum NotificationType {
   DOCUMENT_DECLINED
   REMINDER
   DEADLINE_APPROACHING
+  OTHER
 }
 
 enum NotificationStatus {
