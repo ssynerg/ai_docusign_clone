@@ -8,13 +8,13 @@ import path from "path";
  */
 export async function GET(
   request: Request,
-  { params }: { params: { filename: string } }
+  context: { params: Promise<{ filename: string }>}
 ) {
   try {
-    console.log("🗂️ Requested file:", params.filename);
+    console.log("🗂️ Requested file:", ((await context.params).filename));
     
     // Construct absolute path to file under /uploads/
-    const filePath = path.join(process.cwd(), "uploads", params.filename);
+    const filePath = path.join(process.cwd(), "uploads", ((await context.params).filename));
 
     if (!fs.existsSync(filePath)) {
       return new NextResponse("File not found", { status: 404 });
@@ -36,7 +36,7 @@ export async function GET(
     return new NextResponse(fileBuffer, {
       headers: {
         "Content-Type": mimeType,
-        "Content-Disposition": `inline; filename="${params.filename}"`,
+        "Content-Disposition": `inline; filename="${((await context.params).filename)}"`,
       },
     });
   } catch (err) {

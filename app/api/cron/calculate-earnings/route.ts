@@ -1,13 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 
 /**
- * This endpoint should be called weekly (via a cron job)
- * to calculate affiliate earnings for all active referrals.
+ * Weekly cron job to calculate affiliate earnings.
  */
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
-    // Verify authorization (cron or admin)
     const authHeader = request.headers.get("authorization");
     if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -17,7 +15,6 @@ export async function GET(request: Request) {
     const weekStart = getStartOfWeek(now);
     const weekEnd = getEndOfWeek(now);
 
-    // Get all users who have active referrals with active paid subscriptions
     const usersWithReferrals = await prisma.user.findMany({
       where: {
         referrals: {
@@ -47,8 +44,7 @@ export async function GET(request: Request) {
 
     for (const user of usersWithReferrals) {
       for (const referral of user.referrals) {
-        // Check if earning already exists for this referral this week
-        const existingEarning = await prisma.affiliateEarning.findUnique({
+        const existing = await prisma.affiliateEarning.findUnique({
           where: {
             affiliateId_referredUserId_weekStart: {
               affiliateId: user.id,
@@ -58,8 +54,7 @@ export async function GET(request: Request) {
           },
         });
 
-        if (!existingEarning) {
-          // Create new earning ($2 per active referral per week)
+        if (!existing) {
           await prisma.affiliateEarning.create({
             data: {
               affiliateId: user.id,
@@ -71,7 +66,6 @@ export async function GET(request: Request) {
             },
           });
 
-          // Update totals
           await prisma.user.update({
             where: { id: user.id },
             data: {
@@ -92,39 +86,29 @@ export async function GET(request: Request) {
       weekStart: weekStart.toISOString(),
       weekEnd: weekEnd.toISOString(),
     });
-  } catch (error) {
-    console.error("Error calculating affiliate earnings:", error);
-    return NextResponse.json(
-      { error: "Failed to calculate earnings" },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("Error calculating affiliate earnings:", err);
+    return NextResponse.json({ error: "Failed to calculate earnings" }, { status: 500 });
   }
 }
 
 /**
  * Manual trigger (admin override)
  */
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { adminSecret } = body;
+    const { adminSecret } = await request.json();
 
     if (adminSecret !== process.env.ADMIN_SECRET) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Fake a cron request
-    const fakeRequest = new Request(request.url, {
-      headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
-    });
-
-    return GET(fakeRequest);
-  } catch (error) {
-    console.error("Error in manual calculation:", error);
-    return NextResponse.json(
-      { error: "Failed to calculate earnings" },
-      { status: 500 }
-    );
+    // Call GET directly with same NextRequest for simplicity
+    request.headers.set("authorization", `Bearer ${process.env.CRON_SECRET}`);
+    return GET(request);
+  } catch (err) {
+    console.error("Error in manual calculation:", err);
+    return NextResponse.json({ error: "Failed to calculate earnings" }, { status: 500 });
   }
 }
 

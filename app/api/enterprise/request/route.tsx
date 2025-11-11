@@ -1,3 +1,4 @@
+import { NextRequest, NextResponse } from "next/server";
 // API endpoint for enterprise contact requests
 // Handles POST requests to submit contact information
 
@@ -5,7 +6,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getServerSession } from "next-auth";
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
     try {
         const session = await getServerSession(authOptions);
         let userId: string | null = session?.user?.id || null;

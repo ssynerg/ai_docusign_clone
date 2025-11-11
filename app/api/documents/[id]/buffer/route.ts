@@ -3,54 +3,48 @@ import { getFileBuffer } from "@/lib/storage";
 import * as path from "path";
 import prisma from "@/lib/prisma";
 import { CloudProvider } from "@prisma/client";
-import { get } from "http";
 
 export const dynamic = "force-dynamic";
 
 /**
  * 📄 File Server Endpoint
  * Handles:
- *   GET /api/files/documents/<filename>
- *   GET /api/files/templates/<filename>
+ *   GET /api/files/[id]
  *
  * Supports:
  *   - Local + Hybrid + S3 storage via getFileBuffer()
  *   - PDF.js range + inline rendering
  *   - CORS for embedded viewers
  */
-
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
-  console.log("📁 File request params:", params);
-  if (!params?.id?.length) {
+  const { id } = await context.params;
+  console.log("📁 File request ID:", id);
+
+  if (!id?.length) {
     return NextResponse.json({ error: "Missing file id" }, { status: 400 });
   }
 
-  const fileId = decodeURIComponent(params.id);
+  const fileId = decodeURIComponent(id);
   console.log("📁 Requested file path:", fileId);
 
   try {
     const doc = await prisma.document.findFirst({
-      where: {
-        id: fileId,
-      },
-      select: {
-        cloudStoragePath: true,
-        cloudProvider: true,
-      },
+      where: { id: fileId },
+      select: { cloudStoragePath: true, cloudProvider: true },
     });
-    
+
     if (!doc) {
-      console.error("❌ Document record not found at id:", fileId);
+      console.error("❌ Document record not found for id:", fileId);
       return NextResponse.json({ error: "File not found" }, { status: 404 });
     }
 
     console.log("📁 Retrieved document record:", doc);
 
     const resolvedPath = doc.cloudStoragePath;
-    const provider : CloudProvider = doc.cloudProvider;
+    const provider: CloudProvider = doc.cloudProvider;
 
     const buffer: Buffer | Error = await getFileBuffer(resolvedPath, provider);
     if (buffer instanceof Error) {
@@ -60,7 +54,10 @@ export async function GET(
 
     if (!buffer || buffer.byteLength === 0) {
       console.error("❌ Empty or invalid buffer for:", resolvedPath);
-      return NextResponse.json({ error: "File not found or empty" }, { status: 404 });
+      return NextResponse.json(
+        { error: "File not found or empty" },
+        { status: 404 }
+      );
     }
 
     // 🧾 Detect MIME type
@@ -80,7 +77,7 @@ export async function GET(
     console.log(`✅ Serving ${resolvedPath} (${contentType} from ${provider})`);
 
     // ✅ Return file for inline viewing (supports PDF.js)
-    return new NextResponse(new Blob([new Uint8Array(buffer!)]), {
+    return new NextResponse(buffer, {
       headers: {
         "Content-Type": contentType,
         "Content-Disposition": `inline; filename="${path.basename(resolvedPath)}"`,
@@ -90,7 +87,7 @@ export async function GET(
         "Access-Control-Allow-Headers": "Range, Content-Type, Authorization",
         "Accept-Ranges": "bytes",
         "Cross-Origin-Resource-Policy": "cross-origin",
-        "Content-Length": buffer!.byteLength.toString(),
+        "Content-Length": buffer.byteLength.toString(),
       },
     });
   } catch (error) {

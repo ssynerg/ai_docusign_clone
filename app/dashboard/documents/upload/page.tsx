@@ -261,7 +261,7 @@ export default function UploadDocumentPage() {
 			});
 		}
 	};
-
+	const viewerWidth = 0.4 * window.innerWidth;
 	return (
 		<div className="flex flex-col h-screen w-full overflow-hidden">
 			<div ref={topRef} />
