@@ -48,7 +48,6 @@ export default function PdfViewer({ url, documentId }: Props) {
   // Fit once after first page width captured
   useEffect(() => {
     if (basePageWidth) fitToWidth();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [basePageWidth]);
 
   // ------------------------------------------------------------------
@@ -81,42 +80,34 @@ export default function PdfViewer({ url, documentId }: Props) {
         </button>
       </div>
 
-      {/* Viewer box: fixed box that NEVER resizes on zoom.
-          - IMPORTANT: parent must allow shrink (add `min-w-0` to the parent flex container)
-          - This div provides internal scrollbars when the content is larger.
-      */}
+      {/* Viewer box */}
       <div
         ref={containerRef}
-        className="flex-1 bg-gray-100 rounded-md shadow-inner p-4"
+        className="flex-1 bg-gray-100 overflow-auto"
         style={{
-          height: "80vh", // fixed viewer height; adjust as needed
-          maxHeight: "80vh",
+          height: "100%",
           width: "100%",
-          maxWidth: "100%",
+          padding: "1rem",
           boxSizing: "border-box",
-          overflowX: "auto",
-          overflowY: "auto",
         }}
       >
-        {/* Inner content wrapper:
-            - display: inline-block keeps content from forcing container width.
-            - margin: 0 auto centers the content in the viewer.
-            - When PDF pages grow wider than the container, scrollbars appear inside container.
-        */}
+        {/* Inner content wrapper */}
         <div
-          className="flex flex-col items-center"
           style={{
-            display: "inline-block",
-            textAlign: "center",
-            // no width here; PdfPage will set canvas widths via styles, inner content can become wider
-            // but because the container has maxWidth:100% the viewer box itself won't grow.
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "flex-start",
+            width: "fit-content",
+            margin: "0 auto",      // ✅ centers when smaller than container
+            minWidth: "100%",      // ✅ ensures left scroll works when zoomed in
           }}
         >
           {loading && <div>Loading document…</div>}
           {error && <div className="text-red-600">Failed to load PDF: {String(error)}</div>}
 
           {Array.from({ length: numPages || 0 }).map((_, idx) => (
-            <div key={idx} style={{ marginBottom: 16 }}>
+            <div key={idx} style={{ marginBottom: "1rem" }}>
               <PdfPage
                 url={url}
                 pageNumber={idx + 1}
