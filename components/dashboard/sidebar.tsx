@@ -85,9 +85,8 @@ export function Sidebar() {
       <div
         className={cn(
           "fixed top-0 left-0 z-50 max-h-screen min-h-screen bg-white",
-          "border-r border-gray-200 transition-all duration-300 ease-in-out",
-          "flex flex-col w-full",
-          isOpen ? "flex lg:slide-in lg:w-72" : "hidden lg:flex lg:w-20"
+          "border-r border-gray-200 transition-all duration-300 ease-in-out flex flex-col",
+          isOpen ? "slide-in w-full lg:w-72" : "w-20"
         )}
       >
         {/* Header */}
@@ -103,7 +102,7 @@ export function Sidebar() {
             {isOpen ? (
               <span className="text-lg font-bold text-gray-900 animate-in fade-in slide-in-from-left-2 duration-400">SynergySign</span>
             ) : (
-              <span className="text-lg font-bold text-gray-900 block lg:hidden">SynergySign</span>
+              <span className="text-lg font-bold text-gray-900 hidden">SynergySign</span>
             )}
           </div>
 
@@ -111,7 +110,7 @@ export function Sidebar() {
             variant="ghost"
             size="sm"
             onClick={() => actionClose()}
-            className="lg:hidden transition-all duration-200 transform hover:scale-110 active:scale-90 hover:bg-red-50 hover:text-red-600"
+            className={"transition-all duration-200 transform hover:scale-110 active:scale-90 hover:bg-red-50 hover:text-red-600" + (isOpen ? " lg:hidden" : " hidden")}
           >
             <X className="w-4 h-4" />
           </Button>
@@ -144,7 +143,7 @@ export function Sidebar() {
         )}
 
         {/* Navigation */}
-        <nav className="p-4 overflow-y-auto">
+        <nav className="p-4 overflow-y-auto overflow-x-hidden">
           <h3 className={`text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3 ${isOpen ? '' : 'hidden'}`}>
             Navigation
           </h3>
@@ -200,7 +199,7 @@ export function Sidebar() {
         )}
 
         {/* Collapse / Expand Arrow — now fixed at bottom */}
-        <div className="justify-center py-3 border-t border-gray-200 mt-auto hidden lg:flex">
+        <div className="justify-center py-3 border-t border-gray-200 mt-auto flex">
           <Button
             variant="ghost"
             size="icon"
