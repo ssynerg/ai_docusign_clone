@@ -10,12 +10,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       {/*Pass both collapse & open props to Sidebar */}
       <Sidebar />
 
-      <div className="flex min-h-screen max-h-screen">
+      <div className="flex">
         {/* Space for sidebar */}
         <div className="w-20 flex-shrink-0"></div>
 
         {/*Adjust main content width dynamically when collapsed */}
-        <main className='w-full'>
+        <main className='w-full bg-gray-50'>
           {children}
         </main>
       </div>

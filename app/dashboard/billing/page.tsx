@@ -9,11 +9,8 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { 
   CreditCard, 
-  Calendar, 
   CheckCircle, 
-  ArrowUpRight,
   Download,
-  Clock
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { useRouter } from 'next/navigation';
@@ -88,6 +85,8 @@ export default function BillingPage() {
   const handleUpgrade = (plan: string) => {
     if (plan === 'Enterprise') {
       router.push('/dashboard/billing/enterprise-contact');
+    } else {
+      router.push(`/dashboard/billing/upgrade?plan=${plan.toLowerCase()}`);
     }
   };
 
