@@ -6,14 +6,12 @@ export const dynamic = "force-dynamic";
 
 export async function GET(
   request: NextRequest,
-  context: { params: Promise<{ path: string[] }> }
+  { params }: { params: { path: string[] } }
 ) {
-  const { path: pathSegments } = await context.params;
   try {
-    console.log("🗂️ Requested file path segments:", pathSegments);
+    console.log("🗂️ Requested file path segments:", params.path);
 
-    // const filePath = params.path.join("/");
-    const filePath = pathSegments.join("/").replace(/\\/g, "/");
+    const filePath = params.path.join("/");
 
     // 🧱 Path security
     if (filePath.includes("..") || filePath.includes("~")) {
