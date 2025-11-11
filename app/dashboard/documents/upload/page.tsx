@@ -248,13 +248,154 @@ export default function UploadDocumentPage() {
         {/* MAIN WORKSPACE */}
         <main className="flex-1 overflow-y-auto min-w-0">
           {!documentData ? (
-            // upload form same as before
             <form onSubmit={handleSubmit} className="space-y-6 max-w-3xl mx-auto">
-              {/* upload fields here */}
-              {/* ... omitted for brevity ... */}
+              {/* Upload Document */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Upload Document</CardTitle>
+                  <CardDescription>
+                    Select a PDF, DOC, or DOCX file to upload.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-blue-500 transition-colors">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".pdf,.doc,.docx"
+                      className="hidden"
+                      id="file-upload"
+                      onChange={handleFileChange}
+                    />
+                    <label htmlFor="file-upload" className="cursor-pointer block">
+                      {file ? (
+                        <div className="flex items-center justify-center gap-3">
+                          <FileText className="w-8 h-8 text-blue-600" />
+                          <div>
+                            <p className="font-medium">{file.name}</p>
+                            <p className="text-sm text-gray-500">
+                              {(file.size / 1024 / 1024).toFixed(2)} MB
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => setFile(null)}
+                          >
+                            <X className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <>
+                          <Upload className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                          <p className="font-medium text-gray-900">
+                            Click to upload or drag and drop
+                          </p>
+                          <p className="text-sm text-gray-600">
+                            PDF, DOC, or DOCX files only (max 10 MB)
+                          </p>
+                        </>
+                      )}
+                    </label>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Title / Description */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Details</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div>
+                    <Label>Document Title *</Label>
+                    <Input
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="Enter document title"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <Label>Description</Label>
+                    <Textarea
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      rows={3}
+                    />
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Signers */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Signers</CardTitle>
+                  <CardDescription>
+                    People who must sign this document
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {signers.map((s, i) => (
+                    <div key={i} className="flex gap-4 items-end">
+                      <div className="flex-1">
+                        <Label>Name</Label>
+                        <Input
+                          value={s.name}
+                          onChange={(e) => updateSigner(i, "name", e.target.value)}
+                          placeholder="Signer name"
+                        />
+                      </div>
+                      <div className="flex-1">
+                        <Label>Email *</Label>
+                        <Input
+                          type="email"
+                          value={s.email}
+                          onChange={(e) => updateSigner(i, "email", e.target.value)}
+                          placeholder="signer@example.com"
+                          required
+                        />
+                      </div>
+                      {signers.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => removeSigner(i)}
+                        >
+                          <X className="w-4 h-4" />
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={addSigner}
+                    className="w-full"
+                  >
+                    <Plus className="w-4 h-4 mr-2" /> Add Signer
+                  </Button>
+                </CardContent>
+              </Card>
+
+              {/* Submit */}
+              <div className="flex justify-end">
+                <Button type="submit" disabled={uploading}>
+                  {uploading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin mr-2" /> Uploading...
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-4 h-4 mr-2" /> Upload Document
+                    </>
+                  )}
+                </Button>
+              </div>
             </form>
           ) : (
             <div className="flex flex-1 gap-4 h-full min-w-0">
+              {/* PDF Viewer */}
               <div
                 style={{
                   width: `${viewerWidth}px`,
@@ -274,6 +415,7 @@ export default function UploadDocumentPage() {
                 />
               </div>
 
+              {/* Editor Panel */}
               <div className="flex-1 flex flex-col gap-4">
                 <Card>
                   <CardHeader>
