@@ -1,18 +1,17 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { DashboardHeader } from '@/components/dashboard/dashboard-header';
 import { DashboardStats } from '@/components/dashboard/dashboard-stats';
 import { RecentDocuments } from '@/components/dashboard/recent-documents';
 import { QuickActions } from '@/components/dashboard/quick-actions';
-import { Sidebar } from '@/components/dashboard/sidebar';
 import { Loader2 } from 'lucide-react';
+import { useSidebar } from '@/contexts/sidebar-context';
 
 export function DashboardContent() {
   const { data: session, status } = useSession();
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const { isOpen: isSidebarOpen, setIsOpen: setIsSidebarOpen } = useSidebar();
 
   if (status === 'loading') {
     return (
@@ -23,10 +22,8 @@ export function DashboardContent() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
-      
-      <div className={`transition-all duration-300 ${isSidebarOpen ? 'lg:ml-64' : ''}`}>
+    <div className="min-h-screen bg-gray-50">      
+      <div className={'transition-all duration-300'}>
         <DashboardHeader 
           onMenuClick={() => setIsSidebarOpen(!isSidebarOpen)} 
           user={session?.user}
