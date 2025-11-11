@@ -1,8 +1,5 @@
-"use client";
 import { CloudProvider } from "@prisma/client";
 import { useEffect, useState } from "react";
-import React from "react";
-import PdfViewer from "@/components/pdf/PdfViewer";
 
 export default function DocumentViewer({ location, provider, documentId }: { location: string; provider?: string; documentId?: string }) {
   // location is the URL to the PDF (e.g. /api/files/...)

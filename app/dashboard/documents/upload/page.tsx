@@ -261,7 +261,7 @@ export default function UploadDocumentPage() {
 			});
 		}
 	};
-	const viewerWidth = 0.4 * window.innerWidth;
+
 	return (
 		<div className="flex flex-col h-screen w-full overflow-hidden">
 			<div ref={topRef} />
@@ -570,7 +570,7 @@ export default function UploadDocumentPage() {
 							</div>
 
 							{/* Editor Panel */}
-							<div className="flex-[1] flex flex-col gap-4 min-w-0 overflow-hidden">
+							<div className="flex-1 flex flex-col gap-4">
 								<Card>
 									<CardHeader>
 										<CardTitle>Heuristic Summary</CardTitle>
