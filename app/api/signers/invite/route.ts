@@ -1,14 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { NotificationType } from "@prisma/client";
-import nodemailer from "nodemailer";
 import crypto from "crypto";
-import dotenv from "dotenv";
 import { createNotification } from "@/lib/notifications";
 import { sendEmail } from "@/lib/email";
-
-// Explicitly load .env (important when running in dev / Vercel local)
-// dotenv.config({ path: ".env.local" });
 
 export async function POST(req: Request) {
   try {
@@ -23,8 +18,9 @@ export async function POST(req: Request) {
     }
 
     // Check environment variables
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-      console.error("Missing EMAIL_USER or EMAIL_PASS in environment variables.");
+    if (!process.env.GOOGLE_USER_EMAIL || !process.env.GOOGLE_CLIENT_ID ||
+        !process.env.GOOGLE_CLIENT_SECRET || !process.env.GOOGLE_REFRESH_TOKEN) {
+      console.error("Missing Google email or OAuth credentials in environment variables.");
       return NextResponse.json(
         { success: false, error: "Email credentials not configured" },
         { status: 500 }
