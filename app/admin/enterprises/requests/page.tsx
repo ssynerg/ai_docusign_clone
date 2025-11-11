@@ -44,15 +44,15 @@ const possibleStatuses = ["PENDING", "DISCUSSION", "APPROVED", "REJECTED"];
 const badgeColor = (status: string) => {
 	switch (status) {
 		case "PENDING":
-			return "bg-yellow-400 text-primary-foreground hover:bg-yellow-300 focus:bg-yellow-300";
+			return "bg-[#1A73E8] text-primary-foreground hover:bg-[#0f5fd8] focus:bg-[#0f5fd8]";
 		case "DISCUSSION":
-			return "bg-purple-500 text-primary-foreground hover:bg-purple-400 focus:bg-purple-400";
+			return "bg-[#A142F4] text-primary-foreground hover:bg-[#8437e8] focus:bg-[#8437e8]";
 		case "APPROVED":
-			return "bg-green-500 text-primary-foreground hover:bg-green-400 focus:bg-green-400";
+			return "bg-[#34A853] text-primary-foreground hover:bg-[#2b9b5d] focus:bg-[#2b9b5d]";
 		case "REJECTED":
-			return "bg-red-500 text-primary-foreground hover:bg-red-400 focus:bg-red-400";
+			return "bg-red-600 text-primary-foreground hover:bg-red-700 focus:bg-red-700";
 		default:
-			return "bg-gray-500 text-primary-foreground hover:bg-gray-400 focus:bg-gray-400";
+			return "bg-gray-500 text-primary-foreground hover:bg-gray-600 focus:bg-gray-600";
 	}
 };
 
