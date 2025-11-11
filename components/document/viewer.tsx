@@ -43,19 +43,12 @@ import PdfViewer from "@/components/pdf/PdfViewer";
 // 		return <div className="flex items-center justify-center h-64">Loading document...</div>;
 // 	}
 
-// 	return (
-// 		<div className="h-full w-full">
-// 			<iframe
-// 				src={fullUrl}
-// 				className="border rounded-md shadow w-full h-full"
-// 			/>
-// 		</div>
-// 	);
-// }
-
-export default function DocumentViewer({ location, provider, documentId }: { location: string; provider?: string; documentId?: string }) {
-  // location is the URL to the PDF (e.g. /api/files/...)
-  // documentId is used for annotations persistence; if you pass documentData.id from parent, great.
-  const docId = documentId || (location ? location.split("/").pop() ?? "unknown" : "unknown");
-  return <PdfViewer url={location} documentId={docId} />;
+	return (
+		<div className="h-full w-full">
+			<iframe
+				src={fullUrl}
+				className="border rounded-md shadow w-full h-full"
+			/>
+		</div>
+	);
 }

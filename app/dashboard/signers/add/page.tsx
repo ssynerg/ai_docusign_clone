@@ -16,7 +16,6 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useToast } from "@/hooks/use-toast";
-import { sign } from "node:crypto";
 
 // -----------------------------
 // Type Definitions
@@ -67,6 +66,7 @@ export default function AddSignerPage() {
     
     // Document management    
     const [documents, setDocuments] = useState<Document[]>([]);
+    const [selectedDocument, setSelectedDocument] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const fetchDocuments = async () => {
         try {
@@ -74,6 +74,18 @@ export default function AddSignerPage() {
             if (response.ok) {
                 const data = await response.json();
                 setDocuments(data.documents || []);
+                
+                // Check for documentId in query params and pre-select if present
+                const params = new URLSearchParams(window.location.search);
+                const documentId = params.get("documentId");
+                if (documentId) {
+                    setSelectedDocument(documentId);
+                    // Find the document and set the query to its title
+                    const doc = (data.documents || []).find((d: Document) => d.id === documentId);
+                    if (doc) {
+                        setQuery(doc.title);
+                    }
+                }
             }
         } catch (error) {
             console.error("Failed to fetch documents:", error);
@@ -107,6 +119,7 @@ export default function AddSignerPage() {
 	const onSelect = (d: Document) => {
 		setQuery(d.title);
 		setIsOpen(false);
+		setSelectedDocument(d.id);
 	};
 
     //Allow for keyboard navigation
@@ -138,9 +151,10 @@ export default function AddSignerPage() {
     // Handle adding signers
 	const handleNewSigners = async () => {
 		console.log("Adding signers:", signers);
+        console.log("Selected document:", selectedDocument);
 
         const requestBody = {
-            documentId: documents[0]?.id,
+            documentId: selectedDocument,
             signers: signers
         }
 

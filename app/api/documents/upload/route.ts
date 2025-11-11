@@ -9,6 +9,7 @@ import path from "path";
 import crypto from "crypto";
 import { verify } from "jsonwebtoken";
 import { getStorageDir } from "@/lib/storage";
+import { scanPDFSecurity, getSecurityRecommendations } from "@/lib/pdf-security";
 
 export const dynamic = "force-dynamic";
 
@@ -79,7 +80,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid file name" }, { status: 400 });
     }
 
-    // 5️⃣ Validate file type
+    // 6️⃣ Validate file type
     const allowedTypes = [
       "application/pdf",
       "application/msword",
@@ -93,8 +94,49 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 6️⃣ Save locally (skip S3 for now)
+    // 6.5️⃣ Security scan for PDFs
     const buffer = Buffer.from(await file.arrayBuffer());
+    
+    if (file.type === "application/pdf") {
+      console.log("🔒 Scanning PDF for security threats...");
+      const securityScan = await scanPDFSecurity(buffer);
+      
+      if (!securityScan.safe) {
+        console.warn("⚠️ Malicious PDF detected:", securityScan.threats);
+        
+        // Log the attempted upload
+        await prisma.auditLog.create({
+          data: {
+            userId,
+            action: "DOCUMENT_CREATED",
+            details: {
+              title,
+              originalFileName: file.name,
+              securityThreats: securityScan.threats,
+              securityWarnings: securityScan.warnings,
+              blocked: true,
+            },
+          },
+        });
+        
+        return NextResponse.json(
+          {
+            error: "Document upload blocked due to security concerns",
+            threats: securityScan.threats,
+            warnings: securityScan.warnings,
+            recommendations: getSecurityRecommendations(securityScan),
+          },
+          { status: 400 }
+        );
+      }
+      
+      // Log warnings but allow upload
+      if (securityScan.warnings.length > 0) {
+        console.warn("⚠️ PDF warnings:", securityScan.warnings);
+      }
+    }
+
+    // 7️⃣ Save locally (skip S3 for now)
 
     
     

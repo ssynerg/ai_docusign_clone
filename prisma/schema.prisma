@@ -44,29 +44,29 @@ model VerificationToken {
 }
 
 model User {
-  id                 String             @id @default(cuid())
+  id                 String               @id @default(cuid())
   name               String?
-  email              String             @unique
+  email              String               @unique
   emailVerified      DateTime?
   image              String?
   password           String?
   firstName          String?
   lastName           String?
   companyName        String?
-  role               UserRole           @default(SENDER)
+  role               UserRole             @default(SENDER)
   tier               String?
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
-  stripeCustomerId   String?            @unique
-  documentsThisMonth Int                @default(0)
-  signersThisMonth   Int                @default(0)
-  lastResetDate      DateTime           @default(now())
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  stripeCustomerId   String?              @unique
+  documentsThisMonth Int                  @default(0)
+  signersThisMonth   Int                  @default(0)
+  lastResetDate      DateTime             @default(now())
   enterpriseId       String?
-  pricingOverride    Boolean            @default(false)
-  referralCode       String             @unique @default(cuid())
+  pricingOverride    Boolean              @default(false)
+  referralCode       String               @unique @default(cuid())
   referredById       String?
-  totalEarnings      Float              @default(0)
-  pendingEarnings    Float              @default(0)
+  totalEarnings      Float                @default(0)
+  pendingEarnings    Float                @default(0)
   payoutEmail        String?
   payoutMethod       String?
   stripeAccountId    String?
@@ -76,13 +76,15 @@ model User {
   payouts            AffiliatePayout[]
   auditLogs          AuditLog[]
   signedDocuments    DocumentSigner[]
-  sentDocuments      Document[]         @relation("DocumentSender")
+  sentDocuments      Document[]           @relation("DocumentSender")
   notifications      Notification[]
   subscription       Subscription?
   templates          Template[]
-  enterprise         EnterpriseAccount? @relation(fields: [enterpriseId], references: [id])
-  referredBy         User?              @relation("Referrals", fields: [referredById], references: [id])
-  referrals          User[]             @relation("Referrals")
+  enterprise         EnterpriseAccount?   @relation(fields: [enterpriseId], references: [id])
+  referredBy         User?                @relation("Referrals", fields: [referredById], references: [id])
+  referrals          User[]               @relation("Referrals")
+  EnterpriseRequests EnterpriseRequests[]
+  EnterpriseAuditLog EnterpriseAuditLog[]
 
   @@map("users")
 }
@@ -131,12 +133,13 @@ model Document {
   sender           User             @relation("DocumentSender", fields: [senderId], references: [id])
   template         Template?        @relation(fields: [templateId], references: [id])
   notifications    Notification[]
-  aiAnalysis       String?            
-  aiSummary        String?          
-  aiKeywords       String[]        
-  aiAnalyzedAt     DateTime?        
+  aiAnalysis       String?
+  aiSummary        String?
+  aiKeywords       String[]
+  aiAnalyzedAt     DateTime?
   aiFullAnalysis   String?
   aiDetectedAt     DateTime?
+
   @@map("documents")
 }
 
@@ -146,7 +149,7 @@ model DocumentSigner {
   userId          String?
   email           String
   name            String
-  token           String?         @unique  //new line
+  token           String?         @unique //new line
   order           Int             @default(0)
   status          SignerStatus    @default(PENDING)
   signedAt        DateTime?
@@ -162,7 +165,6 @@ model DocumentSigner {
   document_fields DocumentField[]
   document        Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
   user            User?           @relation(fields: [userId], references: [id])
-
 
   @@unique([documentId, email])
   @@map("document_signers")
@@ -229,10 +231,12 @@ model AuditLog {
 model Notification {
   id           String             @id @default(cuid())
   documentId   String?
+  redirectURL  String?
   userId       String?
   email        String
   type         NotificationType
   status       NotificationStatus @default(PENDING)
+  read         Boolean            @default(false)
   subject      String
   message      String
   scheduledFor DateTime?
@@ -303,6 +307,36 @@ model AffiliatePayout {
   user          User               @relation(fields: [userId], references: [id])
 
   @@map("affiliate_payouts")
+}
+
+model EnterpriseRequests {
+  id                 String               @id @default(cuid())
+  companyName        String
+  contactName        String
+  contactEmail       String
+  teamSize           String
+  message            String?
+  submitter          String
+  status             EnterpriseStatus     @default(PENDING)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @default(now())
+  submitUser         User                 @relation(fields: [submitter], references: [id])
+  EnterpriseAuditLog EnterpriseAuditLog[]
+
+  @@map("enterprise_requests")
+}
+
+model EnterpriseAuditLog {
+  id        String             @id @default(cuid())
+  requestId String
+  userId    String
+  action    String
+  timestamp DateTime           @default(now())
+  notes     String?
+  request   EnterpriseRequests @relation(fields: [requestId], references: [id])
+  user      User               @relation(fields: [userId], references: [id])
+
+  @@map("enterprise_audit_log")
 }
 
 enum UserRole {
@@ -401,4 +435,12 @@ enum PayoutStatus {
   PROCESSING
   COMPLETED
   FAILED
+}
+
+enum EnterpriseStatus {
+  PENDING
+  DISCUSSION
+  APPROVED
+  REJECTED
+  ACTIVATED
 }

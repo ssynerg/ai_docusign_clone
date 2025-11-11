@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { NotificationType } from "@prisma/client";
 import nodemailer from "nodemailer";
 import crypto from "crypto";
 import dotenv from "dotenv";
+import { createNotification } from "@/lib/notifications";
 
 // Explicitly load .env (important when running in dev / Vercel local)
 // dotenv.config({ path: ".env.local" });
@@ -136,6 +138,16 @@ export async function POST(req: Request) {
 
       console.log(`Email sent to ${signer.email}`);
       signerCount++;
+
+      createNotification(
+        signer.email,
+        "Signature requested",
+        "You have been invited to sign a document.",
+        NotificationType.SIGNATURE_REQUESTED,
+        existingUser?.id ?? undefined,
+        documentId,
+        signLink
+      );
     }
 
     return NextResponse.json({

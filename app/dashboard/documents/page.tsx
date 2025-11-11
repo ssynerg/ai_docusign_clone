@@ -20,7 +20,10 @@ import {
   XCircle,
   AlertCircle,
   Archive,
-  Delete
+  Delete,
+  DownloadCloud,
+  UserPlus,
+  DownloadIcon
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -37,6 +40,7 @@ import {
 } from '@/components/ui/select';
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
+import PaginationCombined from '@/components/ui/paginationCombined';
 
 // -----------------------------
 // Type Definitions
@@ -67,10 +71,14 @@ export default function DocumentsPage() {
   const { data: session, status } = useSession() || {};
   const router = useRouter();
   const [documents, setDocuments] = useState<Document[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [analyzing, setAnalyzing] = useState<string | null>(null);
+
+  const DOCSPERPAGE = 40;
 
   // -----------------------------
   // Fetch documents
@@ -79,40 +87,30 @@ export default function DocumentsPage() {
     if (status === 'unauthenticated') {
       router.push('/auth/login');
     } else if (status === 'authenticated') {
+      const fetchDocuments = async () => {
+        try {
+          const response = await fetch(`/api/documents?archived=true&limit=${DOCSPERPAGE}&page=${page}`);
+          if (response.ok) {
+            const data = await response.json();
+            setDocuments(data.documents || []);
+            setTotalPages(data.pagination.totalPages || 1);
+            setPage(data.pagination.page || 1);
+          }
+        } catch (error) {
+          console.error('Failed to fetch documents:', error);
+        } finally {
+          setLoading(false);
+        }
+      };
+
       fetchDocuments();
     }
-  }, [status, router]);
+  }, [status, router, page]);
 
-  const fetchDocuments = async () => {
-    try {
-      const response = await fetch('/api/documents?archived=true');
-      if (response.ok) {
-        const data = await response.json();
-        setDocuments(data.documents || []);
-      }
-    } catch (error) {
-      console.error('Failed to fetch documents:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   // -----------------------------
   // Helpers for UI
   // -----------------------------
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'COMPLETED':
-        return <CheckCircle className="w-4 h-4 text-green-600" />;
-      case 'IN_PROGRESS':
-        return <Clock className="w-4 h-4 text-yellow-600" />;
-      case 'CANCELLED':
-        return <XCircle className="w-4 h-4 text-red-600" />;
-      default:
-        return <AlertCircle className="w-4 h-4 text-gray-600" />;
-    }
-  };
-
   const getStatusBadge = (status: string) => {
     const variants: Record<string, any> = {
       COMPLETED: 'default',
@@ -127,6 +125,43 @@ export default function DocumentsPage() {
     );
   };
 
+  const handleDownload = async (id: string) => {
+    try {
+      const res = await fetch(`/api/documents/${id}/download`);
+      if (!res.ok) {
+        console.error('Download failed', await res.text());
+        alert('Failed to download document');
+        return;
+      }
+
+      // Get filename from Content-Disposition header if present
+      const disposition = res.headers.get('Content-Disposition');
+      let suggestedName = `document_${id}`;
+      if (disposition && /filename="?([^";]+)"?/i.test(disposition)) {
+        const match = disposition.match(/filename="?([^";]+)"?/i);
+        if (match?.[1]) suggestedName = match[1];
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = suggestedName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      // Cleanup object URL
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      console.error('Download error', err);
+      alert('Failed to download document');
+    }
+  };
+
+  const handleAddSigners = (id: string) => {
+    router.push(`/dashboard/signers/add?documentId=${id}`);
+  }
+
   const handleArchive = async (id: string, archived: boolean) => {
     const ok = window.confirm(archived ? 'Unarchive this document?' : 'Move this document to archive?');
     if (!ok) return;
@@ -135,9 +170,19 @@ export default function DocumentsPage() {
       // Try archive endpoint first (may not exist)
       const res = await fetch(`/api/documents/${id}/archive`, { method: 'PUT' });
       if (res.ok) {
-
-        // Set archived true optimistically
-        setDocuments(prev => prev.map(d => d.id === id ? { ...d, archived: !d.archived } : d));
+        // Optimistically flip archived value and re-sort to match API ordering:
+        // archived: asc (false first, then true), then createdAt: desc
+        setDocuments(prev => {
+          const updated = prev.map(d => d.id === id ? { ...d, archived: !d.archived } : d);
+          return updated.sort((a, b) => {
+            // Sort by archived status first so unarchived comes first
+            if (a.archived !== b.archived) {
+              return a.archived ? 1 : -1;
+            }
+            // Then sort by createdAt descending
+            return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+          });
+        });
         return;
       }
 
@@ -373,6 +418,17 @@ export default function DocumentsPage() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+
+                      <DropdownMenuItem onClick={() => handleDownload(doc.id)}>
+                          <DownloadIcon className="mr-2 h-4 w-4" />
+                          Download
+                      </DropdownMenuItem>
+
+                      <DropdownMenuItem onClick={() => handleAddSigners(doc.id)}>
+                          <UserPlus className="mr-2 h-4 w-4" />
+                          Add Signers
+                      </DropdownMenuItem>
+
                       <DropdownMenuItem onClick={() => handleArchive(doc.id, doc.archived)}>
                         <span className="flex items-center text-orange-600 hover:text-orange-800">
                           <Archive className="mr-2 h-4 w-4" />
@@ -393,6 +449,11 @@ export default function DocumentsPage() {
               </CardContent>
             </Card>
           ))}
+          <PaginationCombined
+            currentPage={page}
+            totalPages={totalPages}
+            setCurrentPage={setPage}
+          />
         </div>
       )}
     </div>

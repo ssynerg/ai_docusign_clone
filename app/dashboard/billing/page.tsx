@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { 
@@ -16,10 +16,13 @@ import {
   Clock
 } from 'lucide-react';
 import { format } from 'date-fns';
+import { useRouter } from 'next/navigation';
 
 export default function BillingPage() {
   const { data: session } = useSession() || {};
   const [loading, setLoading] = useState(false);
+
+  const router = useRouter();
 
   const pricingPlans = [
     {
@@ -82,6 +85,12 @@ export default function BillingPage() {
     }
   ];
 
+  const handleUpgrade = (plan: string) => {
+    if (plan === 'Enterprise') {
+      router.push('/dashboard/billing/enterprise-contact');
+    }
+  };
+
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6">
       <div>
@@ -128,40 +137,45 @@ export default function BillingPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {pricingPlans.map((plan) => (
             <Card key={plan.name} className={plan.popular ? 'border-blue-600 border-2' : ''}>
-              {plan.popular && (
-                <div className="bg-blue-600 text-white text-center py-2 text-sm font-medium">
-                  Most Popular
-                </div>
-              )}
-              <CardHeader>
-                <CardTitle className="flex items-center justify-between">
-                  {plan.name}
-                  {plan.isCurrent && (
-                    <Badge variant="outline">Current</Badge>
-                  )}
-                </CardTitle>
-                <div className="mt-4">
-                  <span className="text-4xl font-bold">{plan.price}</span>
-                  <span className="text-gray-600">{plan.period}</span>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-3 mb-6">
-                  {plan.features.map((feature, index) => (
-                    <li key={index} className="flex items-start space-x-2">
-                      <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
-                      <span className="text-gray-700">{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-                <Button 
-                  className="w-full" 
-                  variant={plan.isCurrent ? 'outline' : 'default'}
-                  disabled={plan.isCurrent}
-                >
-                  {plan.isCurrent ? 'Current Plan' : plan.name === 'Enterprise' ? 'Contact Sales' : 'Upgrade'}
-                </Button>
-              </CardContent>
+              <div className="h-full flex flex-col justify-start">
+                {plan.popular && (
+                  <div className="bg-blue-600 text-white text-center py-2 text-sm font-medium">
+                    Most Popular
+                  </div>
+                )}
+                <CardHeader>
+                  <CardTitle className="flex items-center justify-between">
+                    {plan.name}
+                    {plan.isCurrent && (
+                      <Badge variant="outline">Current</Badge>
+                    )}
+                  </CardTitle>
+                  <div className="mt-4">
+                    <span className="text-4xl font-bold">{plan.price}</span>
+                    <span className="text-gray-600">{plan.period}</span>
+                  </div>
+                </CardHeader>
+                <CardContent className='flex-grow'>
+                  <ul className="space-y-3 mb-6">
+                    {plan.features.map((feature, index) => (
+                      <li key={index} className="flex items-start space-x-2">
+                        <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+                        <span className="text-gray-700">{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </CardContent>
+                <CardFooter>
+                  <Button 
+                    className="w-full" 
+                    variant={plan.isCurrent ? 'outline' : 'default'}
+                    disabled={plan.isCurrent}
+                    onClick={() => handleUpgrade(plan.name)}
+                  >
+                    {plan.isCurrent ? 'Current Plan' : plan.name === 'Enterprise' ? 'Contact Sales' : 'Upgrade'}
+                  </Button>
+                </CardFooter>
+              </div>
             </Card>
           ))}
         </div>
