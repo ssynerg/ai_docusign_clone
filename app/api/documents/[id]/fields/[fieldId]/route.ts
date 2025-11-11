@@ -4,14 +4,14 @@ import { prisma } from '@/lib/db';
 // ✅ Update a single document field (e.g. assign signer, change label, etc.)
 export async function PATCH(
   req: Request,
-  { params }: { params: { id: string; fieldId: string } }
+  context: { params: Promise<{ id: string; fieldId: string }>}
 ) {
   try {
     const body = await req.json();
     const { assignedTo, label, fieldType, required, x, y, width, height, value } = body;
 
     const field = await prisma.documentField.update({
-      where: { id: params.fieldId },
+      where: { id: ((await context.params).fieldId) },
       data: {
         ...(assignedTo !== undefined && { assignedTo }),
         ...(label !== undefined && { label }),
@@ -35,11 +35,11 @@ export async function PATCH(
 // ✅ Delete a specific field
 export async function DELETE(
   req: Request,
-  { params }: { params: { id: string; fieldId: string } }
+  context: { params: Promise<{ id: string; fieldId: string }>}
 ) {
   try {
     await prisma.documentField.delete({
-      where: { id: params.fieldId },
+      where: { id: ((await context.params).fieldId) },
     });
 
     return NextResponse.json({ success: true });

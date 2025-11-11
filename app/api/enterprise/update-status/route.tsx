@@ -1,3 +1,4 @@
+import { NextRequest, NextResponse } from "next/server";
 // API endpoint to update enterprise contact request status
 // Handles PUT requests to modify the status of contact requests
 
@@ -8,7 +9,7 @@ import { prisma } from "@/lib/db";
 import { getServerSession } from "next-auth";
 import { UserRole, EnterpriseStatus } from "@prisma/client";
 
-export async function PATCH(request: Request) {
+export async function PATCH(request: NextRequest) {
     try {
         const session = await getServerSession(authOptions);
         

@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 // ------------------------------
 export async function GET(
   request: Request,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }>}
 ) {
   try {
     const session = await getServerSession(authOptions);
@@ -18,7 +18,7 @@ export async function GET(
     }
 
     const document = await prisma.document.findUnique({
-      where: { id: params.id },
+      where: { id: ((await context.params).id) },
       select: { senderId: true },
     });
 
@@ -38,7 +38,7 @@ export async function GET(
 
     // Fetch signers
     const signers = await prisma.documentSigner.findMany({
-      where: { documentId: params.id },
+      where: { documentId: ((await context.params).id) },
       select: {
         id: true,
         email: true,

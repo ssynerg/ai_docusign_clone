@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from "next/server";
 import { getServingLocation } from '@/lib/storage';
 import { CloudProvider } from '@prisma/client';
 

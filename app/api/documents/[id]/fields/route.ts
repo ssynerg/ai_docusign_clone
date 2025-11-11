@@ -1,62 +1,77 @@
-import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/db';
-import * as fs from 'fs';
-import * as path from 'path';
-import Tesseract from 'tesseract.js';
-import { getSummary } from '@/lib/ocr-utils';
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
+import * as fs from "fs";
+import * as path from "path";
+import Tesseract from "tesseract.js";
+import { getSummary } from "@/lib/ocr-utils";
 
-// ✅ Return all detected or manually added fields for a document
+/**
+ * ✅ GET: Return all detected or manually added fields for a document
+ */
 export async function GET(
-  req: Request,
-  { params }: { params: { id: string } }
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await context.params;
+
     const fields = await prisma.documentField.findMany({
-      where: { documentId: params.id },
+      where: { documentId: id },
     });
+
     return NextResponse.json({ fields });
   } catch (error) {
-    console.error('Error fetching fields:', error);
-    return NextResponse.json({ error: 'Failed to fetch fields' }, { status: 500 });
+    console.error("Error fetching fields:", error);
+    return NextResponse.json(
+      { error: "Failed to fetch fields" },
+      { status: 500 }
+    );
   }
 }
 
-// ✅ Run OCR + summarization + naive auto-field detection
+/**
+ * ✅ POST: Run OCR + summarization + naive auto-field detection
+ */
 export async function POST(
-  req: Request,
-  { params }: { params: { id: string } }
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await context.params;
+
     const document = await prisma.document.findUnique({
-      where: { id: params.id },
+      where: { id },
     });
-    
+
     if (!document) {
-      return NextResponse.json({ error: 'Document not found' }, { status: 404 });
+      return NextResponse.json({ error: "Document not found" }, { status: 404 });
     }
 
     // Resolve local file path (works for local uploads and hybrid S3)
-    const filePath = document.cloudStoragePath.startsWith('/')
+    const filePath = document.cloudStoragePath.startsWith("/")
       ? document.cloudStoragePath
-      : path.join(process.cwd(), 'uploads', path.basename(document.cloudStoragePath));
+      : path.join(process.cwd(), "uploads", path.basename(document.cloudStoragePath));
 
     if (!fs.existsSync(filePath)) {
-      return NextResponse.json({ error: 'File not found on server' }, { status: 404 });
+      return NextResponse.json(
+        { error: "File not found on server" },
+        { status: 404 }
+      );
     }
 
-    console.log('🔍 Running OCR on', filePath);
-    const ocrResult = await Tesseract.recognize(filePath, 'eng', {
-      logger: m => console.log(m),
+    console.log("🔍 Running OCR on", filePath);
+    const ocrResult = await Tesseract.recognize(filePath, "eng", {
+      logger: (m) => console.log(m),
     });
 
-    const text = ocrResult.data.text || '';
+    const text = ocrResult.data.text || "";
     const summary = await getSummary(text);
 
     // ✅ Generate placeholder fields
     const suggestedFields = [
       {
-        fieldType: 'SIGNATURE',
-        label: 'Signature',
+        fieldType: "SIGNATURE",
+        label: "Signature",
         assignedToId: null,
         pageNumber: 1,
         x: 100,
@@ -65,8 +80,8 @@ export async function POST(
         height: 40,
       },
       {
-        fieldType: 'DATE',
-        label: 'Date',
+        fieldType: "DATE",
+        label: "Date",
         assignedToId: null,
         pageNumber: 1,
         x: 350,
@@ -77,11 +92,11 @@ export async function POST(
     ];
 
     // ✅ Save detected fields to DB
-    const createdFields = await Promise.all(
-      suggestedFields.map(f =>
+    const createdFields = await prisma.$transaction(
+      suggestedFields.map((f) =>
         prisma.documentField.create({
           data: {
-            documentId: params.id,
+            documentId: id,
             assignedToId: f.assignedToId,
             fieldType: f.fieldType as any,
             label: f.label,
@@ -98,7 +113,7 @@ export async function POST(
 
     // ✅ Store OCR summary on the document
     await prisma.document.update({
-      where: { id: params.id },
+      where: { id },
       data: { summary },
     });
 
@@ -108,9 +123,9 @@ export async function POST(
       createdFields,
     });
   } catch (error) {
-    console.error('❌ Error during field detection:', error);
+    console.error("❌ Error during field detection:", error);
     return NextResponse.json(
-      { error: 'Field detection failed' },
+      { error: "Field detection failed" },
       { status: 500 }
     );
   }

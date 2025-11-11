@@ -1,3 +1,4 @@
+import { NextRequest, NextResponse } from "next/server";
 // API endpoint to get enterprise contact requests
 // Handles GET requests to retrieve contact information for admin use
 
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 const DEFAULT_LOOKBACK_DAYS = 30;
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
     try {
         const session = await getServerSession(authOptions);
         
