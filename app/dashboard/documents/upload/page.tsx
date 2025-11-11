@@ -261,7 +261,7 @@ export default function UploadDocumentPage() {
 			});
 		}
 	};
-	const viewerWidth = 0.4 * window.innerWidth;
+	const viewerWidth = documentData ? 0.55 * window.innerWidth : 0.4 * window.innerWidth;
 	return (
 		<div className="flex flex-col h-screen w-full overflow-hidden">
 			<div ref={topRef} />
@@ -280,53 +280,49 @@ export default function UploadDocumentPage() {
 				</div>
 			</div>
 
-			<div className="flex flex-1 bg-gray-50 overflow-hidden w-full min-w-0">
-				{/* Sidebar */}
-				<aside className="border-r rounded-md bg-white overflow-y-auto overflow-x-hidden w-20 md:w-64 transition-all duration-300">
+			<div className="flex flex-1 bg-gray-50 overflow-hidden w-full min-w-0 px-4">
+				{/* Sidebar (hidden when a document is selected) */}
+				{!documentData && (
+					<aside className="border-r rounded-md bg-white overflow-y-auto overflow-x-hidden w-20 md:w-64 transition-all duration-300">
 					<div className="p-4 border-b flex justify-between items-center">
 						<h2 className="font-semibold">Documents</h2>
 						<Button
-							size="sm"
-							onClick={() => {
-								setDocumentData(null);
-								setFile(null);
-								setTitle("");
-								setDescription("");
-								setSigners([{ email: "", name: "" }]);
-								window.scrollTo({ top: 0, behavior: "smooth" });
-							}}
+						size="sm"
+						onClick={() => {
+							setDocumentData(null);
+							setFile(null);
+							setTitle("");
+							setDescription("");
+							setSigners([{ email: "", name: "" }]);
+							window.scrollTo({ top: 0, behavior: "smooth" });
+						}}
 						>
-							<Upload className="w-4 h-4 mr-1" /> New
+						<Upload className="w-4 h-4 mr-1" /> New
 						</Button>
 					</div>
+
 					{documents.length === 0 && (
-						<p className="p-4 text-gray-400 text-sm">
-							No documents yet.
-						</p>
+						<p className="p-4 text-gray-400 text-sm">No documents yet.</p>
 					)}
+
 					{documents.map((doc) => (
 						<div
-							key={doc.id}
-							onClick={() => {
-								setSelectedDoc(doc);
-								setDocumentData(doc);
-								topRef.current?.scrollIntoView({
-									behavior: "smooth",
-								});
-							}}
-							className={`p-3 border-b cursor-pointer ${
-								selectedDoc?.id === doc.id
-									? "bg-gray-100"
-									: "hover:bg-gray-50"
-							}`}
+						key={doc.id}
+						onClick={() => {
+							setSelectedDoc(doc);
+							setDocumentData(doc);
+							topRef.current?.scrollIntoView({ behavior: "smooth" });
+						}}
+						className={`p-3 border-b cursor-pointer ${
+							selectedDoc?.id === doc.id ? "bg-gray-100" : "hover:bg-gray-50"
+						}`}
 						>
-							<p className="font-medium truncate">{doc.title}</p>
-							<p className="text-xs text-gray-500">
-								{doc.fileType}
-							</p>
+						<p className="font-medium truncate">{doc.title}</p>
+						<p className="text-xs text-gray-500">{doc.fileType}</p>
 						</div>
 					))}
-				</aside>
+					</aside>
+				)}
 
 				{/* Main Workspace */}
 				<main className="flex-1 overflow-y-auto min-w-0">
