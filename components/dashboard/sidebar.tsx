@@ -86,7 +86,7 @@ export function Sidebar() {
         className={cn(
           "fixed top-0 left-0 z-50 max-h-screen min-h-screen bg-white",
           "border-r border-gray-200 transition-all duration-300 ease-in-out flex flex-col",
-          isOpen ? "slide-in w-full lg:w-72" : "w-20"
+          isOpen ? "slide-in min-w-screen w-screen lg:w-72" : "w-20"
         )}
       >
         {/* Header */}
