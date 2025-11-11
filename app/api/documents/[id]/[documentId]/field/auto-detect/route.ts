@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { documentId: string } }
+  context: { params: Promise<{ documentId: string }> }
 ) {
   try {
     const session = await getServerSession(authOptions);
@@ -19,7 +19,8 @@ export async function POST(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { documentId } = params;
+    // ✅ FIX: resolve params properly
+    const { documentId } = await context.params;
 
     const document = await prisma.document.findUnique({
       where: { id: documentId },
@@ -106,7 +107,7 @@ export async function POST(
         data: {
           documentId,
           userId: session.user.id,
-          action: "FIELDS_AUTO_DETECTED" as any, // ✅ Cast if AuditAction enum doesn’t include this
+          action: "FIELDS_AUTO_DETECTED" as any,
           details: { fieldsCount: suggestedFields.length },
         },
       });

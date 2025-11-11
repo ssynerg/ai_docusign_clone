@@ -3,10 +3,10 @@ import { prisma } from "@/lib/db";
 
 export async function PATCH(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }>}
 ) {
   try {
-    const documentId = params.id;
+    const documentId = ((await context.params).id);
     const body = await request.json();
 
     const { title, aiSummary, suggestedFields } = body;

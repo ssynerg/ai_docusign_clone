@@ -55,7 +55,7 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
             variant="ghost"
             size="sm"
             onClick={onMenuClick}
-            className="lg:hidden"
+            className=""
           >
             <Menu className="w-5 h-5" />
           </Button>

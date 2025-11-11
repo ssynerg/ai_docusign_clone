@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import { CloudProvider } from '@prisma/client';
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
+import { CloudProvider } from "@prisma/client";
 
 interface DocumentDetails {
   id: string;
@@ -13,13 +13,20 @@ interface DocumentDetails {
   cloudStoragePath: string;
   cloudProvider: CloudProvider | null;
   sender: { id: string; name: string; email: string };
-  signers: Array<{ id: string; email: string; name: string | null; userId: string | null; status: string; signedAt: string | null }>;
+  signers: Array<{
+    id: string;
+    email: string;
+    name: string | null;
+    userId: string | null;
+    status: string;
+    signedAt: string | null;
+  }>;
   fields?: SignatureField[];
 }
 
 interface SignatureField {
   id: string;
-  type: 'Signature' | 'Date' | 'Name' | 'Email' | 'Text';
+  type: "Signature" | "Date" | "Name" | "Email" | "Text";
   pageNumber: number;
   x: number;
   y: number;
@@ -27,13 +34,14 @@ interface SignatureField {
   height: number;
 }
 
-
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
-  const { id } = params;
   try {
+    // ✅ Fix: properly destructure params
+    const { id } = await context.params;
+
     const document = await prisma.document.findUnique({
       where: { id },
       include: {
@@ -48,10 +56,10 @@ export async function GET(
     });
 
     if (!document) {
-      return NextResponse.json({ error: 'Document not found' }, { status: 404 });
+      return NextResponse.json({ error: "Document not found" }, { status: 404 });
     }
 
-    // Map signers to required format
+    // ✅ Map signers
     const signers = document.signers.map((signer) => ({
       id: signer.id,
       email: signer.email,
@@ -61,15 +69,16 @@ export async function GET(
       signedAt: signer.signedAt ? signer.signedAt.toISOString() : null,
     }));
 
-    // Map fields to required format
-    const fieldTypeMap: Record<string, SignatureField['type']> = {
-      SIGNATURE: 'Signature',
-      DATE: 'Date',
-      TEXT: 'Text',
+    // ✅ Map fields
+    const fieldTypeMap: Record<string, SignatureField["type"]> = {
+      SIGNATURE: "Signature",
+      DATE: "Date",
+      TEXT: "Text",
     };
+
     const fields: SignatureField[] = document.fields.map((field) => ({
       id: field.id,
-      type: fieldTypeMap[field.fieldType] ?? 'Text',
+      type: fieldTypeMap[field.fieldType] ?? "Text",
       pageNumber: field.pageNumber ?? 1,
       x: field.x,
       y: field.y,
@@ -80,7 +89,7 @@ export async function GET(
     const response: DocumentDetails = {
       id: document.id,
       title: document.title,
-      description: document.description ?? '',
+      description: document.description ?? "",
       status: document.status,
       createdAt: document.createdAt.toISOString(),
       updatedAt: document.updatedAt.toISOString(),
@@ -89,17 +98,21 @@ export async function GET(
       cloudProvider: document.cloudProvider,
       sender: {
         id: document.sender.id,
-        name: document.sender.name ?? '',
+        name: document.sender.name ?? "",
         email: document.sender.email,
       },
       signers,
       fields,
     };
 
-    console.log(`✅ Document fetched: ${response}`);
+    console.log(`✅ Document fetched: ${document.id}`);
 
     return NextResponse.json(response);
   } catch (error) {
-    return NextResponse.json({ error: 'Internal server error', details: String(error) }, { status: 500 });
+    console.error("❌ Error fetching document:", error);
+    return NextResponse.json(
+      { error: "Internal server error", details: String(error) },
+      { status: 500 }
+    );
   }
 }

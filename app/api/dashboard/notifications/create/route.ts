@@ -1,6 +1,6 @@
+import { NextRequest, NextResponse } from "next/server";
 // API endpoint for creating notifications
 
-import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { createNotification } from "@/lib/notifications";
@@ -8,7 +8,7 @@ import { createNotification } from "@/lib/notifications";
 export const dynamic = 'force-dynamic';
 
 // Send later functionality can be added in the future but is not implemented yet
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
     // Get the current user session securely (no email in body)
     const session = await getServerSession(authOptions);

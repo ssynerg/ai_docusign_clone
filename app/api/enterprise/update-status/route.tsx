@@ -1,3 +1,4 @@
+import { NextRequest, NextResponse } from "next/server";
 // API endpoint to update enterprise contact request status
 // Handles PUT requests to modify the status of contact requests
 
@@ -10,7 +11,7 @@ import { UserRole, EnterpriseStatus, NotificationType } from "@prisma/client";
 import { createNotification } from "@/lib/notifications";
 import { sendEmail } from "@/lib/email";
 
-export async function PATCH(request: Request) {
+export async function PATCH(request: NextRequest) {
     try {
         const session = await getServerSession(authOptions);
         
