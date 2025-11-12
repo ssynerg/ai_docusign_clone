@@ -534,6 +534,8 @@ export default function UploadDocumentPage() {
 										location={documentData.cloudStoragePath}
 										provider={documentData.cloudProvider}
 									/>
+								</div>
+							</div>
 
 							<div
 								style={{
@@ -661,6 +663,7 @@ export default function UploadDocumentPage() {
 							</div>
 						</div>
 					)}
+
 				</main>
 			</div>
 		</div>
