@@ -8,6 +8,13 @@
  * - Creates or retrieves Stripe customer
  * - Returns checkout session URL for redirect
  */
+
+//TODO LIST
+//Refresh session after successful checkout to reflect new subscription status
+//Remove previous plan subscription if upgrading (Refund prorated amount if applicable)
+//Add multiple price tiers in Stripe and handle accordingly
+//Email receipt and confirmation with account notifications after successful payment
+
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";

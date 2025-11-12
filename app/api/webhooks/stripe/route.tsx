@@ -14,6 +14,7 @@ import { headers } from "next/headers";
 import { stripe } from "@/lib/stripe";
 import { prisma } from "@/lib/prisma";
 import Stripe from "stripe";
+import { SubscriptionStatus, SubscriptionTier } from "@prisma/client";
 
 // Disable body parsing, need raw body for webhook signature verification
 export const runtime = "nodejs";
@@ -48,204 +49,90 @@ export async function POST(req: Request) {
 	}
 
 	try {
-		// Helper to resolve our internal userId from Stripe metadata or customerId
-		const resolveUserId = async (
-			customerId?: string | null,
-			metaUserId?: string | null
-		): Promise<string | null> => {
-			if (metaUserId) return metaUserId;
-			if (customerId) {
-				const user = await prisma.user.findUnique({
-					where: { stripeCustomerId: customerId },
-					select: { id: true },
-				});
-				return user?.id ?? null;
-			}
-			return null;
-		};
-
-    console.log(`🔔 Received event: ${event.type}`);
 		// Handle different event types
 		switch (event.type) {
-			case "invoice_payment.paid":
-				try {
-					const invoice = event.data.object;
-					const invoiceDetails = await stripe.invoices.retrieve(
-						invoice.id
-					);
-					const customerEmail = invoiceDetails.customer_email;
-					const user = await prisma.user.findUnique({
-						where: { email: customerEmail || undefined },
-						select: { id: true },
-					});
-					const userId = user?.id;
-					if (!userId) {
-						console.error("No userId in invoice metadata");
-						break;
-					}
+			case "invoice.payment_succeeded": {
+				const invoice = event.data.object as Stripe.Invoice; // Cast to any to access all invoice properties
+				const invoiceData = invoice.lines.data[0];
 
-					const subscription = await stripe.subscriptions.list({
-						customer: invoiceDetails.customer as string,
-						status: "active",
-						limit: 1,
-					});
+				// Get the Stripe customer ID
+				const customerId = typeof invoice.customer === "string" 
+					? invoice.customer 
+					: invoice.customer?.id;
 
-					if (subscription.data.length === 0) {
-						console.error(
-							"No active subscription found for customer:",
-							invoiceDetails.customer
-						);
-						break;
-					}
+				if (!customerId) {
+					console.error("❌ No customer ID in invoice");
+					break;
+				}
 
-					const sub = subscription.data[0].items.data[0];
+				// Find the user by Stripe customer ID
+				const user = await prisma.user.findUnique({
+					where: { stripeCustomerId: customerId },
+					include: { subscription: true },
+				});
 
-					// Determine tier from price ID
-					const priceId = sub.price.id;
+				if (!user) {
+					console.error("❌ User not found for customer:", customerId);
+					break;
+				}
+
+				const subscriptionId = invoiceData.pricing?.price_details?.product as string;				
+				const priceId = invoiceData.pricing?.price_details?.price as string;
+				const period = invoiceData.period;			
+
+				if (subscriptionId && priceId) {
+					// Fetch full subscription details from Stripe
+					const stripeProduct = await stripe.products.retrieve(subscriptionId);
+					const stripePrice = await stripe.prices.retrieve(priceId);
+
+					// Determine the tier based on the price ID
 					let tier: "BASIC" | "PRO" = "BASIC";
-					if (priceId === process.env.STRIPE_PRO_PRICE_ID)
+					
+					if (stripePrice.id === process.env.STRIPE_PRO_PRICE_ID) {
 						tier = "PRO";
-					if (priceId === process.env.STRIPE_BASIC_PRICE_ID)
+					} else if (stripePrice.id === process.env.STRIPE_BASIC_PRICE_ID) {
 						tier = "BASIC";
+					}
 
-					// Update or create subscription in database
-					await prisma.subscription.upsert({
-						where: { userId },
+					// Update or create the subscription record
+					const res = await prisma.subscription.upsert({
+						where: { userId: user.id },
 						update: {
-							tier,
-							status: "ACTIVE",
-							stripeSubscriptionId: sub.id,
+							tier: tier as SubscriptionTier,
+							status: "ACTIVE" as SubscriptionStatus,
+							stripeSubscriptionId: subscriptionId,
 							stripePriceId: priceId,
-							currentPeriodStart: new Date(
-								sub.current_period_start * 1000
-							),
-							currentPeriodEnd: new Date(
-								sub.current_period_end * 1000
-							),
-							cancelAtPeriodEnd: false,
+							currentPeriodStart: new Date(period.start * 1000),
+							currentPeriodEnd: new Date(period.end * 1000),
 						},
 						create: {
-							userId,
-							tier,
-							status: "ACTIVE",
-							stripeSubscriptionId: sub.id,
+							userId: user.id,
+							tier: tier as SubscriptionTier,
+							status: "ACTIVE" as SubscriptionStatus,
+							stripeSubscriptionId: subscriptionId,
 							stripePriceId: priceId,
-							currentPeriodStart: new Date(
-								sub.current_period_start * 1000
-							),
-							currentPeriodEnd: new Date(
-								sub.current_period_end * 1000
-							),
-							cancelAtPeriodEnd: false,
+							currentPeriodStart: new Date(period.start * 1000),
+							currentPeriodEnd: new Date(period.end * 1000),
 						},
 					});
 
-					console.log(
-						`✅ Subscription created/updated for user ${userId}`
-					);
-				} catch (error) {
-					console.error(
-						"Error processing invoice.payment.paid:",
-						error
-					);
+					// Update the user's subscription status in the database
+					await prisma.user.update({
+						where: { id: user.id },
+						data: { 
+							tier: tier as SubscriptionTier,
+							stripeCustomerId: customerId,
+						},
+					});
+
+					console.log("✅ Subscription updated for user:", user.id + " to " + tier);
 				}
 				break;
-			// case "customer.subscription.updated":
-			//   const subscription = event.data.object as any;
+			}
 
-			//   // Find user by subscription ID
-			//   const existingSubscription = await prisma.subscription.findUnique({
-			//     where: { stripeSubscriptionId: subscription.id },
-			//   });
-
-			//   if (!existingSubscription) {
-			//     console.error("Subscription not found:", subscription.id);
-			//     break;
-			//   }
-
-			//   // Determine tier from price ID
-			//   const priceId = subscription.items.data[0]?.price.id;
-			//   let tier: "BASIC" | "PRO" = existingSubscription.tier as "BASIC" | "PRO";
-
-			//   if (priceId === process.env.STRIPE_PRO_PRICE_ID) {
-			//     tier = "PRO";
-			//   } else if (priceId === process.env.STRIPE_BASIC_PRICE_ID) {
-			//     tier = "BASIC";
-			//   }
-
-			//   // Map Stripe status to our status
-			//   let status: "ACTIVE" | "INACTIVE" | "CANCELLED" = "ACTIVE";
-			//   if (subscription.status === "canceled" || subscription.status === "incomplete_expired") {
-			//     status = "CANCELLED";
-			//   } else if (subscription.status === "past_due" || subscription.status === "unpaid") {
-			//     status = "INACTIVE";
-			//   }
-
-			//   await prisma.subscription.update({
-			//     where: { stripeSubscriptionId: subscription.id },
-			//     data: {
-			//       tier,
-			//       status,
-			//       stripePriceId: priceId,
-			//       currentPeriodStart: new Date(subscription.current_period_start * 1000),
-			//       currentPeriodEnd: new Date(subscription.current_period_end * 1000),
-			//       cancelAtPeriodEnd: subscription.cancel_at_period_end || false,
-			//     },
-			//   });
-
-			//   console.log(`Subscription updated: ${subscription.id}`);
-			//   break;
-			// case "customer.subscription.deleted": {
-			//   const subscription = event.data.object as any;
-
-			//   await prisma.subscription.updateMany({
-			//     where: { stripeSubscriptionId: subscription.id },
-			//     data: {
-			//       status: "CANCELLED",
-			//       cancelAtPeriodEnd: false,
-			//     },
-			//   });
-
-			//   console.log(`Subscription cancelled: ${subscription.id}`);
-			//   break;
-			// }
-
-			// case "invoice.payment_succeeded": {
-			//   const invoice = event.data.object as any;
-
-			//   if (invoice.subscription) {
-			//     // Payment successful, ensure subscription is active
-			//     await prisma.subscription.updateMany({
-			//       where: { stripeSubscriptionId: invoice.subscription as string },
-			//       data: {
-			//         status: "ACTIVE",
-			//       },
-			//     });
-
-			//     console.log(`Payment succeeded for subscription: ${invoice.subscription}`);
-			//   }
-			//   break;
-			// }
-
-			// case "invoice.payment_failed": {
-			//   const invoice = event.data.object as any;
-
-			//   if (invoice.subscription) {
-			//     // Payment failed, mark subscription as inactive
-			//     await prisma.subscription.updateMany({
-			//       where: { stripeSubscriptionId: invoice.subscription as string },
-			//       data: {
-			//         status: "INACTIVE",
-			//       },
-			//     });
-
-			//     console.log(`Payment failed for subscription: ${invoice.subscription}`);
-			//     // TODO: Send notification to user about failed payment
-			//   }
-			//   break;
-			// }
 			default:
-				console.warn(`Unhandled event type: ${event.type}`);
+				// console.warn(`Unhandled event type: ${event.type}`);
+				break;
 		}
 
 		return NextResponse.json({ received: true });
