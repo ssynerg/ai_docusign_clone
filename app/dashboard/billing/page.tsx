@@ -1,3 +1,16 @@
+// TODO LIST
+// Create UI for taking payment details and processing payment
+// Include plan selling points and offer to upsell
+// Take in information and process payment via Stripe API
+// Handle success and failure states appropriately
+// Update user subscription status upon successful payment
+// Add to recurring billing system?
+
+// Still todo:
+// Update database with subscription info after successful payment
+// Edit user, subscriptions, 
+// Update user's status in session/context after upgrade
+// Add in different timetables for monthly, quarterly, yearly billing
 
 'use client';
 

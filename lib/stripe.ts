@@ -36,6 +36,8 @@ export const createCheckoutSession = async (
 ) => {
   const session = await stripe.checkout.sessions.create({
     customer: customerId,
+    // Helpful to recover user context in webhooks
+    client_reference_id: userId,
     line_items: [
       {
         price: priceId,

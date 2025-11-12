@@ -6,7 +6,7 @@ import { SidebarProvider, useSidebar } from '@/contexts/sidebar-context';
 
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen max-h-screen">
+    <div className="min-h-screen max-h-screen bg-gray-50">
       {/*Pass both collapse & open props to Sidebar */}
       <Sidebar />
 

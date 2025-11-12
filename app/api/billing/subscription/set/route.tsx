@@ -84,6 +84,11 @@ export async function POST(req: Request) {
       `${baseUrl}/dashboard/billing/upgrade/cancel`
     );
 
+    // Update the user's subscription status in the database upon successful checkout
+    if (!session) {
+      throw new Error("Failed to create Stripe Checkout session");
+    }
+    
     // 7. Return the checkout URL to frontend
     return NextResponse.json({
       success: true,
