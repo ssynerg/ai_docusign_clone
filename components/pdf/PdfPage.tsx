@@ -67,6 +67,7 @@ export default function PdfPage({
           canvasContext: ctx,
           viewport,
         });
+        
         (canvas as any).__renderTask = renderTask;
 
         await renderTask.promise;
