@@ -12,10 +12,7 @@ module.exports = {
         DATABASE_URL: "postgresql://docuser:FullAdmin12!!@localhost:5432/docsign?schema=public",
         LOCAL_STORAGE_PATH: "/root/ai_docusign_clone/uploads",
         STORAGE_MODE: "hybrid",
-        ENABLE_S3_BACKUP: "true",
-        AWS_REGION: "us-west-2",
-        AWS_BUCKET_NAME: "abacusai-apps-ceea4cfaff9c2a770a2aef2b-us-west-2",
-        AWS_FOLDER_PREFIX: "6188/"
+        ENABLE_S3_BACKUP: "false",
       }
     }
   ]
