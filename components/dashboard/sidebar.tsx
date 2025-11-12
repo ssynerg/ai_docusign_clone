@@ -32,10 +32,6 @@ export function Sidebar() {
 
   const { isOpen, setIsOpen, toggleOpen } = useSidebar();
 
-  useEffect(() => {
-    console.log('Is Sidebar open:', isOpen);
-  }, [isOpen]);
-
   //Use these functions to manage state once
   const actionOpen = () => {
     setIsOpen(true);
