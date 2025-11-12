@@ -51,13 +51,13 @@ export const authOptions: NextAuthOptions = {
 
   callbacks: {
     async jwt({ token, user }) {
+      // On sign-in, seed token from user object
       if (user) {
         token.userId = user.id;
         token.email = user.email;
         token.role = user.role;
         token.subscription = user.subscription;
 
-        // Always issue a fresh JWT
         token.accessToken = jwt.sign(
           {
             userId: user.id,
@@ -67,6 +67,29 @@ export const authOptions: NextAuthOptions = {
           process.env.NEXTAUTH_SECRET!,
           { expiresIn: "1h" }
         );
+        return token;
+      }
+
+      // For subsequent calls, refresh subscription from DB so webhooks/updates reflect in session
+      if (token?.userId) {
+        try {
+          const refreshed = await prisma.user.findUnique({
+            where: { id: token.userId as string },
+            include: { subscription: true },
+          });
+          if (refreshed) {
+            token.role = refreshed.role;
+            token.subscription = refreshed.subscription
+              ? {
+                  tier: refreshed.subscription.tier,
+                  status: refreshed.subscription.status,
+                  currentPeriodEnd: refreshed.subscription.currentPeriodEnd ?? null,
+                }
+              : undefined;
+          }
+        } catch (e) {
+          // Non-fatal: keep prior token content
+        }
       }
       return token;
     },

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CheckCircle, Loader2 } from "lucide-react";
@@ -9,20 +10,49 @@ import { CheckCircle, Loader2 } from "lucide-react";
 export default function UpgradeSuccess() {
 	const searchParams = useSearchParams();
 	const router = useRouter();
+	const { data: session, update } = useSession();
 	const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
 	const sessionId = searchParams.get("session_id");
 
 	useEffect(() => {
-		// In a real implementation, verify the session with Stripe
-		// For now, we'll just show success
-		if (sessionId) {
-			// Simulate API call to verify session
-			setTimeout(() => {
+		// If we have a checkout session_id, attempt to refresh the auth session
+		// so the new subscription is reflected immediately in the UI.
+		const refreshSession = async () => {
+			if (!sessionId) {
+				setStatus("error");
+				return;
+			}
+
+			try {
+				// 1) Verify the Checkout Session (read-only; webhook updates DB)
+				const res = await fetch(`/api/billing/verify`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ session_id: sessionId }),
+				});
+				if (!res.ok) {
+					throw new Error(`Verification failed: ${res.status}`);
+				}
+				const data: {
+					success: boolean;
+					synced: boolean;
+					dbSubscription?: { tier?: string; status?: string; currentPeriodEnd?: string | null };
+					expected?: { tier?: string | null };
+				} = await res.json();
+
+				// 2) Ask NextAuth to refresh JWT/session from DB (webhook should have updated it)
+				await update?.({});
+
+				// 3) Refresh the router to update any server components using the session
+				router.refresh();
 				setStatus("success");
-			}, 1000);
-		} else {
-			setStatus("error");
-		}
+			} catch (err) {
+				console.error("Failed to refresh session after upgrade:", err);
+				setStatus("error");
+			}
+		};
+
+		refreshSession();
 	}, [sessionId]);
 
 	if (status === "loading") {
