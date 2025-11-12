@@ -188,7 +188,7 @@ export default function UploadDocumentPage() {
     }
   };
 
-  const viewerWidth = documentData ? 0.55 * window.innerWidth : 0.4 * window.innerWidth;
+  const viewerWidth = documentData ? 0.6 * window.innerWidth : 0.4 * window.innerWidth;
 
   return (
     <div className="flex flex-col h-screen w-full overflow-hidden">
