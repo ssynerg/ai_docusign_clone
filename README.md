@@ -28,7 +28,6 @@ SynergySign is a modern, AI-powered electronic signature platform that revolutio
 - **Database**: PostgreSQL with Prisma ORM
 - **Authentication**: NextAuth.js
 - **Styling**: Tailwind CSS with shadcn/ui components
-- **AI**: Abacus.AI integration
 - **Storage**: AWS S3
 - **Payments**: Stripe (for affiliate payouts)
 
@@ -38,7 +37,6 @@ SynergySign is a modern, AI-powered electronic signature platform that revolutio
 - PostgreSQL database
 - AWS account (for S3 storage)
 - Stripe account (for affiliate payouts)
-- Abacus.AI API key (for AI features)
 
 ## 🔧 Installation
 
@@ -75,9 +73,6 @@ SynergySign is a modern, AI-powered electronic signature platform that revolutio
    AWS_REGION=us-west-2
    AWS_BUCKET_NAME=your-bucket-name
    AWS_FOLDER_PREFIX=your-folder-prefix/
-
-   # Abacus AI
-   ABACUSAI_API_KEY="your-api-key"
 
    # Stripe (for affiliate payouts)
    STRIPE_SECRET_KEY="sk_test_..."
@@ -184,7 +179,7 @@ This project is proprietary software owned by Synergy Technologies LLC.
 
 For enterprise inquiries and support:
 - Email: sales@synergysign.com
-- Website: [https://synergytech.abacusai.app](https://synergytech.abacusai.app)
+- Website: [https://synergytech.cloud]
 
 ## 🏢 About Synergy Technologies
 

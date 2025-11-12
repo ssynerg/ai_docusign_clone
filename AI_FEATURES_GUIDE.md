@@ -37,12 +37,6 @@ document.summary = aiAnalysis.summary;
 document.suggestedFields = aiAnalysis.suggestedFields;
 ```
 
-**AI API Location:** 
-- Environment variable: `ABACUSAI_API_KEY` is already configured
-- Endpoint: Use Abacus.AI LLM APIs for document analysis
-
----
-
 ### 2. **Smart Field Detection**
 
 **Purpose:** Automatically detect where signatures, dates, and text fields should be placed
@@ -154,28 +148,7 @@ model Template {
 ### Step 1: Set Up AI Client
 
 Create `lib/ai/llm-client.ts`:
-```typescript
-import axios from 'axios';
-
-const ABACUSAI_API_KEY = process.env.ABACUSAI_API_KEY;
-const API_ENDPOINT = 'https://api.abacus.ai/v1/chat/complete';
-
-export async function callAI(prompt: string, context?: any) {
-  const response = await axios.post(API_ENDPOINT, {
-    model: 'gpt-4',
-    messages: [
-      { role: 'system', content: 'You are a document analysis assistant.' },
-      { role: 'user', content: prompt }
-    ]
-  }, {
-    headers: {
-      'Authorization': `Bearer ${ABACUSAI_API_KEY}`
-    }
-  });
-  
-  return response.data;
-}
-```
+# Legacy LLM previously
 
 ### Step 2: Document Analysis
 
@@ -250,12 +223,6 @@ try {
 - Document.summary (AI-generated summary)
 - Document.suggestedFields (AI field suggestions)
 - Template.fields (Can include AI-suggested layouts)
-```
-
-### API Keys
-**File:** `.env`
-```
-ABACUSAI_API_KEY=782010781b69469a87b0367ac8e16f7d
 ```
 
 ### Potential AI Enhancement Points
@@ -394,7 +361,6 @@ POST /api/reminders/optimize
 
 ## 📚 Resources
 
-- **Abacus.AI API Docs:** https://api.abacus.ai/docs
 - **PDF Parsing:** https://www.npmjs.com/package/pdf-parse
 - **OpenAI API:** https://platform.openai.com/docs
 - **Document AI Examples:** Check `/lib` directory for helper functions
@@ -406,8 +372,7 @@ POST /api/reminders/optimize
 For questions about implementing AI features:
 1. Review the database schema in `prisma/schema.prisma`
 2. Check existing API routes in `app/api/`
-3. Refer to the Abacus.AI documentation
-4. Test with small documents first
+3. Test with small documents first
 
 ---
 

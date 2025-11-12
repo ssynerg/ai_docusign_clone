@@ -216,22 +216,12 @@ See `AI_FEATURES_GUIDE.md` for detailed implementation instructions.
 # 1. Create AI module directory
 mkdir -p lib/ai
 
-# 2. Create AI client
-# lib/ai/llm-client.ts - connects to Abacus.AI APIs
-
 # 3. Create document analyzer
 # lib/ai/document-analyzer.ts - analyzes uploaded documents
 
 # 4. Integrate with upload API
 # Modify app/api/documents/upload/route.ts
 ```
-
-**API Key:** Already configured in `.env`
-```
-ABACUSAI_API_KEY=782010781b69469a87b0367ac8e16f7d
-```
-
----
 
 ## 🔐 Environment Variables
 
@@ -260,11 +250,6 @@ AWS_PROFILE=hosted_storage
 AWS_REGION=us-west-2
 AWS_BUCKET_NAME=...
 AWS_FOLDER_PREFIX=6188/
-```
-
-### AI Configuration
-```
-ABACUSAI_API_KEY=...                          # For AI features
 ```
 
 ### Stripe Configuration
