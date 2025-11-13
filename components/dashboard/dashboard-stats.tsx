@@ -6,6 +6,24 @@ import { useSession } from 'next-auth/react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FileText, Users, Clock, CheckCircle, Loader2 } from 'lucide-react';
 
+/**
+ * Dashboard stats plans
+ * Component 1 - Doughnut Chart - Document Status Overview
+ * Organize by: Completed, Pending, Complete, Expired
+ * Needs: Agregate counts for each status, could be extracted elsewhere
+ * 
+ * Component 2 - Signing Trents Over Time - Line Chart
+ * Organize by: Assigned, Signed, Completed over time
+ * Group by day/week/month
+ * Needs: Join all documents made by this user to document signers and aggregate status's over time
+ * 
+ * Component 3 - Time to Complete - Bar Chart
+ * Organize by: Average time taken to complete documents
+ * Group by day/week/month
+ * Needs: Calculate time difference between document creation and completion for all documents created by this user
+ * 
+ */
+
 interface StatsData {
   totalDocuments: number;
   pendingSignatures: number;
