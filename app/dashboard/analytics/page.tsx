@@ -11,21 +11,24 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useEffect, useState, useRef } from "react";
 import { SignerStatus } from "@prisma/client";
-import { Pie } from "react-chartjs-2";
-import { ArcElement } from "chart.js";
+import { Doughnut, Line, Pie, Bar, PolarArea } from "react-chartjs-2";
+import { ArcElement, RadialLinearScale } from "chart.js";
 import {
 	Chart as ChartJS,
+	CategoryScale,
 	LineController,
 	LinearScale,
-	CategoryScale,
 	BarController,
 	BarElement,
 	PointElement,
 	LineElement,
 	Legend,
 	Tooltip,
+  Filler,
+  Title,
 } from "chart.js";
 import { Chart } from "react-chartjs-2";
+import { Button } from "@/components/ui/button";
 
 type AggregatedStats = {
 	totalDocuments: number;
@@ -45,16 +48,32 @@ type Stats = {
 		declinedAt: Date | null;
 		createdAt: Date;
 	}>;
-  signerStatusAggregation: Record<string, Record<string, number>>;
+	signerStatusAggregation: Record<string, Record<string, number>>;
 };
 
 export default function AnalyticsPage() {
 	const [stats, setStats] = useState<Stats>();
 	const [loading, setLoading] = useState(true);
+  const [chartDays, setChartDays] = useState(7);
 
 	const chartRef = useRef(null);
 
-	ChartJS.register(ArcElement);
+	ChartJS.register(
+		ArcElement,
+		CategoryScale,
+		LineController,
+		LinearScale,
+		BarController,
+		BarElement,
+		PointElement,
+		LineElement,
+    Legend,
+    Tooltip,
+    CategoryScale,
+    Title,
+    Filler,
+    RadialLinearScale
+  );
 
 	useEffect(() => {
 		// Fetch stats from API
@@ -109,6 +128,13 @@ export default function AnalyticsPage() {
 		fetchStats();
 	}, []);
 
+	const dates = (days : number = chartDays) => {
+		return Array.from({length: days}, (_, i) => i + 1).map((day) => {
+			let targetDate = new Date();
+			targetDate.setDate(targetDate.getDate() - (days - day));
+			return targetDate;
+		});
+	};
 	console.log("Analytics stats:", stats);
 
 	return (
@@ -160,44 +186,79 @@ export default function AnalyticsPage() {
 						</CardHeader>
 						<CardContent>
 							<div className="h-80 flex items-center justify-center text-gray-500">
-								<Pie
-                  ref={chartRef}
+								<Doughnut
+									ref={chartRef}
 									data={{
 										labels: [
 											"Pending",
-                      "In Progress",
+											"In Progress",
 											"Completed",
 											"Declined",
 										],
 										datasets: [
 											{
 												data: [
-                          // Consider a document in "Pending" if all signers are pending
-                          Object.values(stats?.signerStatusAggregation || {}).filter(
-                            (signerStats) => signerStats["PENDING"] === signerStats["total"]
-                          ).length,
-                          // Count documents where at least one signer is pending
-                          Object.values(stats?.signerStatusAggregation || {}).filter(
-                            (signerStats) => signerStats["PENDING"] < signerStats["total"]
-                          ).length,
-                          // Count documents where all signers are completed
-                          Object.values(stats?.signerStatusAggregation || {}).filter(
-                            (signerStats) => signerStats["COMPLETED"] === signerStats["total"]
-                          ).length,
-                          // Count documents where at least one signer has declined
-                          Object.values(stats?.signerStatusAggregation || {}).filter(
-                            (signerStats) => signerStats["DECLINED"] > 0
-                          ).length,
-                        ],
+													// Consider a document in "Pending" if all signers are pending
+													Object.values(
+														stats?.signerStatusAggregation ||
+															{}
+													).filter(
+														(signerStats) =>
+															signerStats[
+																"PENDING"
+															] ===
+															signerStats["total"]
+													).length,
+													// Count documents where at least one signer is pending
+													Object.values(
+														stats?.signerStatusAggregation ||
+															{}
+													).filter(
+														(signerStats) =>
+															signerStats[
+																"PENDING"
+															] <
+															signerStats["total"]
+													).length,
+													// Count documents where all signers are completed
+													Object.values(
+														stats?.signerStatusAggregation ||
+															{}
+													).filter(
+														(signerStats) =>
+															signerStats[
+																"COMPLETED"
+															] ===
+															signerStats["total"]
+													).length,
+													// Count documents where at least one signer has declined
+													Object.values(
+														stats?.signerStatusAggregation ||
+															{}
+													).filter(
+														(signerStats) =>
+															signerStats[
+																"DECLINED"
+															] > 0
+													).length,
+												],
 												backgroundColor: [
 													"#4c4f66ff",
-                          "#fdbe2cff",
+													"#fdbe2cff",
 													"#10b981",
 													"#ef4444",
 												],
 											},
 										],
 									}}
+                  options={{
+                    responsive: true,
+                    plugins: {
+                      legend: {
+                        position: 'right' as const,
+                      },
+                    },
+                  }}
 								/>
 							</div>
 						</CardContent>
@@ -206,28 +267,173 @@ export default function AnalyticsPage() {
 					<div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 						<Card>
 							<CardHeader>
-								<CardTitle>Signing Trends</CardTitle>
+								<div className="flex justify-between items-center w-full">
+									<CardTitle>Signing Trends</CardTitle>
+									<div className="flex space-x-2">
+										<Button variant={chartDays === 7 ? "default" : "outline"} size="sm" onClick={() => setChartDays(7)}>
+											Last 7 Days
+										</Button>
+										<Button variant={chartDays === 30 ? "default" : "outline"} size="sm" onClick={() => setChartDays(30)}>
+											Last 30 Days
+										</Button>
+									</div>
+								</div>
 								<CardDescription>
 									Documents signed over time
 								</CardDescription>
 							</CardHeader>
 							<CardContent>
 								<div className="h-64 flex items-center justify-center text-gray-500">
-									Line chart would go here
+									<Line
+										ref={chartRef}
+										data={{
+											labels: dates().map((date) =>
+												date.toLocaleDateString()
+											),
+											datasets: [
+                        {
+													label: "Signers Declined",
+													data: dates().map(
+														(date) => {
+															return stats?.documentSigners.filter(
+																(signer) => {
+																	if (
+																		!signer.declinedAt
+																	)
+																		return false;
+																	return (
+																		new Date(
+																			signer.declinedAt
+																		) <=
+																		date
+																	);
+																}
+															).length;
+														}
+													),
+
+													borderColor: "#ef4444",
+													backgroundColor: "#ef4444",
+													fill: false,
+												},
+												{
+													label: "Signers Signed",
+													data: dates().map(
+														(date) => {
+															return stats?.documentSigners.filter(
+																(signer) => {
+																	if (
+																		!signer.signedAt
+																	)
+																		return false;
+																	return (
+																		new Date(
+																			signer.signedAt
+																		) <=
+																		date
+																	);
+																}
+															).length;
+														}
+													),
+
+													borderColor: "#10b981",
+													backgroundColor: "#10b981",
+													fill: false,
+												},
+												{
+													label: "Signers Invited",
+													data: dates().map(
+														(date) => {
+															return stats?.documentSigners.filter(
+																(signer) => {
+																	if (
+																		!signer.createdAt
+																	)
+																		return false;
+																	return (
+																		new Date(
+																			signer.createdAt
+																		) <=
+																		date
+																	);
+																}
+															).length;
+														}
+													),
+
+													borderColor: "#275bdfee",
+													backgroundColor: "#c5d2f7ff",
+													fill: true,
+												},
+												
+											],
+										}}
+										options={{
+                      responsive: true,
+                      plugins: {
+                        legend: {
+                          position: 'top' as const,
+                        },
+                      },
+                    }}
+									/>
 								</div>
 							</CardContent>
 						</Card>
 
 						<Card>
 							<CardHeader>
-								<CardTitle>Average Completion Time</CardTitle>
+								<CardTitle>Completion Time</CardTitle>
 								<CardDescription>
 									Time taken to complete documents
 								</CardDescription>
 							</CardHeader>
 							<CardContent>
 								<div className="h-64 flex items-center justify-center text-gray-500">
-									Bar chart would go here
+									<PolarArea
+										data={{
+                      labels: ["Day of", "<3 Days", "<7 Days", "<14 Days", "14+ Days", "No Action"],
+                      datasets: [
+                        {
+                          label: "Completion Time",
+                          data: (() => {
+                            let res = [0, 0, 0, 0, 0, 0];
+                            stats?.documentSigners.forEach((signer) => {
+                              const actionDate = signer.signedAt ?? signer.declinedAt ?? null;
+                              if (!actionDate) {
+                                res[5] += 1;
+                                return;
+                              }
+                              
+                              const timeDiff = Math.abs(
+                                new Date(actionDate).getTime() -
+                                new Date(signer.createdAt).getTime()
+                              );
+  
+                              const daysAgo = Math.ceil(timeDiff / (1000 * 3600 * 24));
+                              console.log("Days ago:", daysAgo);
+                              if (daysAgo === 0) res[0] += 1;
+                              else if (daysAgo < 3) res[1] += 1;
+                              else if (daysAgo < 7) res[2] += 1;
+                              else if (daysAgo < 14) res[3] += 1;
+                              else res[4] += 1;
+                            })
+                            return res;
+                          })(),
+                          backgroundColor: [
+                            'rgba(75, 192, 192, 0.5)',
+                            'rgba(54, 162, 235, 0.5)',
+                            'rgba(153, 102, 255, 0.5)',
+                            'rgba(255, 206, 86, 0.5)',
+                            'rgba(255, 159, 64, 0.5)',
+                            'rgba(255, 99, 132, 0.5)',
+                            'rgba(55, 55, 55, 0.5)',
+                          ],
+                        },
+                      ],
+                    }}
+                  />
 								</div>
 							</CardContent>
 						</Card>
