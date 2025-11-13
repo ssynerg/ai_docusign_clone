@@ -9,13 +9,6 @@
  * - Returns checkout session URL for redirect
  */
 
-//TODO LIST
-//X Refresh session after successful checkout to reflect new subscription status
-//X Remove previous plan subscription if upgrading (Refund prorated amount if applicable)
-//Add multiple price tiers in Stripe and handle accordingly
-//X Email receipt and confirmation with account notifications after successful payment
-//Block downgrade to lower tier if user is on higher tier
-
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";

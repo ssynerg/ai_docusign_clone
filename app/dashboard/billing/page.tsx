@@ -74,6 +74,8 @@ export default function BillingPage() {
     }
   ];
 
+  const currentPlanIndex = pricingPlans.findIndex(plan => plan.isCurrent);
+
   const invoices = [
     {
       id: 'INV-001',
@@ -179,7 +181,7 @@ export default function BillingPage() {
           </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {pricingPlans.map((plan) => (
+          {pricingPlans.map((plan, index) => (
             <Card key={plan.name} className={plan.popular ? 'border-blue-600 border-2' : ''}>
               <div className="h-full flex flex-col justify-start">
                 {plan.popular && (
@@ -213,7 +215,7 @@ export default function BillingPage() {
                   <Button 
                     className="w-full" 
                     variant={plan.isCurrent ? 'outline' : 'default'}
-                    disabled={plan.isCurrent}
+                    disabled={plan.isCurrent || currentPlanIndex > index}
                     onClick={() => handleUpgrade(plan.name)}
                   >
                     {plan.isCurrent ? 'Current Plan' : plan.name === 'Enterprise' ? 'Contact Sales' : 'Upgrade'}

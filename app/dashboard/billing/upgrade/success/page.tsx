@@ -116,6 +116,9 @@ export default function UpgradeSuccess() {
 							<li>• Your first payment will be processed today</li>
 						</ul>
 					</div>
+					<p className="text-sm text-gray-700 mt-2">
+						Your subscription may take a few minutes to reflect across all services. Please be patient but if the problem persists, contact our support team.
+					</p>
 				</CardContent>
 				<CardFooter className="flex gap-3">
 					<Button onClick={() => router.push("/dashboard")} variant="outline">
