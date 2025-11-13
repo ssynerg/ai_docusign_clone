@@ -20,7 +20,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { createCheckoutSession, createOrGetCustomer, STRIPE_PRICES, stripe } from "@/lib/stripe";
+import { createCheckoutSession, createOrGetCustomer, getPriceId, BillingCycle, SubscriptionTier, stripe } from "@/lib/stripe";
 
 export async function POST(req: Request) {
   try {
@@ -32,9 +32,9 @@ export async function POST(req: Request) {
         { status: 401 }
       );
     }
-
-    const { plan } = await req.json();
-
+    
+    const { plan, billingCycle } = await req.json();
+        
     // 2. Validate plan parameter
     if (!plan || (plan !== "basic" && plan !== "pro")) {
       return NextResponse.json(
@@ -42,7 +42,15 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-
+    
+    // 2a. Validate billing cycle parameter
+    if (billingCycle && !["monthly", "quarterly", "annual"].includes(billingCycle)) {
+      return NextResponse.json(
+        { error: "Invalid billing cycle. Must be 'monthly', 'quarterly', or 'annual'" },
+        { status: 400 }
+      );
+    }
+    
     // 3. Get user from database
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
@@ -53,14 +61,14 @@ export async function POST(req: Request) {
         stripeCustomerId: true,
       },
     });
-
+    
     if (!user || !user.email) {
       return NextResponse.json(
         { error: "User not found" },
         { status: 404 }
       );
     }
-
+    
     // 4. Create or get Stripe customer
     let customerId = user.stripeCustomerId;
     
@@ -79,46 +87,9 @@ export async function POST(req: Request) {
       });
     }
 
-    // 4a. Check for existing active subscriptions and cancel them with proration
-    if (customerId) {
-      try {
-        const existingSubscriptions = await stripe.subscriptions.list({
-          customer: customerId,
-          status: 'active',
-          limit: 100,
-        });
-
-        // Cancel all active subscriptions with proration
-        for (const subscription of existingSubscriptions.data) {
-          console.log(`Canceling existing subscription ${subscription.id} for customer ${customerId}`);
-          await stripe.subscriptions.cancel(subscription.id, {
-            prorate: true, // Issue credit for unused time
-            invoice_now: true, // Create final invoice immediately
-          });
-          console.log(`✅ Subscription ${subscription.id} canceled with proration`);
-        }
-
-        // Also update DB to reflect cancellation
-        if (existingSubscriptions.data.length > 0) {
-          await prisma.subscription.updateMany({
-            where: { 
-              userId: user.id,
-              status: 'ACTIVE'
-            },
-            data: { 
-              status: 'CANCELLED',
-              cancelAtPeriodEnd: true,
-            },
-          });
-        }
-      } catch (error) {
-        console.error('Error canceling existing subscriptions:', error);
-        // Continue anyway - we still want to allow the new subscription
-      }
-    }
-
-    // 5. Get the correct price ID
-    const priceId = plan === "pro" ? STRIPE_PRICES.PRO : STRIPE_PRICES.BASIC;
+    // 5. Get the correct price ID based on tier and billing cycle
+    const tier = plan.toUpperCase() as SubscriptionTier;
+    const priceId = getPriceId(tier, billingCycle as BillingCycle);
 
     // 6. Create Stripe Checkout Session
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";

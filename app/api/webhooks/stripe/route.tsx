@@ -11,10 +11,14 @@
  */
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
-import { stripe } from "@/lib/stripe";
+import { stripe, STRIPE_PRICING } from "@/lib/stripe";
 import { prisma } from "@/lib/prisma";
 import Stripe from "stripe";
-import { NotificationType, SubscriptionStatus, SubscriptionTier } from "@prisma/client";
+import {
+	NotificationType,
+	SubscriptionStatus,
+	SubscriptionTier,
+} from "@prisma/client";
 import { sendEmail } from "@/lib/email";
 import { createNotification } from "@/lib/notifications";
 
@@ -58,9 +62,10 @@ export async function POST(req: Request) {
 				const invoiceData = invoice.lines.data[0];
 
 				// Get the Stripe customer ID
-				const customerId = typeof invoice.customer === "string" 
-					? invoice.customer 
-					: invoice.customer?.id;
+				const customerId =
+					typeof invoice.customer === "string"
+						? invoice.customer
+						: invoice.customer?.id;
 
 				if (!customerId) {
 					console.error("❌ No customer ID in invoice");
@@ -74,53 +79,123 @@ export async function POST(req: Request) {
 				});
 
 				if (!user) {
-					console.error("❌ User not found for customer:", customerId);
+					console.error(
+						"❌ User not found for customer:",
+						customerId
+					);
 					break;
 				}
 
-				const subscriptionId = invoiceData.pricing?.price_details?.product as string;				
-				const priceId = invoiceData.pricing?.price_details?.price as string;
-				const period = invoiceData.period;			
+				const productId = invoiceData.pricing?.price_details
+					?.product as string;
+				const priceId = invoiceData.pricing?.price_details
+					?.price as string;
+				const period = invoiceData.period;
 
 				// Fetch full subscription details from Stripe
-				const stripeProduct = await stripe.products.retrieve(subscriptionId);
+				const stripeProduct = await stripe.products.retrieve(productId);
 				const stripePrice = await stripe.prices.retrieve(priceId);
 
-				// Determine the tier based on the price ID
+				// Determine the tier based on the price ID by checking all pricing options
 				let tier: "BASIC" | "PRO" = "BASIC";
-				
-				if (stripePrice.id === process.env.STRIPE_PRO_PRICE_ID) {
-					tier = "PRO";
-				} else if (stripePrice.id === process.env.STRIPE_BASIC_PRICE_ID) {
-					tier = "BASIC";
+
+				// Check against all pricing tiers and cycles
+				for (const [tierName, cycles] of Object.entries(
+					STRIPE_PRICING
+				)) {
+					if (Object.values(cycles).includes(stripePrice.id)) {
+						tier = tierName as "BASIC" | "PRO";
+						break;
+					}
 				}
 
-				// Update or create the subscription record
-				const res = await prisma.subscription.upsert({
-					where: { userId: user.id },
-					update: {
-						tier: tier as SubscriptionTier,
-						status: "ACTIVE" as SubscriptionStatus,
-						stripeSubscriptionId: subscriptionId,
-						stripePriceId: priceId,
-						currentPeriodStart: new Date(period.start * 1000),
-						currentPeriodEnd: new Date(period.end * 1000),
-					},
-					create: {
-						userId: user.id,
-						tier: tier as SubscriptionTier,
-						status: "ACTIVE" as SubscriptionStatus,
-						stripeSubscriptionId: subscriptionId,
-						stripePriceId: priceId,
-						currentPeriodStart: new Date(period.start * 1000),
-						currentPeriodEnd: new Date(period.end * 1000),
-					},
-				});
+				let latestActiveSubscription: Stripe.Subscription;
+				// Keep only the most recently created active subscription; cancel older ones with proration
+				try {
+					const existingSubscriptions =
+						await stripe.subscriptions.list({
+							customer: customerId,
+							status: "active",
+							limit: 100,
+						});
+
+					if (existingSubscriptions.data.length > 0) {
+						// Determine most recent by created timestamp
+						latestActiveSubscription =
+							existingSubscriptions.data[0];
+						for (const sub of existingSubscriptions.data) {
+							if (
+								sub.created > latestActiveSubscription.created
+							) {
+								latestActiveSubscription = sub;
+							}
+						}
+
+						for (const subscription of existingSubscriptions.data) {
+							if (
+								subscription.id === latestActiveSubscription.id
+							) {
+								continue;
+							}
+
+							await stripe.subscriptions.cancel(subscription.id, {
+								prorate: true,
+								invoice_now: true,
+							});
+						}
+
+						// Reflect cancellations in DB
+						await prisma.subscription.updateMany({
+							where: {
+								userId: user.id,
+								status: "ACTIVE",
+								NOT: {
+									stripeSubscriptionId:
+										latestActiveSubscription.id,
+								},
+							},
+							data: {
+								status: "CANCELLED",
+								cancelAtPeriodEnd: true,
+							},
+						});
+
+						// Update or create the subscription record
+						const res = await prisma.subscription.upsert({
+							where: { userId: user.id },
+							update: {
+								tier: tier as SubscriptionTier,
+								status: "ACTIVE" as SubscriptionStatus,
+								stripeSubscriptionId:
+									latestActiveSubscription.id,
+								stripePriceId: priceId,
+								currentPeriodStart: new Date(
+									period.start * 1000
+								),
+								currentPeriodEnd: new Date(period.end * 1000),
+							},
+							create: {
+								userId: user.id,
+								tier: tier as SubscriptionTier,
+								status: "ACTIVE" as SubscriptionStatus,
+								stripeSubscriptionId:
+									latestActiveSubscription.id,
+								stripePriceId: priceId,
+								currentPeriodStart: new Date(
+									period.start * 1000
+								),
+								currentPeriodEnd: new Date(period.end * 1000),
+							},
+						});
+					}
+				} catch (error) {
+					console.error("Error reconciling subscriptions:", error);
+				}
 
 				// Update the user's subscription status in the database
 				await prisma.user.update({
 					where: { id: user.id },
-					data: { 
+					data: {
 						tier: tier as SubscriptionTier,
 						stripeCustomerId: customerId,
 					},
@@ -145,10 +220,13 @@ export async function POST(req: Request) {
 					"Subscription Successful",
 					"Your subscription has been successfully processed.",
 					NotificationType.OTHER,
-					user.id,
+					user.id
 				);
 
-				console.log("✅ Subscription updated for user:", user.id + " to " + tier);
+				console.log(
+					"✅ Subscription updated for user:",
+					user.id + " to " + tier
+				);
 				break;
 			}
 

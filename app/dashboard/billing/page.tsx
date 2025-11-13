@@ -1,17 +1,3 @@
-// TODO LIST
-// Create UI for taking payment details and processing payment
-// Include plan selling points and offer to upsell
-// Take in information and process payment via Stripe API
-// Handle success and failure states appropriately
-// Update user subscription status upon successful payment
-// Add to recurring billing system?
-
-// Still todo:
-// Update database with subscription info after successful payment
-// Edit user, subscriptions, 
-// Update user's status in session/context after upgrade
-// Add in different timetables for monthly, quarterly, yearly billing
-
 'use client';
 
 import { useState } from 'react';
@@ -31,14 +17,18 @@ import { useRouter } from 'next/navigation';
 export default function BillingPage() {
   const { data: session } = useSession() || {};
   const [loading, setLoading] = useState(false);
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'quarterly' | 'annual'>('monthly');
 
   const router = useRouter();
 
   const pricingPlans = [
     {
       name: 'Basic',
-      price: '$9.99',
-      period: '/month',
+      price: {
+        monthly: '$9.99',
+        quarterly: '$29.99',
+        annual: '$119.99'
+      },
       features: [
         '5 documents per month',
         'Up to 3 signers per document',
@@ -49,8 +39,11 @@ export default function BillingPage() {
     },
     {
       name: 'Pro',
-      price: '$29.99',
-      period: '/month',
+      price: {
+        monthly: '$29.99',
+        quarterly: '$89.99',
+        annual: '$359.99'
+      },
       features: [
         'Unlimited documents',
         'Unlimited signers',
@@ -64,8 +57,11 @@ export default function BillingPage() {
     },
     {
       name: 'Enterprise',
-      price: 'Custom',
-      period: '',
+      price: {
+        monthly: 'Custom',
+        quarterly: 'Custom',
+        annual: 'Custom'
+      },
       features: [
         'Everything in Pro',
         'Dedicated account manager',
@@ -99,7 +95,7 @@ export default function BillingPage() {
     if (plan === 'Enterprise') {
       router.push('/dashboard/billing/enterprise-contact');
     } else {
-      router.push(`/dashboard/billing/upgrade?plan=${plan.toLowerCase()}`);
+      router.push(`/dashboard/billing/upgrade?plan=${plan.toLowerCase()}&cycle=${billingCycle}`);
     }
   };
 
@@ -145,7 +141,43 @@ export default function BillingPage() {
 
       {/* Available Plans */}
       <div>
-        <h2 className="text-2xl font-bold text-gray-900 mb-4">Available Plans</h2>
+        <div className="flex justify-between items-center mb-6">
+          <h2 className="text-2xl font-bold text-gray-900 mb-4">Available Plans</h2>
+          
+          {/* Billing Cycle Selector */}
+          <div className="inline-flex rounded-lg border p-1 bg-gray-100">
+            <button
+              onClick={() => setBillingCycle('monthly')}
+              className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${
+                billingCycle === 'monthly'
+                  ? 'bg-white shadow-sm text-gray-900'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              Monthly
+            </button>
+            <button
+              onClick={() => setBillingCycle('quarterly')}
+              className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${
+                billingCycle === 'quarterly'
+                  ? 'bg-white shadow-sm text-gray-900'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              Quarterly
+            </button>
+            <button
+              onClick={() => setBillingCycle('annual')}
+              className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${
+                billingCycle === 'annual'
+                  ? 'bg-white shadow-sm text-gray-900'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              Annual
+            </button>
+          </div>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {pricingPlans.map((plan) => (
             <Card key={plan.name} className={plan.popular ? 'border-blue-600 border-2' : ''}>
@@ -163,8 +195,8 @@ export default function BillingPage() {
                     )}
                   </CardTitle>
                   <div className="mt-4">
-                    <span className="text-4xl font-bold">{plan.price}</span>
-                    <span className="text-gray-600">{plan.period}</span>
+                    <span className="text-4xl font-bold">{plan.price[billingCycle]}</span>
+                    <span className="text-gray-600">{" / " + billingCycle}</span>
                   </div>
                 </CardHeader>
                 <CardContent className='flex-grow'>
