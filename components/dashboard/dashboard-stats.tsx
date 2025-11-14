@@ -31,7 +31,7 @@ interface StatsData {
   activeSigners: number;
 }
 
-export function DashboardStats() {
+export function DashboardStats({ statsData } : {statsData?: StatsData}) {
   const { data: session } = useSession();
   const [stats, setStats] = useState<StatsData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -39,6 +39,12 @@ export function DashboardStats() {
   useEffect(() => {
     const fetchStats = async () => {
       if (!session?.user?.id) return;
+
+      if (statsData) {
+        setStats(statsData);
+        setLoading(false);
+        return;
+      }
 
       try {
         const response = await fetch('/api/dashboard/stats');

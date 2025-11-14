@@ -16,20 +16,25 @@ export async function GET() {
     if (userRole === 'SENDER' || userRole === 'ADMIN') {
       // Fetch stats for SENDER roles
 
-      // Get all ids of documents created by this user and aggregate number of signers and their statuses
+      // Get document IDs and minimal info for analytics
       const documents = await prisma.document.findMany({
         where: { senderId: userId },
-        select: { id: true, title: true, createdAt: true, completedAt: true, deadline: true, status: true },
+        select: { 
+          id: true, 
+          title: true, 
+          createdAt: true, 
+          completedAt: true, 
+          deadline: true
+        },
       });
 
       const documentIds = documents.map(doc => doc.id);
 
-      // Separate query: Get documents with signers joined and aggregate their statuses
+      // Get documents with signers for aggregation
       const documentsWithSigners = await prisma.document.findMany({
         where: { senderId: userId },
         select: {
           id: true,
-          status: true,
           signers: {
             select: {
               status: true,
@@ -38,7 +43,7 @@ export async function GET() {
         }
       });
 
-      // Aggregate signer statuses from the joined query
+      // Aggregate signer statuses per document
       const signerStatusAggregation = documentsWithSigners.reduce((acc, doc) => {
         doc.signers.forEach(signer => {
           acc[doc.id] = acc[doc.id] || {};
@@ -48,12 +53,11 @@ export async function GET() {
         return acc;
       }, {} as Record<string, Record<string, number>>);
 
-      // Get all instances of document signers linked to these documents
+      // Get document signers with only needed fields
       const documentSigners = await prisma.documentSigner.findMany({
         where: { documentId: { in: documentIds } },
         select: {
           status: true,
-          documentId: true,
           email: true,
           name: true,
           signedAt: true,
