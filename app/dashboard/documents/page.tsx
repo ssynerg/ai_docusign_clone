@@ -90,7 +90,7 @@ export default function DocumentsPage() {
     } else if (status === 'authenticated') {
       const fetchDocuments = async () => {
         try {
-          const response = await fetch(`/api/documents?archived=true&limit=${DOCSPERPAGE}&page=${page}` + (debouncedSearchQuery.length > 0 ? `&query=${encodeURIComponent(debouncedSearchQuery)}` : ''));
+          const response = await fetch(`/api/documents?archived=true&limit=${DOCSPERPAGE}&page=${page}` + (debouncedSearchQuery.length > 0 ? `&query=${encodeURIComponent(debouncedSearchQuery)}` : '') + (statusFilter !== 'all' ? `&status=${encodeURIComponent(statusFilter)}` : ''));
           if (response.ok) {
             const data = await response.json();
             setDocuments(data.documents || []);
@@ -106,7 +106,7 @@ export default function DocumentsPage() {
 
       fetchDocuments();
     }
-  }, [status, router, page, debouncedSearchQuery]);
+  }, [status, router, page, debouncedSearchQuery, statusFilter]);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -316,9 +316,10 @@ export default function DocumentsPage() {
               <SelectContent>
                 <SelectItem value="all">All Status</SelectItem>
                 <SelectItem value="DRAFT">Draft</SelectItem>
-                <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                <SelectItem value="SENT">Sent</SelectItem>
                 <SelectItem value="COMPLETED">Completed</SelectItem>
-                <SelectItem value="CANCELLED">Cancelled</SelectItem>
+                <SelectItem value="DECLINED">Declined</SelectItem>
+                <SelectItem value="EXPIRED">Expired</SelectItem>
               </SelectContent>
             </Select>
           </div>

@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
 		if (role === "ADMIN") {
 		}
 
-		if (status) whereClause.status = status;
+		if (status && status !== "all") whereClause.status = status;
 		if (query) {
 			whereClause.OR = [
 				{ title: { contains: query, mode: "insensitive" } },
@@ -58,8 +58,6 @@ export async function GET(request: NextRequest) {
 				{ sender: { email: { contains: query, mode: "insensitive" } } },
 			];
 		}
-
-
 
 		// apply archived filter last so it behaves like an optional parameter similar to `status`.
 		// If the client provided `archived`, use it. Otherwise default to excluding archived documents.
