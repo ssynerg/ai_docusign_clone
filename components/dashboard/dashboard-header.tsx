@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { signOut } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,12 +12,20 @@ import { Menu, Search, Bell, User, Settings, LogOut, Crown } from 'lucide-react'
 import { NotificationBell } from './notifications/notification-bell';
 
 interface DashboardHeaderProps {
-  onMenuClick: () => void;
+  updateSearchQuery: (query: string) => void;
   user?: any;
 }
 
-export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
+export function DashboardHeader({ updateSearchQuery, user }: DashboardHeaderProps) {
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      updateSearchQuery(searchQuery);
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const getSubscriptionBadge = (subscription: any) => {
     if (!subscription) return null;
@@ -48,10 +56,10 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
 
   return (
     <header className="bg-white border-b border-gray-200 px-6 py-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between lg:gap-8">
         {/* Left side - Search */}
-        <div className="flex items-center space-x-4">
-          <div className="relative w-96 hidden md:block">
+        <div className="flex items-center space-x-4 flex-grow">
+          <div className="relative min-w-96 flex-grow hidden md:block">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
             <Input
               placeholder="Search documents, signers, templates..."

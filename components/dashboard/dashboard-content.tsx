@@ -7,11 +7,12 @@ import { DashboardStats } from '@/components/dashboard/dashboard-stats';
 import { RecentDocuments } from '@/components/dashboard/recent-documents';
 import { QuickActions } from '@/components/dashboard/quick-actions';
 import { Loader2 } from 'lucide-react';
-import { useSidebar } from '@/contexts/sidebar-context';
+import { useState } from 'react';
 
 export function DashboardContent() {
   const { data: session, status } = useSession();
-  const { isOpen: isSidebarOpen, setIsOpen: setIsSidebarOpen } = useSidebar();
+  const [ searchQuery, setSearchQuery ] = useState('');
+  
 
   if (status === 'loading') {
     return (
@@ -25,7 +26,7 @@ export function DashboardContent() {
     <div className="min-h-screen bg-gray-50">      
       <div className={'transition-all duration-300'}>
         <DashboardHeader 
-          onMenuClick={() => setIsSidebarOpen(!isSidebarOpen)} 
+          updateSearchQuery={(query) => setSearchQuery(query)}
           user={session?.user}
         />
         
@@ -43,7 +44,7 @@ export function DashboardContent() {
           
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2">
-              <RecentDocuments />
+              <RecentDocuments query={searchQuery} />
             </div>
             <div>
               <QuickActions />

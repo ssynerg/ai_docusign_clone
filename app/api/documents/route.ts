@@ -19,6 +19,7 @@ export async function GET(request: NextRequest) {
 
 		const { searchParams } = new URL(request.url);
 		const status = searchParams.get("status");
+		const query = searchParams.get("query");
 		// optional archived query param (true|false). If omitted we default to excluding archived documents.
 		const archivedParam = searchParams.get("archived");
 		const page = Math.max(parseInt(searchParams.get("page") || "1", 10), 1);
@@ -31,12 +32,7 @@ export async function GET(request: NextRequest) {
 		let whereClause: any = {};
 		const role = (user.role || "SENDER").toUpperCase();
 
-		if (role === "ADMIN") {
-			if (status) whereClause.status = status;
-		} else if (role === "SENDER") {
-			whereClause.senderId = user.id;
-			if (status) whereClause.status = status;
-		} else {
+		if (role === "SIGNER") {
 			whereClause = {
 				signers: {
 					some: {
@@ -44,8 +40,26 @@ export async function GET(request: NextRequest) {
 					},
 				},
 			};
-			if (status) whereClause.status = status;
 		}
+		if (role === "SENDER") {
+			whereClause.senderId = user.id;
+		}
+		if (role === "ADMIN") {
+		}
+
+		if (status) whereClause.status = status;
+		if (query) {
+			whereClause.OR = [
+				{ title: { contains: query, mode: "insensitive" } },
+				{ description: { contains: query, mode: "insensitive" } },
+				{ signers: { some: { name: { contains: query, mode: "insensitive" } } } },
+				{ signers: { some: { email: { contains: query, mode: "insensitive" } } } },
+				{ sender: { name: { contains: query, mode: "insensitive" } } },
+				{ sender: { email: { contains: query, mode: "insensitive" } } },
+			];
+		}
+
+
 
 		// apply archived filter last so it behaves like an optional parameter similar to `status`.
 		// If the client provided `archived`, use it. Otherwise default to excluding archived documents.

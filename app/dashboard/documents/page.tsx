@@ -74,9 +74,10 @@ export default function DocumentsPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [analyzing, setAnalyzing] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(searchQuery);
 
   const DOCSPERPAGE = 40;
 
@@ -89,7 +90,7 @@ export default function DocumentsPage() {
     } else if (status === 'authenticated') {
       const fetchDocuments = async () => {
         try {
-          const response = await fetch(`/api/documents?archived=true&limit=${DOCSPERPAGE}&page=${page}`);
+          const response = await fetch(`/api/documents?archived=true&limit=${DOCSPERPAGE}&page=${page}` + (debouncedSearchQuery.length > 0 ? `&query=${encodeURIComponent(debouncedSearchQuery)}` : ''));
           if (response.ok) {
             const data = await response.json();
             setDocuments(data.documents || []);
@@ -105,7 +106,17 @@ export default function DocumentsPage() {
 
       fetchDocuments();
     }
-  }, [status, router, page]);
+  }, [status, router, page, debouncedSearchQuery]);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 300);
+
+    return () => {
+      clearTimeout(handler);
+    };
+  }, [searchQuery]);
 
 
   // -----------------------------
@@ -257,15 +268,6 @@ export default function DocumentsPage() {
   };
 
   // -----------------------------
-  // Filtered View
-  // -----------------------------
-  const filteredDocuments = documents.filter(doc => {
-    const matchesSearch = doc.title.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus = statusFilter === 'all' || doc.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
-
-  // -----------------------------
   // Render
   // -----------------------------
   if (loading) {
@@ -324,7 +326,7 @@ export default function DocumentsPage() {
       </Card>
 
       {/* Documents List */}
-      {filteredDocuments.length === 0 ? (
+      {documents.length === 0 ? (
         <Card>
           <CardContent className="py-12">
             <div className="text-center">
@@ -349,7 +351,7 @@ export default function DocumentsPage() {
         </Card>
       ) : (
         <div className="grid gap-4">
-          {filteredDocuments.map((doc) => (
+          {documents.map((doc) => (
             <Card key={doc.id} className="hover:shadow-md transition-shadow">
               <CardContent className="p-6">
                 <div className="flex items-start justify-between">
