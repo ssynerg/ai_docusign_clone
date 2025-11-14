@@ -1,13 +1,14 @@
-// API endpoint for marking notifications as read
+// API endpoint for marking an individual notification as read
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { markNotificationAsRead } from "@/lib/notifications";
 
 export const dynamic = 'force-dynamic';
 
-export async function PUT() {
+export async function PUT(req: Request) {
   try {
     // Get the current user session securely (no email in query params)
     const session = await getServerSession(authOptions);
@@ -16,16 +17,15 @@ export async function PUT() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Mark all notifications for this user as read
-    await prisma.notification.updateMany({
-      where: {
-        email: session.user.email,
-        read: false,
-      },
-      data: {
-        read: true,
-      },
-    });
+    // Extract notification ID from query parameters
+    const url = new URL(req.url);
+    const notificationId = url.searchParams.get('id');
+
+    if (!notificationId) {
+      return NextResponse.json({ error: "Notification ID is required" }, { status: 400 });
+    }
+
+    await markNotificationAsRead(notificationId);
 
     return NextResponse.json({ message: "Notifications marked as read" });
   } catch (error) {

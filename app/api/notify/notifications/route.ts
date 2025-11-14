@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { retrieveNotifications } from "@/lib/notifications";
 
 export const dynamic = 'force-dynamic';
 
@@ -16,27 +17,8 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Fetch notifications for this user, ordered by creation date
-    const RETENTION_DAYS = 30;
-    const CUTOFF = new Date(Date.now() - RETENTION_DAYS * 24 * 60 * 60 * 1000); // RETENTION_DAYS ago
-
-    // Show:
-    //  - All unread (read: false)
-    //  - Any read within last RETENTION_DAYS days
-    const notifications = await prisma.notification.findMany({
-      where: {
-        email: session.user.email,
-        OR: [
-          { read: false }, // always include unread
-          { read: true, createdAt: { gte: CUTOFF } }, // include recently read
-        ],
-      },
-      orderBy: [
-        { read: "asc" },
-        { createdAt: "desc" },
-      ],
-    });
-
+    const notifications = retrieveNotifications(session.user.email);
+    
     return NextResponse.json(notifications);
   } catch (error) {
     console.error("Error fetching notifications:", error);

@@ -20,7 +20,11 @@ export async function POST(request: NextRequest) {
     // Parse the request body
     const { email, subject, message, type, documentId, redirectURL } = await request.json();
 
-    let notification = await createNotification(
+    if (!email || !subject || !message || !type) {
+      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    }
+
+    const notification = await createNotification(
       email,
       subject,
       message,
