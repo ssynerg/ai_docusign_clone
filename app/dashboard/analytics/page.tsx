@@ -49,6 +49,14 @@ type Stats = {
 		createdAt: Date;
 	}>;
 	signerStatusAggregation: Record<string, Record<string, number>>;
+	documents: Array<{
+		id: string;
+		title: string;
+		createdAt: Date;
+		completedAt: Date | null;
+		deadline: Date | null;
+		status: string;
+	}>;
 };
 
 export default function AnalyticsPage() {
@@ -128,6 +136,41 @@ export default function AnalyticsPage() {
 		fetchStats();
 	}, []);
 
+	const getRandomHexColor = (len : number = 6) => {
+		// Define an array of hexadecimal digits
+		const hexChars = [
+			'0',
+			'1',
+			'2',
+			'3',
+			'4',
+			'5',
+			'6',
+			'7',
+			'8',
+			'9',
+			'A',
+			'B',
+			'C',
+			'D',
+			'E',
+			'F',
+		];
+
+		let res = [];
+
+		for (let i = 0; i < len; i++) {
+			const hexIndices = Array.from({ length: 6 }, () =>
+				Math.floor(Math.random() * 16)
+			);
+
+			const hexCode = hexIndices.map((i) => hexChars[i]).join('');
+
+			res.push(`#${hexCode}`);
+		}
+		return res;
+	};
+
 	const dates = (days : number = chartDays) => {
 		return Array.from({length: days}, (_, i) => i + 1).map((day) => {
 			let targetDate = new Date();
@@ -135,6 +178,28 @@ export default function AnalyticsPage() {
 			return targetDate;
 		});
 	};
+
+	let uniqueSigners = new Map<string, { name: string, signed: number, declined: number, total: number }>();
+	if (stats?.documentSigners) {
+		stats.documentSigners.forEach((signer) => {
+			if (!uniqueSigners.has(signer.email)) {
+				uniqueSigners.set(signer.email, {
+					name: signer.name,
+					signed: signer.status === "COMPLETED" ? 1 : 0,
+					declined: signer.status === "DECLINED" ? 1 : 0,
+					total: 1
+				});
+			} else {
+				const existing = uniqueSigners.get(signer.email);
+				if (existing) {
+					existing.total += 1;
+					if (signer.status === "COMPLETED") existing.signed += 1;
+					if (signer.status === "DECLINED") existing.declined += 1;
+				}
+			}
+		});
+	}
+
 	console.log("Analytics stats:", stats);
 
 	return (
@@ -412,7 +477,6 @@ export default function AnalyticsPage() {
                               );
   
                               const daysAgo = Math.ceil(timeDiff / (1000 * 3600 * 24));
-                              console.log("Days ago:", daysAgo);
                               if (daysAgo === 0) res[0] += 1;
                               else if (daysAgo < 3) res[1] += 1;
                               else if (daysAgo < 7) res[2] += 1;
@@ -450,7 +514,51 @@ export default function AnalyticsPage() {
 						</CardHeader>
 						<CardContent>
 							<div className="h-96 flex items-center justify-center text-gray-500">
-								Document analytics charts would go here
+								<PolarArea
+									ref={chartRef}
+									data={{
+										labels: ["Day of", "<3 Days", "<7 Days", "<14 Days", "14+ Days", "Pending", "Expired"],
+										datasets: [
+											{
+												label: "Completion Time",
+												data: (() => {
+													let res = [0, 0, 0, 0, 0, 0, 0];
+													stats?.documents.forEach((doc) => {
+														const actionDate = doc.completedAt ?? doc.deadline ?? null;
+														if (actionDate === doc.deadline && doc.deadline && new Date(doc.deadline) < new Date()) {
+															res[6] += 1;
+														} else if (!actionDate) {
+															res[5] += 1;
+														} else {
+															const timeDiff = Math.abs(
+																new Date(actionDate).getTime() -
+																new Date(doc.createdAt).getTime()
+															);
+
+															const daysAgo = Math.floor(timeDiff / (1000 * 3600 * 24));
+															console.log("Doc:", doc.title, "Days Ago:", daysAgo);
+															if (daysAgo === 0) res[0] += 1;
+															else if (daysAgo < 3) res[1] += 1;
+															else if (daysAgo < 7) res[2] += 1;
+															else if (daysAgo < 14) res[3] += 1;
+															else res[4] += 1;
+														}
+													});
+													return res;
+												})(),
+												backgroundColor: [
+													'rgba(75, 192, 192, 0.5)',
+													'rgba(54, 162, 235, 0.5)',
+													'rgba(153, 102, 255, 0.5)',
+													'rgba(255, 206, 86, 0.5)',
+													'rgba(255, 159, 64, 0.5)',
+													'rgba(55, 55, 55, 0.5)',
+													'rgba(255, 99, 132, 0.5)',
+												],
+											},
+										],
+									}}
+								/>
 							</div>
 						</CardContent>
 					</Card>
@@ -461,12 +569,54 @@ export default function AnalyticsPage() {
 						<CardHeader>
 							<CardTitle>Signer Analytics</CardTitle>
 							<CardDescription>
-								Insights about signer behavior and activity
+								Insights into individual signer behaviors
 							</CardDescription>
 						</CardHeader>
 						<CardContent>
 							<div className="h-96 flex items-center justify-center text-gray-500">
-								Signer analytics charts would go here
+								<Doughnut
+									ref={chartRef}
+									options={{
+										responsive: true,
+										plugins: {
+											legend: {
+												display: false,
+											},
+										},
+									}}
+									data={{
+										labels: Array.from(uniqueSigners.keys().map((key) => uniqueSigners.get(key)?.name || "Unknown")),
+										datasets: [
+											{
+												data: (() => {
+													let res : number[] = [];
+													uniqueSigners.forEach((signer) => {
+														res.push(signer.signed);
+														res.push(signer.declined);
+														res.push(signer.total - signer.signed - signer.declined);
+													});
+													return res;
+												})(),
+												backgroundColor: [
+													"#10b981",
+													"#ef4444",
+													"#4c4f66ff",
+												],
+												label: 'Signer Actions - Signed / Declined / Pending',
+											},
+											{
+												data: (() => {
+													let res : number[] = [];
+													uniqueSigners.forEach((signer) => {
+														res.push(signer.total);
+													});
+													return res;
+												})(),
+												backgroundColor: getRandomHexColor(uniqueSigners.size),
+											},
+										],
+									}}
+								/>
 							</div>
 						</CardContent>
 					</Card>

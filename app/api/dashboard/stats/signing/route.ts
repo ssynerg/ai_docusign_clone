@@ -19,6 +19,7 @@ export async function GET() {
       // Get all ids of documents created by this user and aggregate number of signers and their statuses
       const documents = await prisma.document.findMany({
         where: { senderId: userId },
+        select: { id: true, title: true, createdAt: true, completedAt: true, deadline: true, status: true },
       });
 
       const documentIds = documents.map(doc => doc.id);
@@ -72,7 +73,8 @@ export async function GET() {
       return NextResponse.json({
         aggregatedStats,
         documentSigners,
-        signerStatusAggregation
+        signerStatusAggregation,
+        documents
       });
     }
 } catch (error) {
