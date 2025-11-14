@@ -16,35 +16,38 @@ import {
 } from '@/components/ui/dropdown-menu';
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
+import PaginationCombined from '@/components/ui/paginationCombined';
 
 export default function TemplatesPage() {
-  const { data: session } = useSession() || {};
-  const [searchQuery, setSearchQuery] = useState('');
   const [templates, setTemplates] = useState<any[]>([]);
+  
+  const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(searchQuery);
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 3;
+  const [totalPages, setTotalPages] = useState(1);
 
   // Mock templates for now
   useEffect(() => {
-    setTemplates([
-      {
-        id: '1',
-        title: 'NDA Agreement',
-        description: 'Standard non-disclosure agreement',
-        usageCount: 12,
-        createdAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
-      },
-      {
-        id: '2',
-        title: 'Employment Contract',
-        description: 'Full-time employment contract template',
-        usageCount: 8,
-        createdAt: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString()
-      }
-    ]);
-  }, []);
+    // Fetch templates from API
+    async function fetchTemplates() {
+      const res = await fetch('/api/templates?query=' + encodeURIComponent(debouncedSearchQuery) + '&page=' + currentPage + '&limit=' + PAGE_SIZE);
+      const data = await res.json();
+      
+      setTemplates(data.templates);
+      setTotalPages(data.pagination.totalPages);
+    }
+    fetchTemplates();
+  }, [debouncedSearchQuery, currentPage]);
 
-  const filteredTemplates = templates.filter(t => 
-    t.title.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // Debounce search input
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 300);
+
+    return () => clearTimeout(handler);
+  }, [searchQuery]);
 
   return (
     <div className="p-6 space-y-6">
@@ -75,7 +78,7 @@ export default function TemplatesPage() {
         </CardContent>
       </Card>
 
-      {filteredTemplates.length === 0 ? (
+      {templates.length === 0 ? (
         <Card>
           <CardContent className="py-12">
             <div className="text-center">
@@ -97,7 +100,7 @@ export default function TemplatesPage() {
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredTemplates.map((template) => (
+          {templates.map((template) => (
             <Card key={template.id} className="hover:shadow-md transition-shadow">
               <CardContent className="p-6">
                 <div className="flex items-start justify-between mb-4">
@@ -126,19 +129,25 @@ export default function TemplatesPage() {
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
-                <h3 className="font-semibold text-gray-900 mb-2">{template.title}</h3>
+                <h3 className="font-semibold text-gray-900 mb-2">{template.name}</h3>
                 <p className="text-sm text-gray-600 mb-4">{template.description}</p>
+                <p className="text-sm text-gray-500 mb-4">Created by {template.creator.name}</p>
                 <div className="flex items-center justify-between text-sm">
                   <Badge variant="outline">Used {template.usageCount}x</Badge>
                   <span className="text-gray-500">
                     {formatDistanceToNow(new Date(template.createdAt), { addSuffix: true })}
                   </span>
                 </div>
-              </CardContent>
-            </Card>
-          ))}
+                </CardContent>
+              </Card>
+            ))}
         </div>
       )}
+      <PaginationCombined
+        currentPage={currentPage}
+        totalPages={totalPages}
+        setCurrentPage={setCurrentPage}
+      />
     </div>
   );
 }
