@@ -60,6 +60,18 @@ export function DashboardHeader({ updateSearchQuery, user }: DashboardHeaderProp
         {/* Left side - Search */}
         <div className="flex items-center space-x-4 flex-grow">
           <div className="relative min-w-96 flex-grow hidden md:block">
+      <div className="flex items-center justify-between">
+        {/* Left side - Menu and Search */}
+        <div className="flex items-center space-x-4">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onMenuClick}
+            className=""
+          >
+          </Button>
+          
+          <div className="relative w-96 hidden md:block">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
             <Input
               placeholder="Search documents, signers, templates..."
