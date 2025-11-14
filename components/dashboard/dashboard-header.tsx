@@ -57,7 +57,6 @@ export function DashboardHeader({ onMenuClick, user }: DashboardHeaderProps) {
             onClick={onMenuClick}
             className=""
           >
-            <Menu className="w-5 h-5" />
           </Button>
           
           <div className="relative w-96 hidden md:block">
