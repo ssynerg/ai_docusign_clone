@@ -166,7 +166,7 @@ export default function UploadDocumentPage() {
         });
 
         // Non-blocking notification
-        fetch("/api/dashboard/notifications/create", {
+        fetch("/api/notify/notifications/create", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
