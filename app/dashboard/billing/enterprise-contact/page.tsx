@@ -47,7 +47,7 @@ export default function EnterpriseContactPage() {
         { color: "blue", text: "Security First", description: "We support strict compliance workflows and can align with your procurement & vendor security review process." },
         { color: "green", text: "Future Seeking", description: "We are always evolving to meet the needs of growing teams and enterprises into the future." },
     ];
-    const validRanges = ["<10", "11-25", "26-50", "51-100", ">100"];
+    const validRanges = [">25", "26-50", "51-100", ">100"];
 
     const update = (field: keyof EnterpriseFormData, value: string) => {
         setForm((prev) => ({ ...prev, [field]: value }));
@@ -70,11 +70,13 @@ export default function EnterpriseContactPage() {
             toast({ title: "Invalid team size", description: "Select a team size range." });
             return;
         }
+        if (form.teamSize === validRanges[0]) {
+            toast({ title: "Team size too small", description: "Please select a team size greater than 25 for enterprise inquiries. Otherwise, use our standard billing plan." });
+            return;
+        }
 
         setSubmitting(true);
         try {
-            // TODO: API will be resolved with SSK-57
-            console.log("Submitting enterprise request:", form);
             const res = await fetch("/api/enterprise/request", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -87,11 +89,8 @@ export default function EnterpriseContactPage() {
                 }),
             });
             if (res.ok) {
+                window.location.href = "/dashboard";
                 toast({ title: "Request submitted", description: "Our team will reach out shortly." });
-                setForm({ companyName: "", contactName: "", email: "", teamSize: "", message: "" });
-
-                // Redirect to dashboard billing page after submission not working, likely an issue with the form submission flow
-                route.replace("/dashboard/billing");
             } else {
                 const data = await res.json().catch(() => ({}));
                 toast({ title: "Submission failed", description: data.error || "Please try again later." });
