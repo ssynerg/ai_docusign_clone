@@ -1,7 +1,6 @@
 // API endpoint for marking an individual notification as read
 
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { markNotificationAsRead } from "@/lib/notifications";
@@ -25,7 +24,8 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: "Notification ID is required" }, { status: 400 });
     }
 
-    await markNotificationAsRead(notificationId);
+    // Mark the notification as read for the authenticated user
+    await markNotificationAsRead(notificationId, session.user.email);
 
     return NextResponse.json({ message: "Notifications marked as read" });
   } catch (error) {

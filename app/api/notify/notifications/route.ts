@@ -1,14 +1,13 @@
 // API endpoint for retrieving notifications
 
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { retrieveNotifications } from "@/lib/notifications";
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     // Get the current user session securely (no email in query params)
     const session = await getServerSession(authOptions);
@@ -17,8 +16,14 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const notifications = retrieveNotifications(session.user.email);
-    
+    // Pagination
+    const url = new URL(req.url);
+    const page = parseInt(url.searchParams.get("page") || "1", 10);
+    const limit = parseInt(url.searchParams.get("limit") || "10", 10);
+
+    // Retrieve notifications for the authenticated user
+    const notifications = await retrieveNotifications(session.user.email, page, limit);
+
     return NextResponse.json(notifications);
   } catch (error) {
     console.error("Error fetching notifications:", error);
