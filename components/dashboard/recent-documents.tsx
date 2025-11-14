@@ -30,7 +30,11 @@ interface Document {
   };
 }
 
-export function RecentDocuments() {
+interface RecentDocumentsProps {
+  query?: string;
+}
+
+export function RecentDocuments({ query }: RecentDocumentsProps) {
   const { data: session } = useSession();
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,7 +44,7 @@ export function RecentDocuments() {
       if (!session?.user?.id) return;
 
       try {
-        const response = await fetch('/api/documents?limit=5');
+        const response = await fetch('/api/documents?limit=5' + (query ? `&query=${encodeURIComponent(query)}` : ''));
         if (response.ok) {
           const data = await response.json();
           setDocuments(data.documents || []);
@@ -53,7 +57,7 @@ export function RecentDocuments() {
     };
 
     fetchDocuments();
-  }, [session?.user?.id]);
+  }, [session?.user?.id, query]);
 
   // ─── Actions: archive / delete ─────────────────────────
   const handleArchive = async (id: string) => {
