@@ -4,20 +4,30 @@ import React, {useState,useEffect,useRef,useCallback,MouseEvent,} from "react";
 import PdfPage from "@/components/pdf/PdfPage";
 import { usePdf } from "@/hooks/usePdf";
 import { Rnd } from "react-rnd";
-import {Type,Signature,MousePointer,CheckSquare,Calendar,Circle,Highlighter,Image,Undo,Redo,ZoomIn,ZoomOut,Save,Download,Printer,Maximize,} from "lucide-react";
+import {Type,Signature,CheckSquare,Calendar,Circle,Highlighter,Image,Undo,Redo,ZoomIn,ZoomOut,Save,Download,Printer,Maximize,} from "lucide-react";
 
-const icons: any = {Type,Signature,MousePointer,CheckSquare,Calendar,Circle,Highlighter,Image,Undo,Redo,ZoomIn,ZoomOut,Save,Download,Printer,Maximize,};
+const icons: any = {Type,Signature,CheckSquare,Calendar,Circle,Highlighter,Image,Undo,Redo,ZoomIn,ZoomOut,Save,Download,Printer,Maximize,};
 
 const insertTools = [
   { icon: "Type", label: "Text Box" },
   { icon: "Signature", label: "Signature" },
-  { icon: "MousePointer", label: "Cursor" },
   { icon: "CheckSquare", label: "Checkbox" },
   { icon: "Calendar", label: "Date" },
   { icon: "Circle", label: "Shape" },
   { icon: "Highlighter", label: "Highlight" },
   { icon: "Image", label: "Image" },
 ];
+
+// Define per-tool color configuration (border, fill, etc.)
+const TOOL_STYLES: Record<
+  OverlayItem["type"],
+  { color: string; dashed?: boolean }
+> = {
+  text: { color: "#007aff", dashed: true },       // Blue
+  date: { color: "#14b48c", dashed: true },       // Teal
+  signature: { color: "#ffae00" },                // Orange
+  checkbox: { color: "#9b59b6", dashed: true },   // Purple
+};
 
 function ToolButton({icon,label,onClick,group,activeTool,setActiveTool,
 }: {
@@ -56,7 +66,7 @@ function ToolButton({icon,label,onClick,group,activeTool,setActiveTool,
 
 type OverlayItem = {
   id: string;
-  type: "text" | "signature";
+  type: "text" | "signature" | "date" | "checkbox";
   x: number;
   y: number;
   width: number;
@@ -97,6 +107,20 @@ export default function PdfViewer({ url }: { url: string }) {
   useEffect(() => {
     overlaysRef.current = overlays;
   }, [overlays]);
+
+
+  // Format an ISO date string "yyyy-mm-dd" to "MM/DD/YYYY" WITHOUT timezone conversion.
+  // Returns empty string if input is falsy.
+  const formatIsoToMdY = (iso?: string) => {
+    if (!iso) return "";
+    const parts = iso.split("-");
+    if (parts.length !== 3) return iso;
+    const [y, m, d] = parts;
+    // ensure numbers (removes leading zeros if any)
+    const mm = String(Number(m)).padStart(2, "0");
+    const dd = String(Number(d)).padStart(2, "0");
+    return `${mm}/${dd}/${y}`;
+  };
 
   // generate id
   const genId = () =>
@@ -293,16 +317,34 @@ export default function PdfViewer({ url }: { url: string }) {
       const x = e.clientX - rect.left + (target as HTMLElement).scrollLeft;
       const y = e.clientY - rect.top + (target as HTMLElement).scrollTop;
 
+      let type: OverlayItem["type"] = "text";
+      if (activeInsertTool === "Text Box") type = "text";
+      else if (activeInsertTool === "Signature") type = "signature";
+      else if (activeInsertTool === "Date") type = "date";
+      else if (activeInsertTool === "Checkbox") type = "checkbox";
+
+      let width = 160;
+      let height = 48;
+
+      // Smaller size for date boxes
+      if (type === "date") {
+        width = 120;
+        height = 36;
+      }
+
       const newOverlay: OverlayItem = {
         id: genId(),
-        type: activeInsertTool === "Text Box" ? "text" : "signature",
+        type,
         x,
         y,
-        width: 160,
-        height: 48,
+        width,
+        height,
         zIndex: overlaysRef.current.length + 1,
-        value: "",
-        isEditing: activeInsertTool === "Text Box" ? true : false,
+        value:
+          type === "date"
+            ? new Date().toISOString().split("T")[0] // default: today
+            : "",
+        isEditing: type === "text" || type === "date",
       };
 
       // Add new overlay
@@ -558,15 +600,33 @@ export default function PdfViewer({ url }: { url: string }) {
               position: "absolute",
               left: mousePos.x,
               top: mousePos.y,
-              width: 160,
-              height: 48,
-              border: activeInsertTool === "Text Box" ? "1px solid rgba(0,122,255,0.5)" : "2px solid rgba(255,174,0,0.5)",
-              backgroundColor: activeInsertTool === "Text Box" ? "rgba(0,122,255,0.06)" : "rgba(255,174,0,0.06)",
+              width:
+                activeInsertTool === "Date" ? 120 : 160,
+              height:
+                activeInsertTool === "Date" ? 36 : 48,
+              border:
+                activeInsertTool === "Text Box"
+                  ? "1px solid rgba(0,122,255,0.5)" // blue
+                  : activeInsertTool === "Signature"
+                  ? "2px solid rgba(255,174,0,0.5)" // orange
+                  : activeInsertTool === "Date"
+                  ? "2px solid rgba(20,180,140,0.5)" // teal for date
+                  : "2px solid rgba(200,200,200,0.5)",
+              backgroundColor:
+                activeInsertTool === "Text Box"
+                  ? "rgba(0,122,255,0.06)"
+                  : activeInsertTool === "Signature"
+                  ? "rgba(255,174,0,0.06)"
+                  : activeInsertTool === "Date"
+                  ? "rgba(20,180,140,0.06)"
+                  : "rgba(200,200,200,0.06)",
               pointerEvents: "none",
               zIndex: 9999,
+              borderRadius: "4px",
             }}
           />
         )}
+
 
         {/* overlays */}
         {overlays.map((item) => (
@@ -574,21 +634,12 @@ export default function PdfViewer({ url }: { url: string }) {
             key={item.id}
             default={{ x: item.x, y: item.y, width: item.width, height: item.height }}
             bounds={pdfContentRef.current ?? undefined}
-            className="group"
+            className="group/overlay"
             style={{
               zIndex: item.zIndex,
               position: "absolute",
-              border:
-                item.type === "text"
-                  ? item.value?.trim()
-                    ? item.isEditing
-                      ? "1px solid #007aff"
-                      : "1px dashed transparent"
-                    : "1px dashed #007aff"
-                  : "1px solid #ffae00",
               backgroundColor: "transparent",
               cursor: item.isEditing ? "text" : "move",
-              transition: "border-color 0.15s ease",
             }}
             onDragStart={() => handleDragStart(item.id)}
             onDragStop={(e, d) => handleDragStop(item.id, d.x, d.y)}
@@ -600,8 +651,32 @@ export default function PdfViewer({ url }: { url: string }) {
             }}
             disableDragging={item.isEditing}
           >
-            {item.type === "text" ? (
-              <div className="relative w-full h-full">
+            <div
+              className={`
+                relative w-full h-full border transition-colors duration-150
+                ${
+                  item.isEditing
+                    ? "border-solid"
+                    : "border-dashed"
+                }
+                ${
+                  item.value?.trim()
+                    ? "border-transparent"
+                    : ""
+                }
+                ${
+                  !item.isEditing && item.value?.trim()
+                    ? "group-hover/overlay:border-blue-400"
+                    : ""
+                }
+              `}
+              style={{
+                borderColor:
+                  TOOL_STYLES[item.type]?.color || "#999",
+                cursor: item.isEditing ? "text" : "move",
+              }}
+            >
+              {item.type === "text" ? (
                 <textarea
                   ref={(el) => {
                     if (el) textAreaRefs.current.set(item.id, el);
@@ -625,31 +700,83 @@ export default function PdfViewer({ url }: { url: string }) {
                     handleTextChange(item.id, e.target.value);
                   }}
                 />
+              ) : item.type === "signature" ? (
+                <div
+                  className="flex items-center justify-center text-gray-600 text-xs h-full select-none cursor-move"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  Signature
+                </div>
+              ) : item.type === "date" ? (
+                <div
+                  className="flex items-center justify-start h-full cursor-pointer select-none text-xs"
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    setOverlays((prev) =>
+                      prev.map((o) => (o.id === item.id ? { ...o, isEditing: true } : o))
+                    );
+                  }}
+                >
+                  {item.isEditing ? (
+                    <input
+                      type="date"
+                      className="w-full h-full border border-blue-400 rounded px-1 text-xs"
+                      // keep the raw yyyy-mm-dd in the input value (browser expects that)
+                      value={item.value || new Date().toISOString().split("T")[0]}
+                      onChange={(e) => {
+                        const newValue = e.target.value; // yyyy-mm-dd
+                        setOverlays((prev) =>
+                          prev.map((o) => (o.id === item.id ? { ...o, value: newValue } : o))
+                        );
+                      }}
+                      onBlur={() => {
+                        const todayIso = new Date().toISOString().split("T")[0];
+                        setOverlays((prev) =>
+                          prev.map((o) =>
+                            o.id === item.id
+                              ? { ...o, isEditing: false, value: o.value || todayIso }
+                              : o
+                          )
+                        );
+                      }}
+                    />
+                  ) : (
+                    // Display left-aligned formatted date using our helper (avoids timezone shifts)
+                    <span className="pl-2 w-full text-left">
+                      {formatIsoToMdY(item.value || new Date().toISOString().split("T")[0])}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <div
+                  className="flex items-center justify-center text-gray-600 text-xs h-full select-none cursor-move"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  Checkbox
+                </div>
+              )}
 
-                {/* delete button */}
-                {(!item.value?.trim() || item.isEditing) && (
-                  <button
-                    type="button"
-                    aria-label="Delete overlay"
-                    className="absolute -top-2 -right-2 w-5 h-5 flex items-center justify-center bg-red-500 text-white rounded-full text-[10px] font-bold shadow z-[9999] cursor-pointer hover:scale-110 transition-transform duration-100"
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                    }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeleteOverlay(item);
-                    }}
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="flex items-center justify-center text-gray-600 text-xs h-full select-none" onClick={(e) => e.stopPropagation()}>
-                Signature
-              </div>
-            )}
+              {/* delete button */}
+              {(item.type === "signature" ||
+                item.isEditing ||
+                !item.value?.trim()  && item.type !== "date") && (
+                <button
+                  type="button"
+                  aria-label="Delete overlay"
+                  className="absolute -top-2 -right-2 w-5 h-5 flex items-center justify-center bg-red-500 text-white rounded-full text-[10px] font-bold shadow z-[9999] cursor-pointer hover:scale-110 transition-transform duration-100"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDeleteOverlay(item);
+                  }}
+                >
+                  ×
+                </button>
+              )}
+            </div>
           </Rnd>
         ))}
       </div>
