@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Search, Plus, FileText, MoreVertical, Eye, Copy, Trash, View, ArrowUpFromDot, PencilRuler } from 'lucide-react';
+import { Search, Plus, FileText, MoreVertical, Eye, Copy, Trash, View, ArrowUpFromDot, PencilRuler, ChevronLeft } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,28 +17,19 @@ import {
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
 import PaginationCombined from '@/components/ui/paginationCombined';
-
-/**
- * Notes to self:
- * X Work on uploading documents next.
- * Create functionality on buttons on card, currently thinking
- * - View, Use (Definitely other story point), Edit, Delete
- * Update some things to be independant buttons
- * Sugest import template
- * Sugest a list of default templates
- * Get clerity on what should and shouldn't be on this page along with action points from Bhargavi
- * Ask if back button is wanted?
- */
+import { useRouter } from 'next/navigation';
 
 export default function TemplatesPage() {
   const [templates, setTemplates] = useState<any[]>([]);
   
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(searchQuery);
+
   const [currentPage, setCurrentPage] = useState(1);
-  const [queryInvalid, setQueryInvalid] = useState(false);
   const PAGE_SIZE = 30;
   const [totalPages, setTotalPages] = useState(1);
+
+  const router = useRouter();
 
   useEffect(() => {
     // Fetch templates from API
@@ -70,6 +61,18 @@ export default function TemplatesPage() {
     }
   };
 
+  const handleView = async (id: string) => {
+    // Navigate to template view page
+  };
+
+  const handleUse = async (id: string) => {
+    // Navigate to template use page
+  };
+
+  const handleEdit = async (id: string) => {
+    // Navigate to template edit page
+  };
+
   // Debounce search input
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -82,7 +85,12 @@ export default function TemplatesPage() {
   return (
     <div className="p-6 space-y-6">
       <div className="flex justify-between items-center">
-        <div>
+        <Link href="/dashboard">
+          <Button variant="ghost" size="lg" className="mb-2">
+            <ChevronLeft />
+          </Button>
+        </Link>
+        <div className='flex-grow'>
           <h1 className="text-3xl font-bold text-gray-900">Templates</h1>
           <p className="text-gray-600 mt-1">Create and manage reusable document templates</p>
         </div>
@@ -138,12 +146,10 @@ export default function TemplatesPage() {
                     <FileText className="w-6 h-6 text-blue-600" />
                   </div>
                   <div className="">
-                    <Link href={``}>
-                      <Button variant="outline" size="sm">
-                        <ArrowUpFromDot className="w-4 h-4 mr-2" />
-                        Use Template
-                      </Button>
-                    </Link>
+                    <Button variant="outline" size="sm" onClick={() => handleUse(template.id)}>
+                      <ArrowUpFromDot className="w-4 h-4 mr-2" />
+                      Use Template
+                    </Button>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="sm">
@@ -151,11 +157,11 @@ export default function TemplatesPage() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleView(template.id)}>
                           <Eye className="w-4 h-4 mr-2" />
                           View
                         </DropdownMenuItem>
-                        <DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleEdit(template.id)}>
                           <PencilRuler className="w-4 h-4 mr-2" />
                           Edit
                         </DropdownMenuItem>
