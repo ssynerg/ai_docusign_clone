@@ -1,12 +1,59 @@
 "use client";
 
-import React, {useState,useEffect,useRef,useCallback,MouseEvent,} from "react";
+import React, {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  MouseEvent,
+} from "react";
 import PdfPage from "@/components/pdf/PdfPage";
 import { usePdf } from "@/hooks/usePdf";
 import { Rnd } from "react-rnd";
 import {Type,Signature,CheckSquare,Calendar,Circle,Highlighter,Image,Undo,Redo,ZoomIn,ZoomOut,Save,Download,Printer,Maximize,} from "lucide-react";
 
 const icons: any = {Type,Signature,CheckSquare,Calendar,Circle,Highlighter,Image,Undo,Redo,ZoomIn,ZoomOut,Save,Download,Printer,Maximize,};
+
+import {
+  Type,
+  Signature,
+  MousePointer,
+  CheckSquare,
+  Calendar,
+  Circle,
+  Highlighter,
+  Image,
+  Undo,
+  Redo,
+  ZoomIn,
+  ZoomOut,
+  Save,
+  Download,
+  Printer,
+  Maximize,
+} from "lucide-react";
+
+/* ---------------------------------------------------------
+   ICON REGISTRY
+--------------------------------------------------------- */
+const icons: any = {
+  Type,
+  Signature,
+  MousePointer,
+  CheckSquare,
+  Calendar,
+  Circle,
+  Highlighter,
+  Image,
+  Undo,
+  Redo,
+  ZoomIn,
+  ZoomOut,
+  Save,
+  Download,
+  Printer,
+  Maximize,
+};
 
 const insertTools = [
   { icon: "Type", label: "Text Box" },
@@ -40,6 +87,7 @@ function ToolButton({icon,label,onClick,group,activeTool,setActiveTool,
 }) {
   const Icon = icons[icon];
   const isActive = group === "insert" && activeTool === label;
+
   return (
     <button
       onClick={() => {
@@ -53,7 +101,6 @@ function ToolButton({icon,label,onClick,group,activeTool,setActiveTool,
           ? "bg-blue-600 text-white border-blue-600"
           : "text-gray-700 border-gray-200 hover:bg-gray-100"
       }`}
-      // remove browser tooltip; we use custom tooltip
       title=""
     >
       <Icon size={16} />
@@ -64,6 +111,9 @@ function ToolButton({icon,label,onClick,group,activeTool,setActiveTool,
   );
 }
 
+/* ---------------------------------------------------------
+   TYPES
+--------------------------------------------------------- */
 type OverlayItem = {
   id: string;
   type: "text" | "signature" | "date" | "checkbox";
@@ -82,25 +132,42 @@ type HistoryEntry = {
   next: OverlayItem | null;
 };
 
-export default function PdfViewer({ url }: { url: string }) {
+/* ---------------------------------------------------------
+   MAIN COMPONENT
+--------------------------------------------------------- */
+export default function PdfViewer({
+  url,
+  documentId, // <-- FIXED TYPE SUPPORT
+}: {
+  url: string;
+  documentId?: string;
+}) {
+  /* ---------------------------------------------------------
+     LOAD PDF
+  --------------------------------------------------------- */
   const { pdf, loading, error, numPages } = usePdf(url);
   const [scale, setScale] = useState(1);
   const [fitScale, setFitScale] = useState(1);
   const [basePageWidth, setBasePageWidth] = useState<number | null>(null);
   const [activeInsertTool, setActiveInsertTool] = useState<string | null>(null);
   const [overlays, setOverlays] = useState<OverlayItem[]>([]);
-  const [mousePos, setMousePos] = useState<{ x: number; y: number } | null>(null);
+  const [mousePos, setMousePos] = useState<{ x: number; y: number } | null>(
+    null
+  );
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const pdfContentRef = useRef<HTMLDivElement | null>(null);
 
-  // history stacks
+  /* ---------------------------------------------------------
+     HISTORY
+  --------------------------------------------------------- */
   const [historyStack, setHistoryStack] = useState<HistoryEntry[]>([]);
   const [redoStack, setRedoStack] = useState<HistoryEntry[]>([]);
-  const isReplayingRef = useRef(false); // prevent recording during undo/redo
+  const isReplayingRef = useRef(false);
 
-  // text refs and edit snapshot for batching text changes into a single history entry
-  const textAreaRefs = useRef<Map<string, HTMLTextAreaElement | null>>(new Map());
+  const textAreaRefs = useRef<Map<string, HTMLTextAreaElement | null>>(
+    new Map()
+  );
   const editStartSnapshotRef = useRef<OverlayItem | null>(null);
 
   const overlaysRef = useRef<OverlayItem[]>([]);
@@ -126,28 +193,18 @@ export default function PdfViewer({ url }: { url: string }) {
   const genId = () =>
     `ov-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-  // focus handling when editing starts
-  useEffect(() => {
-    const editing = overlays.find((o) => o.isEditing);
-    if (!editing) {
-      return;
-    }
-    requestAnimationFrame(() => {
-      const el = textAreaRefs.current.get(editing.id);
-      if (el) {
-        el.focus();
-        el.setSelectionRange(el.value.length, el.value.length);
-      }
-    });
-  }, [overlays]);
-
+  /* ---------------------------------------------------------
+     PAGE WIDTH → FIT TO SCREEN
+  --------------------------------------------------------- */
   const fitToWidth = useCallback(() => {
     if (!containerRef.current || !basePageWidth) return;
+
     const style = getComputedStyle(containerRef.current);
     const padLeft = parseFloat(style.paddingLeft || "0");
     const padRight = parseFloat(style.paddingRight || "0");
     const innerWidth =
       containerRef.current.clientWidth - padLeft - padRight;
+
     const newScale = innerWidth / basePageWidth;
     setFitScale(newScale);
     setScale(newScale);
@@ -164,7 +221,9 @@ export default function PdfViewer({ url }: { url: string }) {
     if (basePageWidth) fitToWidth();
   }, [basePageWidth, fitToWidth]);
 
-  // ESC to cancel insert tool
+  /* ---------------------------------------------------------
+     ESC Key Cancels Insert Tool
+  --------------------------------------------------------- */
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -176,111 +235,75 @@ export default function PdfViewer({ url }: { url: string }) {
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
-  // -------------------------
-  // History helpers
-  // -------------------------
+  /* ---------------------------------------------------------
+     HISTORY UTILITIES
+  --------------------------------------------------------- */
   const pushHistory = useCallback((entry: HistoryEntry) => {
     if (isReplayingRef.current) return;
 
-    setHistoryStack((prev) => {
-      const last = prev[prev.length - 1];
-
-      // If identical to last entry, skip (prevent consecutive duplicates)
-      try {
-        if (last) {
-          if (last.id === entry.id) {
-            const lastStr = JSON.stringify(last);
-            const entryStr = JSON.stringify(entry);
-            if (lastStr === entryStr) {
-              return prev;
-            }
-          }
-        }
-      } catch (e) {
-        // ignore stringify errors and fallthrough to push
-      }
-
-      return [...prev, entry];
-    });
-
-    // On any new user action clear redo stack (standard undo/redo behavior)
-    setRedoStack(() => []);
+    setHistoryStack((prev) => [...prev, entry]);
+    setRedoStack([]);
   }, []);
 
+  const recordCreate = (item: OverlayItem) =>
+    pushHistory({ id: item.id, prev: null, next: item });
 
-  const recordCreate = useCallback((created: OverlayItem) => {
-    pushHistory({ id: created.id, prev: null, next: created });
-  }, [pushHistory]);
+  const recordDelete = (item: OverlayItem) =>
+    pushHistory({ id: item.id, prev: item, next: null });
 
-  const recordDelete = useCallback((deleted: OverlayItem) => {
-    pushHistory({ id: deleted.id, prev: deleted, next: null });
-  }, [pushHistory]);
+  const recordUpdate = (id: string, prev: OverlayItem, next: OverlayItem) =>
+    pushHistory({ id, prev, next });
 
-  const recordUpdate = useCallback(
-    (id: string, prev: OverlayItem, next: OverlayItem) => {
-      // if identical, don't record
-      const same =
-        JSON.stringify(prev) === JSON.stringify(next);
-      if (same) return;
-      pushHistory({ id, prev, next });
-    },
-    [pushHistory]
-  );
-
-  // -------------------------
-  // Undo / Redo
-  // -------------------------
+  /* ---------------------------------------------------------
+     UNDO / REDO
+  --------------------------------------------------------- */
   const handleUndo = useCallback(() => {
     if (historyStack.length === 0) return;
     const last = historyStack[historyStack.length - 1];
 
-    // Move entry to redo
     setHistoryStack((prev) => prev.slice(0, -1));
     setRedoStack((prev) => [...prev, last]);
 
-    // Temporarily disable any history recording during this replay
     isReplayingRef.current = true;
 
     setOverlays((prev) => {
-      let next: OverlayItem[] = prev;
       if (last.prev == null && last.next) {
-        next = prev.filter((o) => o.id !== last.id);
-      } else if (last.next == null && last.prev) {
-        next = [...prev, last.prev];
-      } else if (last.prev && last.next) {
-        next = prev.map((o) => (o.id === last.id ? last.prev! : o));
+        return prev.filter((o) => o.id !== last.id);
       }
-      return next;
+      if (last.next == null && last.prev) {
+        return [...prev, last.prev];
+      }
+      if (last.prev && last.next) {
+        return prev.map((o) => (o.id === last.id ? last.prev! : o));
+      }
+      return prev;
     });
 
-    // Give React one tick to finish rendering before re-enabling pushes
     setTimeout(() => {
       isReplayingRef.current = false;
     }, 0);
   }, [historyStack]);
 
-
   const handleRedo = useCallback(() => {
     if (redoStack.length === 0) return;
     const last = redoStack[redoStack.length - 1];
 
-    // Move entry back to history
     setRedoStack((prev) => prev.slice(0, -1));
     setHistoryStack((prev) => [...prev, last]);
 
-    // Temporarily disable history recording during this replay
     isReplayingRef.current = true;
 
     setOverlays((prev) => {
-      let next: OverlayItem[] = prev;
       if (last.prev == null && last.next) {
-        next = [...prev, last.next];
-      } else if (last.next == null && last.prev) {
-        next = prev.filter((o) => o.id !== last.id);
-      } else if (last.prev && last.next) {
-        next = prev.map((o) => (o.id === last.id ? last.next! : o));
+        return [...prev, last.next];
       }
-      return next;
+      if (last.next == null && last.prev) {
+        return prev.filter((o) => o.id !== last.id);
+      }
+      if (last.prev && last.next) {
+        return prev.map((o) => (o.id === last.id ? last.next! : o));
+      }
+      return prev;
     });
 
     setTimeout(() => {
@@ -288,15 +311,19 @@ export default function PdfViewer({ url }: { url: string }) {
     }, 0);
   }, [redoStack]);
 
-
-  // keyboard shortcuts
+  /* ---------------------------------------------------------
+     KEYBOARD SHORTCUTS
+  --------------------------------------------------------- */
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "z") {
+      if ((e.metaKey || e.ctrlKey) && e.key === "z") {
         e.preventDefault();
         handleUndo();
       }
-      if ((e.ctrlKey || e.metaKey) && (e.key === "y" || (e.shiftKey && e.key === "Z"))) {
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        (e.key === "y" || (e.shiftKey && e.key === "Z"))
+      ) {
         e.preventDefault();
         handleRedo();
       }
@@ -305,17 +332,19 @@ export default function PdfViewer({ url }: { url: string }) {
     return () => window.removeEventListener("keydown", handler);
   }, [handleUndo, handleRedo]);
 
-  // -------------------------
-  // Add overlay on canvas click (single placement)
-  // -------------------------
+  /* ---------------------------------------------------------
+     CANVAS CLICK → ADD NEW ITEM
+  --------------------------------------------------------- */
   const handleCanvasClick = useCallback(
     (e: React.MouseEvent) => {
       if (!activeInsertTool) return;
 
-      const target = (pdfContentRef.current ?? e.currentTarget) as Element;
+      const target = (pdfContentRef.current ||
+        e.currentTarget) as HTMLElement;
       const rect = target.getBoundingClientRect();
-      const x = e.clientX - rect.left + (target as HTMLElement).scrollLeft;
-      const y = e.clientY - rect.top + (target as HTMLElement).scrollTop;
+
+      const x = e.clientX - rect.left + target.scrollLeft;
+      const y = e.clientY - rect.top + target.scrollTop;
 
       let type: OverlayItem["type"] = "text";
       if (activeInsertTool === "Text Box") type = "text";
@@ -347,174 +376,140 @@ export default function PdfViewer({ url }: { url: string }) {
         isEditing: type === "text" || type === "date",
       };
 
-      // Add new overlay
-      setOverlays((prev) => {
-        const next = [...prev, newOverlay];
-        overlaysRef.current = next;
-        return next;
-      });
-      // Record creation
+      setOverlays((prev) => [...prev, newOverlay]);
       recordCreate(newOverlay);
-      // Auto-deselect tool after placing one
+
       setActiveInsertTool(null);
       setMousePos(null);
     },
-    [activeInsertTool, overlays.length, recordCreate]
+    [activeInsertTool, overlays.length]
   );
 
-  // delete overlay (record deletion)
   const handleDeleteOverlay = useCallback(
     (item: OverlayItem) => {
-      setOverlays((prev) => {
-        const found = prev.find((o) => o.id === item.id);
-        if (!found) return prev;
-        recordDelete(found);
-        return prev.filter((o) => o.id !== item.id);
-      });
+      recordDelete(item);
+      setOverlays((prev) => prev.filter((o) => o.id !== item.id));
     },
-    [recordDelete]
+    []
   );
 
-  // cursor while insert tool is active
-  const cursorStyle =
-    activeInsertTool &&
-    (activeInsertTool === "Text Box" || activeInsertTool === "Signature")
-      ? "crosshair"
-      : "default";
-
-  // -------------------------
-  // Rnd handlers: capture prev state on start, record on stop
-  // -------------------------
+  /* ---------------------------------------------------------
+     DRAGGING & RESIZING
+  --------------------------------------------------------- */
   const dragStartRef = useRef<Map<string, OverlayItem>>(new Map());
+  const resizeStartRef = useRef<Map<string, OverlayItem>>(new Map());
+
   const handleDragStart = (id: string) => {
-    const found = overlays.find((o) => o.id === id);
-    if (found) {
-      dragStartRef.current.set(id, { ...found });
-    }
+    const found = overlaysRef.current.find((o) => o.id === id);
+    if (found) dragStartRef.current.set(id, { ...found });
   };
 
   const handleDragStop = (id: string, x: number, y: number) => {
     const prev = dragStartRef.current.get(id);
-    if (!prev) return;
+    const now = overlaysRef.current.find((o) => o.id === id);
+    if (!prev || !now) return;
 
-    const current = overlaysRef.current.find((o) => o.id === id);
-    const next = { ...(current || prev), x, y };
-    pushHistory({ id, prev, next });
+    const next = { ...now, x, y };
+    recordUpdate(id, prev, next);
 
-    setOverlays((prev) => {
-      const nextArr = prev.map((o) => (o.id === id ? next : o));
-      overlaysRef.current = nextArr;
-      return nextArr;
-    });
+    setOverlays((prev) =>
+      prev.map((o) => (o.id === id ? next : o))
+    );
+
     dragStartRef.current.delete(id);
   };
 
-  const resizeStartRef = useRef<Map<string, OverlayItem>>(new Map());
   const handleResizeStart = (id: string) => {
-    const found = overlays.find((o) => o.id === id);
-    if (found) {
-      resizeStartRef.current.set(id, { ...found });
-    }
+    const found = overlaysRef.current.find((o) => o.id === id);
+    if (found) resizeStartRef.current.set(id, { ...found });
   };
-  const handleResizeStop = (id: string, width: number, height: number, x: number, y: number) => {
+
+  const handleResizeStop = (
+    id: string,
+    width: number,
+    height: number,
+    x: number,
+    y: number
+  ) => {
     const prev = resizeStartRef.current.get(id);
-    setOverlays((prevArr) =>
-      prevArr.map((o) =>
-        o.id === id ? { ...o, width, height, x, y } : o
-      )
+    const now = overlaysRef.current.find((o) => o.id === id);
+    if (!prev || !now) return;
+
+    const next = { ...now, width, height, x, y };
+    recordUpdate(id, prev, next);
+
+    setOverlays((prev) =>
+      prev.map((o) => (o.id === id ? next : o))
     );
-    const now = overlays.find((o) => o.id === id);
-    if (prev && now) {
-      const next = { ...now, width, height, x, y } as OverlayItem;
-      pushHistory({ id, prev, next });
-    }
+
     resizeStartRef.current.delete(id);
   };
 
-  // -------------------------
-  // Text editing: record prev snapshot on double-click, record update on blur
-  // -------------------------
+  /* ---------------------------------------------------------
+     TEXT EDITING
+  --------------------------------------------------------- */
   const handleTextDoubleClick = (id: string) => {
-    // mark edit start snapshot
-    const found = overlays.find((o) => o.id === id);
-    if (!found) return;
-    editStartSnapshotRef.current = { ...found };
-    // set editing state
-    setOverlays((prev) => prev.map((o) => (o.id === id ? { ...o, isEditing: true } : o)));
-  };
+    editStartSnapshotRef.current = { ...overlaysRef.current.find((o) => o.id === id)! };
 
-  const removeExistingTextEditHistoryForId = useCallback((id: string) => {
-    setHistoryStack((prev) =>
-      prev.filter(
-        (e) =>
-          !(
-            e.id === id &&
-            e.prev != null &&
-            typeof e.prev.value !== "undefined" &&
-            e.prev.value === "" &&
-            e.next != null &&
-            typeof e.next.value !== "undefined"
-          )
+    setOverlays((prev) =>
+      prev.map((o) =>
+        o.id === id ? { ...o, isEditing: true } : o
       )
     );
-  }, []);
-
-  const handleTextBlur = (id: string) => {
-    // Get latest overlay state
-    const after = overlaysRef.current.find((o) => o.id === id);
-    // End editing mode in UI
-    setOverlays((prev) =>
-      prev.map((o) => (o.id === id ? { ...o, isEditing: false } : o))
-    );
-    if (!after) {
-      editStartSnapshotRef.current = null;
-      return;
-    }
-    // Build a prev state that has empty text (guaranteed one-click-clear)
-    const prevForTextClear: OverlayItem = { ...after, value: "" };
-    const nextForText: OverlayItem = { ...after };
-    // If prev and next are identical (no visible change), do nothing
-    if (JSON.stringify(prevForTextClear) === JSON.stringify(nextForText)) {
-      editStartSnapshotRef.current = null;
-      return;
-    }
-    // Remove any previous text-edit history entries for this overlay so we don't stack multiple text edits
-    removeExistingTextEditHistoryForId(id);
-    // Push a single history entry that will revert to empty string on undo
-    pushHistory({ id, prev: prevForTextClear, next: nextForText });
-    editStartSnapshotRef.current = null;
   };
 
+  const handleTextBlur = (id: string) => {
+    const after = overlaysRef.current.find((o) => o.id === id);
+    if (!after) return;
 
-  // change handler for text area updates (keeps live text but not record each keystroke)
+    const prevForTextClear: OverlayItem = { ...after, value: "" };
+    const nextForText: OverlayItem = { ...after };
+
+    recordUpdate(id, prevForTextClear, nextForText);
+
+    setOverlays((prev) =>
+      prev.map((o) =>
+        o.id === id ? { ...o, isEditing: false } : o
+      )
+    );
+  };
+
   const handleTextChange = (id: string, value: string) => {
-    // Update value live but DO NOT record to history until blur
     setOverlays((prev) =>
       prev.map((o) => (o.id === id ? { ...o, value } : o))
     );
   };
 
-  // -------------------------
-  // Mouse tracking for ghost preview
-  // -------------------------
+  /* ---------------------------------------------------------
+     MOUSE
+  --------------------------------------------------------- */
   const handleMouseMove = (e: React.MouseEvent) => {
     if (!activeInsertTool) return;
-    const target = e.currentTarget;
+
+    const target = e.currentTarget as HTMLElement;
     const rect = target.getBoundingClientRect();
+
     setMousePos({
-      x: e.clientX - rect.left + (target as HTMLElement).scrollLeft,
-      y: e.clientY - rect.top + (target as HTMLElement).scrollTop,
+      x: e.clientX - rect.left + target.scrollLeft,
+      y: e.clientY - rect.top + target.scrollTop,
     });
   };
 
-  // -------------------------
-  // Render
-  // -------------------------
+  const cursorStyle =
+    activeInsertTool &&
+    (activeInsertTool === "Text Box" ||
+      activeInsertTool === "Signature")
+      ? "crosshair"
+      : "default";
+
+  /* ---------------------------------------------------------
+     RENDER UI
+  --------------------------------------------------------- */
   return (
     <div className="flex flex-col w-full h-full min-w-0">
-      {/* Toolbar */}
+      {/* TOOLBAR */}
       <div className="flex flex-nowrap items-center justify-between gap-3 p-2 mb-2 bg-white sticky top-0 z-20">
-        <div className="flex items-center gap-2 flex-shrink min-w-0">
+        <div className="flex items-center gap-2">
           {insertTools.map((tool) => (
             <ToolButton
               key={tool.label}
@@ -527,16 +522,18 @@ export default function PdfViewer({ url }: { url: string }) {
           ))}
         </div>
 
-        <div className="flex items-center gap-2 flex-shrink min-w-0">
+        <div className="flex items-center gap-2">
           <ToolButton icon="Undo" label="Undo" onClick={handleUndo} />
           <ToolButton icon="Redo" label="Redo" onClick={handleRedo} />
         </div>
 
-        <div className="flex items-center gap-1 flex-shrink min-w-0">
+        <div className="flex items-center gap-1">
           <ToolButton
             icon="ZoomOut"
             label="Zoom Out"
-            onClick={() => setScale((s) => Math.max(0.25 * fitScale, s / 1.25))}
+            onClick={() =>
+              setScale((s) => Math.max(0.25 * fitScale, s / 1.25))
+            }
           />
           <span className="text-sm w-12 text-center">
             {Math.round((scale / fitScale) * 100)}%
@@ -544,19 +541,21 @@ export default function PdfViewer({ url }: { url: string }) {
           <ToolButton
             icon="ZoomIn"
             label="Zoom In"
-            onClick={() => setScale((s) => Math.min(4 * fitScale, s * 1.25))}
+            onClick={() =>
+              setScale((s) => Math.min(4 * fitScale, s * 1.25))
+            }
           />
           <ToolButton icon="Maximize" label="Fit" onClick={fitToWidth} />
         </div>
 
-        <div className="flex items-center gap-2 flex-shrink min-w-0">
+        <div className="flex items-center gap-2">
           <ToolButton icon="Save" label="Save" />
           <ToolButton icon="Download" label="Download" />
           <ToolButton icon="Printer" label="Print" />
         </div>
       </div>
 
-      {/* PDF Viewer */}
+      {/* CANVAS */}
       <div
         ref={containerRef}
         className="flex-1 bg-gray-100 overflow-auto relative"
@@ -565,21 +564,23 @@ export default function PdfViewer({ url }: { url: string }) {
         onMouseLeave={() => setMousePos(null)}
         onClick={handleCanvasClick}
       >
-        {/* Pages wrapper */}
         <div
           ref={pdfContentRef}
           style={{
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
-            justifyContent: "flex-start",
             width: "fit-content",
             margin: "0 auto",
             minWidth: "100%",
           }}
         >
           {loading && <div>Loading document…</div>}
-          {error && <div className="text-red-600">Failed to load PDF: {String(error)}</div>}
+          {error && (
+            <div className="text-red-600">
+              Failed to load PDF: {String(error)}
+            </div>
+          )}
 
           {Array.from({ length: numPages || 0 }).map((_, idx) => (
             <div key={idx} style={{ marginBottom: "1rem" }}>
@@ -593,7 +594,7 @@ export default function PdfViewer({ url }: { url: string }) {
           ))}
         </div>
 
-        {/* Ghost preview */}
+        {/* GHOST PREVIEW */}
         {activeInsertTool && mousePos && (
           <div
             style={{
@@ -632,7 +633,12 @@ export default function PdfViewer({ url }: { url: string }) {
         {overlays.map((item) => (
           <Rnd
             key={item.id}
-            default={{ x: item.x, y: item.y, width: item.width, height: item.height }}
+            default={{
+              x: item.x,
+              y: item.y,
+              width: item.width,
+              height: item.height,
+            }}
             bounds={pdfContentRef.current ?? undefined}
             className="group/overlay"
             style={{
@@ -644,10 +650,10 @@ export default function PdfViewer({ url }: { url: string }) {
             onDragStart={() => handleDragStart(item.id)}
             onDragStop={(e, d) => handleDragStop(item.id, d.x, d.y)}
             onResizeStart={() => handleResizeStart(item.id)}
-            onResizeStop={(e, dir, ref, delta, position) => {
-              const width = parseFloat(ref.style.width || `${item.width}`);
-              const height = parseFloat(ref.style.height || `${item.height}`);
-              handleResizeStop(item.id, width, height, position.x, position.y);
+            onResizeStop={(e, dir, ref, delta, pos) => {
+              const w = parseFloat(ref.style.width || `${item.width}`);
+              const h = parseFloat(ref.style.height || `${item.height}`);
+              handleResizeStop(item.id, w, h, pos.x, pos.y);
             }}
             disableDragging={item.isEditing}
           >
@@ -682,23 +688,23 @@ export default function PdfViewer({ url }: { url: string }) {
                     if (el) textAreaRefs.current.set(item.id, el);
                     else textAreaRefs.current.delete(item.id);
                   }}
-                  style={{ background: "transparent", overflow: "hidden", resize: "none" }}
-                  className={`w-full h-full resize-none border-0 outline-none p-1 text-xs bg-transparent text-gray-900 ${
+                  style={{
+                    background: "transparent",
+                    resize: "none",
+                    overflow: "hidden",
+                  }}
+                  className={`w-full h-full p-1 text-xs text-gray-900 bg-transparent outline-none ${
                     item.isEditing ? "cursor-text" : "cursor-move select-none"
                   }`}
-                  placeholder="Double-click to edit..."
-                  readOnly={!item.isEditing}
+                  placeholder="Double-click to edit…"
                   value={item.value || ""}
+                  readOnly={!item.isEditing}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
                     handleTextDoubleClick(item.id);
                   }}
-                  onBlur={() => {
-                    handleTextBlur(item.id);
-                  }}
-                  onChange={(e) => {
-                    handleTextChange(item.id, e.target.value);
-                  }}
+                  onBlur={() => handleTextBlur(item.id)}
+                  onChange={(e) => handleTextChange(item.id, e.target.value)}
                 />
               ) : item.type === "signature" ? (
                 <div
