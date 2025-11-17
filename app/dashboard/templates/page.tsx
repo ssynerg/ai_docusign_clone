@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Search, Plus, FileText, MoreVertical, Eye, Copy, Trash } from 'lucide-react';
+import { Search, Plus, FileText, MoreVertical, Eye, Copy, Trash, View, ArrowUpFromDot, PencilRuler } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,10 +36,10 @@ export default function TemplatesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(searchQuery);
   const [currentPage, setCurrentPage] = useState(1);
+  const [queryInvalid, setQueryInvalid] = useState(false);
   const PAGE_SIZE = 30;
   const [totalPages, setTotalPages] = useState(1);
 
-  // Mock templates for now
   useEffect(() => {
     // Fetch templates from API
     async function fetchTemplates() {
@@ -51,6 +51,24 @@ export default function TemplatesPage() {
     }
     fetchTemplates();
   }, [debouncedSearchQuery, currentPage]);
+
+  const handleDelete = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this template?')) return;
+
+    try {
+      const res = await fetch(`/api/templates/${id}/delete`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to delete template');
+
+      // Optimistically update UI
+      setTemplates((prev) => prev.filter((template) => template.id !== id));
+    } catch (error) {
+      console.error('Error deleting template:', error);
+      alert('Failed to delete template');
+    }
+  };
 
   // Debounce search input
   useEffect(() => {
@@ -119,27 +137,35 @@ export default function TemplatesPage() {
                   <div className="bg-blue-100 p-3 rounded-lg">
                     <FileText className="w-6 h-6 text-blue-600" />
                   </div>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="sm">
-                        <MoreVertical className="w-4 h-4" />
+                  <div className="">
+                    <Link href={``}>
+                      <Button variant="outline" size="sm">
+                        <ArrowUpFromDot className="w-4 h-4 mr-2" />
+                        Use Template
                       </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem>
-                        <Eye className="w-4 h-4 mr-2" />
-                        View
-                      </DropdownMenuItem>
-                      <DropdownMenuItem>
-                        <Copy className="w-4 h-4 mr-2" />
-                        Duplicate
-                      </DropdownMenuItem>
-                      <DropdownMenuItem className="text-red-600">
-                        <Trash className="w-4 h-4 mr-2" />
-                        Delete
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                    </Link>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="sm">
+                          <MoreVertical className="w-4 h-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem>
+                          <Eye className="w-4 h-4 mr-2" />
+                          View
+                        </DropdownMenuItem>
+                        <DropdownMenuItem>
+                          <PencilRuler className="w-4 h-4 mr-2" />
+                          Edit
+                        </DropdownMenuItem>
+                        <DropdownMenuItem className="text-red-600" onClick={() => handleDelete(template.id)}>
+                          <Trash className="w-4 h-4 mr-2" />
+                          Delete
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 </div>
                 <h3 className="font-semibold text-gray-900 mb-2">{template.name}</h3>
                 <p className="text-sm text-gray-600 mb-4">{template.description}</p>
