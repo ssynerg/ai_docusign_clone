@@ -18,13 +18,25 @@ import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
 import PaginationCombined from '@/components/ui/paginationCombined';
 
+/**
+ * Notes to self:
+ * X Work on uploading documents next.
+ * Create functionality on buttons on card, currently thinking
+ * - View, Use (Definitely other story point), Edit, Delete
+ * Update some things to be independant buttons
+ * Sugest import template
+ * Sugest a list of default templates
+ * Get clerity on what should and shouldn't be on this page along with action points from Bhargavi
+ * Ask if back button is wanted?
+ */
+
 export default function TemplatesPage() {
   const [templates, setTemplates] = useState<any[]>([]);
   
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(searchQuery);
   const [currentPage, setCurrentPage] = useState(1);
-  const PAGE_SIZE = 3;
+  const PAGE_SIZE = 30;
   const [totalPages, setTotalPages] = useState(1);
 
   // Mock templates for now

@@ -198,7 +198,10 @@ model Template {
   name             String
   description      String?
   cloudStoragePath String
+  cloudProvider    CloudProvider    @default(LOCAL)
   originalFileName String
+  fileType         String     @default("")
+  fileSize         Int        @default(0)
   creatorId        String
   isPublic         Boolean    @default(false)
   usageCount       Int        @default(0)
