@@ -35,7 +35,7 @@ export const authOptions: NextAuthOptions = {
           email: user.email,
           name: user.name || null,
           role: user.role as UserRole,
-          verified: user.emailVerified,
+          verified: user.emailVerified ? true : false,
           subscription: user.subscription
             ? {
                 tier: user.subscription.tier as SubscriptionTier,
@@ -53,21 +53,46 @@ export const authOptions: NextAuthOptions = {
   callbacks: {
     async jwt({ token, user }) {
       if (user) {
-        token.userId = user.id;
-        token.email = user.email;
-        token.role = user.role;
-        token.subscription = user.subscription;
+        token.userId = (user as any).id;
+        token.email = (user as any).email;
+        token.role = (user as any).role;
+        token.verified = ((user as any).emailVerified) ? true : false;
+        token.subscription = (user as any).subscription;
 
-        // Always issue a fresh JWT
         token.accessToken = jwt.sign(
           {
-            userId: user.id,
-            email: user.email,
-            role: user.role,
+            userId: (user as any).id,
+            email: (user as any).email,
+            role: (user as any).role,
           },
           process.env.NEXTAUTH_SECRET!,
           { expiresIn: "1h" }
         );
+        return token;
+      }
+
+      // No `user` provided (subsequent requests). Refresh critical fields from DB.
+      if (token?.userId) {
+        try {
+          const dbUser = await prisma.user.findUnique({
+            where: { id: token.userId as string },
+            include: { subscription: true },
+          });
+          if (dbUser) {
+            token.email = dbUser.email;
+            token.role = dbUser.role as UserRole;
+            token.verified = dbUser.emailVerified ? true : false;
+            token.subscription = dbUser.subscription
+              ? {
+                  tier: dbUser.subscription.tier as SubscriptionTier,
+                  status: dbUser.subscription.status as SubscriptionStatus,
+                  currentPeriodEnd: dbUser.subscription.currentPeriodEnd ?? null,
+                }
+              : undefined;
+          }
+        } catch (e) {
+          // Swallow errors to avoid breaking auth; token remains unchanged
+        }
       }
       return token;
     },
