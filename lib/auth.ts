@@ -35,6 +35,7 @@ export const authOptions: NextAuthOptions = {
           email: user.email,
           name: user.name || null,
           role: user.role as UserRole,
+          verified: user.emailVerified,
           subscription: user.subscription
             ? {
                 tier: user.subscription.tier as SubscriptionTier,
@@ -78,6 +79,7 @@ export const authOptions: NextAuthOptions = {
           email: token.email as string,
           name: session.user?.name || null,
           role: token.role as UserRole,
+          verified: token.verified as boolean,
           subscription: token.subscription as any,
         };
         session.accessToken = token.accessToken as string;

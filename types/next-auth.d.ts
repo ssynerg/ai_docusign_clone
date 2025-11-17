@@ -14,6 +14,7 @@ declare module "next-auth" {
       email: string;
       name?: string | null;
       role: UserRole;
+      verified: boolean;
       referralCode?: string;
       subscription?: {
         tier: SubscriptionTier;

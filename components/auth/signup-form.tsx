@@ -68,10 +68,10 @@ export function SignupForm() {
         setError('Account created but login failed. Please try signing in.');
       } else {
         toast({
-          title: 'Account created successfully!',
-          description: 'Welcome to DocuSign AI. Your free trial has started.',
+          title: 'Account created successfully, but you need to verify your email.',
+          description: 'Please check your email for a verification code and input it above to verify your account and get started.',
         });
-        router.replace('/dashboard');
+        router.replace('/auth/verify?email=' + encodeURIComponent(formData.email));
       }
     } catch (error) {
       setError('An unexpected error occurred');
