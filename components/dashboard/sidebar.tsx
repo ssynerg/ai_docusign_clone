@@ -36,8 +36,10 @@ export function Sidebar() {
   const sidebarOpen = hoverOpen || isOpen;
 
   // FIX: Active route detection works for nested routes
-  const isActiveRoute = (href: string) =>
-    pathname === href || pathname.startsWith(href + '/');
+  const isActiveRoute = (href: string) => {
+    // Currently does not take into account child routes, if needed to add, must filter for any repeat routes such as /dashboard and /dashboard/documents to avoid false positives
+    return pathname === href || pathname === href + '/';
+  };
 
   const navigation = [
     { name: 'Dashboard', href: '/dashboard', icon: Home, roles: ['ADMIN', 'SENDER', 'SIGNER'] },
@@ -65,8 +67,8 @@ export function Sidebar() {
       {/* MOBILE OVERLAY */}
       <div
         className={cn(
-          "fixed inset-0 bg-black bg-opacity-50 z-40 transition-opacity duration-300 lg:hidden",
-          isOpen ? "opacity-100" : "opacity-0 pointer-events-none"
+          "fixed inset-0 bg-black bg-opacity-50 z-40 transition-opacity duration-300",
+          isOpen || hoverOpen ? "opacity-100" : "opacity-0 pointer-events-none"
         )}
         onClick={() => setIsOpen(false)}
       />
