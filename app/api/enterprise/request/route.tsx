@@ -2,9 +2,28 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { NotificationType } from "@prisma/client";
+import { NotificationType, UserRole } from "@prisma/client";
 import { createNotification } from "@/lib/notifications";
 import { sendEmail } from "@/lib/email";
+
+const ERROR_MESSAGE = "Enterprise licensing is only available for teams with 25 or more users.";
+const MIN_REQUIRED_TEAM_SIZE = 25;
+
+type ValidationResult = { valid: boolean; error?: string };
+
+function validateTeamSize(teamSizeRange: unknown): ValidationResult {
+  if (teamSizeRange === null || teamSizeRange === undefined || teamSizeRange === "") {
+    return { valid: false, error: "Team size is required" };
+  }
+
+  const teamSizeNum = parseInt(teamSizeRange as string, 10);
+  
+  if (isNaN(teamSizeNum) || teamSizeNum <= MIN_REQUIRED_TEAM_SIZE) {
+    return { valid: false, error: ERROR_MESSAGE };
+  }
+
+  return { valid: true };
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -19,7 +38,14 @@ export async function POST(request: NextRequest) {
     const { companyName, contactName, email, teamSizeRange, message } =
       await request.json();
 
-    // ✅ Create enterprise request
+    const teamSizeValidation = validateTeamSize(teamSizeRange);
+    if (!teamSizeValidation.valid) {
+      return NextResponse.json(
+        { error: teamSizeValidation.error },
+        { status: 400 }
+      );
+    }
+
     const entReq = await prisma.enterpriseRequests.create({
       data: {
         companyName,
@@ -31,7 +57,6 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // ✅ Create audit log
     await prisma.enterpriseAuditLog.create({
       data: {
         requestId: entReq.id,
@@ -40,7 +65,6 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // ✅ In-app notifications
     const notifType =
       (NotificationType as any).OTHER || NotificationType.REMINDER;
 
@@ -72,7 +96,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // ✅ Send confirmation email (best effort)
     try {
       await sendEmail(
         email,
@@ -101,9 +124,9 @@ export async function POST(request: NextRequest) {
       console.error("Failed to send confirmation email:", e);
     }
 
-    // ✅ Send admin notification
-    try {
-      if (process.env.REPLY_EMAIL) {
+    // Send notification email to admin
+    if (process.env.REPLY_EMAIL) {
+      try {
         await sendEmail(
           process.env.REPLY_EMAIL,
           "New Enterprise Contact Request",
@@ -121,16 +144,22 @@ export async function POST(request: NextRequest) {
               ${message || "(no message)"}
             </blockquote>
             <p style="margin-top:12px;">
-              <a href="${(process.env.NEXTAUTH_URL ?? "")}/admin/enterprises/requests" target="_blank">
+              <a href="${
+                process.env.NEXTAUTH_URL ?? ""
+              }/admin/enterprises/requests" target="_blank">
                 View requests in admin
               </a>
             </p>
           </div>
         `
         );
+        console.log("Admin notification email sent successfully to:", process.env.REPLY_EMAIL);
+      } catch (e) {
+        console.error("Failed to send admin notification email:", e);
+        // Don't fail the request if email fails, but log it
       }
-    } catch (e) {
-      console.error("Failed to send admin notification email:", e);
+    } else {
+      console.warn("REPLY_EMAIL not configured, skipping admin notification email");
     }
 
     return NextResponse.json({ success: true }, { status: 200 });
