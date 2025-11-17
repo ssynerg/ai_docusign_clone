@@ -214,7 +214,7 @@ export default function AddSignerPage() {
 
     // Render component
 	return (
-		<div className="grid gap-4">
+		<div className="grid gap-4 p-6">
 			<Card>
 				<CardHeader>
 					<CardTitle>Select Document</CardTitle>

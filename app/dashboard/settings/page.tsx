@@ -10,8 +10,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Switch } from '@/components/ui/switch';
 import { Separator } from '@/components/ui/separator';
-import { User, Bell, Shield, CreditCard, Mail } from 'lucide-react';
+import { User, Bell, Shield, CreditCard, Mail, ChevronLeft } from 'lucide-react';
 import { toast } from 'react-hot-toast';
+import Link from 'next/link';
 
 export default function SettingsPage() {
   const { data: session, update } = useSession() || {};
@@ -69,9 +70,16 @@ export default function SettingsPage() {
 
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">Settings</h1>
-        <p className="text-gray-600 mt-1">Manage your account settings and preferences</p>
+      <div className="flex items-center space-x-4">
+          <Link href="/dashboard">
+            <Button variant="ghost" size="lg" className="mb-2">
+              <ChevronLeft />
+            </Button>
+          </Link>
+        <div className='flex flex-col'>
+          <h1 className="text-3xl font-bold text-gray-900">Settings</h1>
+          <p className="text-gray-600 mt-1">Manage your account settings and preferences</p>
+        </div>
       </div>
 
       <Tabs defaultValue="profile" className="space-y-6">
