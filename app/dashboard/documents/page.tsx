@@ -23,7 +23,8 @@ import {
   Delete,
   DownloadCloud,
   UserPlus,
-  DownloadIcon
+  DownloadIcon,
+  ChevronLeft
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -282,9 +283,16 @@ export default function DocumentsPage() {
     <div className="p-6 space-y-6">
       {/* Header */}
       <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Documents</h1>
-          <p className="text-gray-600 mt-1">Manage and track all your documents</p>
+        <div className="flex items-center space-x-4">
+          <Link href="/dashboard">
+            <Button variant="ghost" size="lg" className="mb-2">
+              <ChevronLeft />
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900">Documents</h1>
+            <p className="text-gray-600 mt-1">Manage and track all your documents</p>
+          </div>
         </div>
         <Link href="/dashboard/documents/upload">
           <Button>

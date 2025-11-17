@@ -25,6 +25,9 @@ import { SigningTrendsChart } from "./graphs/SigningTrendsChart";
 import { CompletionTimeChart } from "./graphs/CompletionTimeChart";
 import { DocumentAnalyticsChart } from "./graphs/DocumentAnalyticsChart";
 import { SignerAnalyticsChart } from "./graphs/SignerAnalyticsChart";
+import { ChevronLeft } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import Link from "next/link";
 
 type AggregatedStats = {
 	totalDocuments: number;
@@ -94,11 +97,18 @@ export default function AnalyticsPage() {
 
 	return (
 		<div className="p-6 space-y-6">
-			<div>
-				<h1 className="text-3xl font-bold text-gray-900">Analytics</h1>
-				<p className="text-gray-600 mt-1">
-					Track your document signing performance
-				</p>
+			<div className="flex items-center space-x-4">
+				<Link href="/dashboard">
+					<Button variant="ghost" size="lg" className="mb-2">
+					<ChevronLeft />
+					</Button>
+				</Link>
+				<div className="flex flex-col">
+					<h1 className="text-3xl font-bold text-gray-900">Analytics</h1>
+					<p className="text-gray-600 mt-1">
+						Track your document signing performance
+					</p>
+				</div>
 			</div>
 
 			{/* Stats Overview */}
