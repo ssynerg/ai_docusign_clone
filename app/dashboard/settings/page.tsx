@@ -71,11 +71,11 @@ export default function SettingsPage() {
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6">
       <div className="flex items-center space-x-4">
-          <Link href="/dashboard">
-            <Button variant="ghost" size="lg" className="mb-2">
-              <ChevronLeft />
-            </Button>
-          </Link>
+        <Link href="/dashboard">
+          <Button variant="ghost" size="lg" className="mb-2">
+            <ChevronLeft />
+          </Button>
+        </Link>
         <div className='flex flex-col'>
           <h1 className="text-3xl font-bold text-gray-900">Settings</h1>
           <p className="text-gray-600 mt-1">Manage your account settings and preferences</p>

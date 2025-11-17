@@ -9,8 +9,9 @@ import { Textarea } from "@/components/ui/textarea"; // if not present, swap for
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Building2, Users, Shield, Sparkles, Plug, Lock, Phone } from "lucide-react";
+import { Building2, Users, Shield, Sparkles, Plug, Lock, Phone, ChevronLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 interface EnterpriseFormData {
     companyName: string;
@@ -106,8 +107,17 @@ export default function EnterpriseContactPage() {
 
     return (
         <div className="p-6 max-w-6xl mx-auto space-y-6">
-            <h1 className="text-3xl font-bold text-gray-900">Enterprise Inquiry</h1>
-            <p className="text-gray-600">Tell us about your organization and we'll tailor a solution.</p>
+            <div className="flex items-center space-x-4">
+                <Link href="/dashboard/billing">
+                    <Button variant="ghost" size="lg" className="mb-2">
+                        <ChevronLeft />
+                    </Button>
+                </Link>
+                <div className='flex flex-col'>
+                    <h1 className="text-3xl font-bold text-gray-900">Enterprise Inquiry</h1>
+                    <p className="text-gray-600 mt-1">Tell us about your organization and we'll tailor a solution.</p>
+                </div>
+            </div>
             <div className="grid gap-6 md:grid-cols-3">
                 {/* Form Card */}
                 <Card className="md:col-span-2">
