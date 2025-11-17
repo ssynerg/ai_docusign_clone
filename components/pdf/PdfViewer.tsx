@@ -173,9 +173,6 @@ export default function PdfViewer({
     overlaysRef.current = overlays;
   }, [overlays]);
 
-
-  // Format an ISO date string "yyyy-mm-dd" to "MM/DD/YYYY" WITHOUT timezone conversion.
-  // Returns empty string if input is falsy.
   const formatIsoToMdY = (iso?: string) => {
     if (!iso) return "";
     const parts = iso.split("-");
@@ -249,12 +246,19 @@ export default function PdfViewer({
   const recordDelete = (item: OverlayItem) =>
     pushHistory({ id: item.id, prev: item, next: null });
 
-  const recordUpdate = (id: string, prev: OverlayItem, next: OverlayItem) =>
-    pushHistory({ id, prev, next });
+  const recordUpdate = useCallback(
+    (id: string, prev: OverlayItem, next: OverlayItem) => {
+      // if identical, don't record
+      const same = JSON.stringify(prev) === JSON.stringify(next);
+      if (same) return;
+      pushHistory({ id, prev, next });
+    },
+    [pushHistory]
+  );
 
-  /* ---------------------------------------------------------
-     UNDO / REDO
-  --------------------------------------------------------- */
+  // -------------------------
+  // Undo / Redo
+  // -------------------------
   const handleUndo = useCallback(() => {
     if (historyStack.length === 0) return;
     const last = historyStack[historyStack.length - 1];
@@ -330,9 +334,28 @@ export default function PdfViewer({
     return () => window.removeEventListener("keydown", handler);
   }, [handleUndo, handleRedo]);
 
-  /* ---------------------------------------------------------
-     CANVAS CLICK → ADD NEW ITEM
-  --------------------------------------------------------- */
+  // Map toolbar labels to internal overlay types
+  const TOOL_MAP: Record<string, OverlayItem["type"]> = {
+    "Text Box": "text",
+    Signature: "signature",
+    Date: "date",
+    Checkbox: "checkbox",
+    // Shape: "shape",
+    // Highlighter: "highlighter",
+    // Image: "image",
+  };
+
+  // Default width and height per tool type
+  const TOOL_SIZES: Record<OverlayItem["type"], { width: number; height: number }> = {
+    text: { width: 160, height: 48 },
+    signature: { width: 160, height: 48 },
+    date: { width: 120, height: 36 },
+    checkbox: { width: 24, height: 24 },
+  };
+
+  // -------------------------
+  // Add overlay on canvas click (single placement)
+  // -------------------------
   const handleCanvasClick = useCallback(
     (e: React.MouseEvent) => {
       if (!activeInsertTool) return;
@@ -344,20 +367,9 @@ export default function PdfViewer({
       const x = e.clientX - rect.left + target.scrollLeft;
       const y = e.clientY - rect.top + target.scrollTop;
 
-      let type: OverlayItem["type"] = "text";
-      if (activeInsertTool === "Text Box") type = "text";
-      else if (activeInsertTool === "Signature") type = "signature";
-      else if (activeInsertTool === "Date") type = "date";
-      else if (activeInsertTool === "Checkbox") type = "checkbox";
+      const type = TOOL_MAP[activeInsertTool] || "text";
 
-      let width = 160;
-      let height = 48;
-
-      // Smaller size for date boxes
-      if (type === "date") {
-        width = 120;
-        height = 36;
-      }
+      const { width, height } = TOOL_SIZES[type] || { width: 160, height: 48 };
 
       const newOverlay: OverlayItem = {
         id: genId(),
@@ -370,6 +382,8 @@ export default function PdfViewer({
         value:
           type === "date"
             ? new Date().toISOString().split("T")[0] // default: today
+            : type === "checkbox"
+            ? ""
             : "",
         isEditing: type === "text" || type === "date",
       };
@@ -391,30 +405,56 @@ export default function PdfViewer({
     []
   );
 
-  /* ---------------------------------------------------------
-     DRAGGING & RESIZING
-  --------------------------------------------------------- */
+  // cursor while insert tool is active
+  const cursorStyle =
+    activeInsertTool &&
+    (activeInsertTool === "Text Box" || activeInsertTool === "Signature")
+      ? "crosshair"
+      : "default";
+  
+  // track which overlay id is currently being dragged (true while dragging)
+  const draggingIdsRef = useRef<Set<string>>(new Set());
+  // track pointer down start coords for click-vs-drag detection per overlay
+  const pointerDownRef = useRef<Record<string, { x: number; y: number } | null>>({});
+  // track whether pointer moved (beyond threshold) since down for each overlay
+  const pointerMovedRef = useRef<Record<string, boolean>>({});
+
+  // -------------------------
+  // Rnd handlers: capture prev state on start, record on stop
+  // -------------------------
   const dragStartRef = useRef<Map<string, OverlayItem>>(new Map());
   const resizeStartRef = useRef<Map<string, OverlayItem>>(new Map());
 
   const handleDragStart = (id: string) => {
-    const found = overlaysRef.current.find((o) => o.id === id);
-    if (found) dragStartRef.current.set(id, { ...found });
+    const found = overlays.find((o) => o.id === id);
+    if (found) {
+      dragStartRef.current.set(id, { ...found });
+      // mark as dragging so click logic ignores toggles while dragging
+      draggingIdsRef.current.add(id);
+    }
   };
 
   const handleDragStop = (id: string, x: number, y: number) => {
     const prev = dragStartRef.current.get(id);
-    const now = overlaysRef.current.find((o) => o.id === id);
-    if (!prev || !now) return;
+    if (!prev) {
+      draggingIdsRef.current.delete(id);
+      return;
+    }
 
-    const next = { ...now, x, y };
+    const current = overlaysRef.current.find((o) => o.id === id);
+    const next = { ...(current || prev), x, y };
+    // pushHistory({ id, prev, next });
     recordUpdate(id, prev, next);
 
-    setOverlays((prev) =>
-      prev.map((o) => (o.id === id ? next : o))
-    );
+    setOverlays((prev) => {
+      const nextArr = prev.map((o) => (o.id === id ? next : o));
+      overlaysRef.current = nextArr;
+      return nextArr;
+    });
 
     dragStartRef.current.delete(id);
+    // clear dragging state shortly after drag stops
+    setTimeout(() => draggingIdsRef.current.delete(id), 0);
   };
 
   const handleResizeStart = (id: string) => {
@@ -430,23 +470,30 @@ export default function PdfViewer({
     y: number
   ) => {
     const prev = resizeStartRef.current.get(id);
-    const now = overlaysRef.current.find((o) => o.id === id);
-    if (!prev || !now) return;
 
-    const next = { ...now, width, height, x, y };
-    recordUpdate(id, prev, next);
+    // If checkbox -> force square (use max to avoid clipping content)
+    const itemNow = overlaysRef.current.find((o) => o.id === id);
+    if (itemNow?.type === "checkbox") {
+      const s = Math.max(width, height);
+      width = s;
+      height = s;
+    }
 
-    setOverlays((prev) =>
-      prev.map((o) => (o.id === id ? next : o))
+    setOverlays((prevArr) =>
+      prevArr.map((o) =>
+        o.id === id ? { ...o, width, height, x, y } : o
+      )
     );
-
+    const now = overlays.find((o) => o.id === id);
+    if (prev && now) recordUpdate(id, prev, { ...now, width, height, x, y } as OverlayItem);
     resizeStartRef.current.delete(id);
   };
 
-  /* ---------------------------------------------------------
-     TEXT EDITING
-  --------------------------------------------------------- */
-  const handleTextDoubleClick = (id: string) => {
+
+  // -------------------------
+  // Text editing: record prev snapshot on double-click, record update on blur
+  // -------------------------
+  const handleTextDoubleClick = useCallback((id: string) => {
     editStartSnapshotRef.current = { ...overlaysRef.current.find((o) => o.id === id)! };
 
     setOverlays((prev) =>
@@ -454,22 +501,32 @@ export default function PdfViewer({
         o.id === id ? { ...o, isEditing: true } : o
       )
     );
-  };
+  }, []);
 
   const handleTextBlur = (id: string) => {
+    // Get latest overlay state
     const after = overlaysRef.current.find((o) => o.id === id);
-    if (!after) return;
-
+    // End editing mode in UI
+    setOverlays((prev) =>
+      prev.map((o) => (o.id === id ? { ...o, isEditing: false } : o))
+    );
+    if (!after) {
+      editStartSnapshotRef.current = null;
+      return;
+    }
+    // Build a prev state that has empty text (guaranteed one-click-clear)
     const prevForTextClear: OverlayItem = { ...after, value: "" };
     const nextForText: OverlayItem = { ...after };
-
+    // If prev and next are identical (no visible change), do nothing
+    if (JSON.stringify(prevForTextClear) === JSON.stringify(nextForText)) {
+      editStartSnapshotRef.current = null;
+      return;
+    }
+    // // Remove any previous text-edit history entries for this overlay so we don't stack multiple text edits
+    // removeExistingTextEditHistoryForId(id);
+    // Push a single history entry that will revert to empty string on undo
     recordUpdate(id, prevForTextClear, nextForText);
-
-    setOverlays((prev) =>
-      prev.map((o) =>
-        o.id === id ? { ...o, isEditing: false } : o
-      )
-    );
+    editStartSnapshotRef.current = null;
   };
 
   const handleTextChange = (id: string, value: string) => {
@@ -493,16 +550,20 @@ export default function PdfViewer({
     });
   };
 
-  const cursorStyle =
-    activeInsertTool &&
-    (activeInsertTool === "Text Box" ||
-      activeInsertTool === "Signature")
-      ? "crosshair"
-      : "default";
+  // -------------------------
+  // Ghost preview color (dynamic per tool)
+  // -------------------------
+  const activeType = activeInsertTool ? TOOL_MAP[activeInsertTool] : undefined;
+  const toolColor = activeType ? TOOL_STYLES[activeType]?.color || "#999" : "#999";
+  const ghostBorder = `2px solid ${toolColor}80`; // semi-transparent border
+  const ghostBg = `${toolColor}0F`; // faint background fill
+  const ghostSize = activeType ? TOOL_SIZES[activeType] : undefined;
+  const ghostWidth = ghostSize?.width || 160;
+  const ghostHeight = ghostSize?.height || 48;
 
-  /* ---------------------------------------------------------
-     RENDER UI
-  --------------------------------------------------------- */
+  // -------------------------
+  // Render
+  // -------------------------
   return (
     <div className="flex flex-col w-full h-full min-w-0">
       {/* TOOLBAR */}
@@ -599,26 +660,10 @@ export default function PdfViewer({
               position: "absolute",
               left: mousePos.x,
               top: mousePos.y,
-              width:
-                activeInsertTool === "Date" ? 120 : 160,
-              height:
-                activeInsertTool === "Date" ? 36 : 48,
-              border:
-                activeInsertTool === "Text Box"
-                  ? "1px solid rgba(0,122,255,0.5)" // blue
-                  : activeInsertTool === "Signature"
-                  ? "2px solid rgba(255,174,0,0.5)" // orange
-                  : activeInsertTool === "Date"
-                  ? "2px solid rgba(20,180,140,0.5)" // teal for date
-                  : "2px solid rgba(200,200,200,0.5)",
-              backgroundColor:
-                activeInsertTool === "Text Box"
-                  ? "rgba(0,122,255,0.06)"
-                  : activeInsertTool === "Signature"
-                  ? "rgba(255,174,0,0.06)"
-                  : activeInsertTool === "Date"
-                  ? "rgba(20,180,140,0.06)"
-                  : "rgba(200,200,200,0.06)",
+              width: ghostWidth,
+              height: ghostHeight,
+              border: ghostBorder,
+              backgroundColor: ghostBg,
               pointerEvents: "none",
               zIndex: 9999,
               borderRadius: "4px",
@@ -631,53 +676,45 @@ export default function PdfViewer({
         {overlays.map((item) => (
           <Rnd
             key={item.id}
-            default={{
-              x: item.x,
-              y: item.y,
-              width: item.width,
-              height: item.height,
-            }}
-            bounds={pdfContentRef.current ?? undefined}
+            default={{ x: item.x, y: item.y, width: item.width, height: item.height }}
             className="group/overlay"
             style={{
               zIndex: item.zIndex,
               position: "absolute",
               backgroundColor: "transparent",
-              cursor: item.isEditing ? "text" : "move",
+              cursor: draggingIdsRef.current.has(item.id) ? "grabbing" : item.isEditing ? "text" : "move",
             }}
             onDragStart={() => handleDragStart(item.id)}
             onDragStop={(e, d) => handleDragStop(item.id, d.x, d.y)}
             onResizeStart={() => handleResizeStart(item.id)}
-            onResizeStop={(e, dir, ref, delta, pos) => {
-              const w = parseFloat(ref.style.width || `${item.width}`);
-              const h = parseFloat(ref.style.height || `${item.height}`);
-              handleResizeStop(item.id, w, h, pos.x, pos.y);
+            enableResizing={item.isEditing}
+            onResizeStop={(e, dir, ref, delta, position) => {
+              const width = parseFloat(ref.style.width || `${item.width}`);
+              const height = parseFloat(ref.style.height || `${item.height}`);
+              handleResizeStop(item.id, width, height, position.x, position.y);
             }}
             disableDragging={item.isEditing}
+            lockAspectRatio={item.type === "checkbox"}
+            minWidth={item.type === "checkbox" ? 16 : 20}
+            minHeight={item.type === "checkbox" ? 16 : 16}
           >
             <div
               className={`
-                relative w-full h-full border transition-colors duration-150
+                relative w-full h-full transition-all duration-150
                 ${
                   item.isEditing
-                    ? "border-solid"
-                    : "border-dashed"
-                }
-                ${
-                  item.value?.trim()
-                    ? "border-transparent"
-                    : ""
-                }
-                ${
-                  !item.isEditing && item.value?.trim()
-                    ? "group-hover/overlay:border-blue-400"
-                    : ""
+                    ? "border border-solid"
+                    : item.type === "checkbox"
+                    ? "border-none group-hover/overlay:border group-hover/overlay:border-dashed"
+                    : !item.value?.trim()
+                    ? "border border-dashed"
+                    : "border-none group-hover/overlay:border group-hover/overlay:border-dashed"
                 }
               `}
               style={{
-                borderColor:
-                  TOOL_STYLES[item.type]?.color || "#999",
+                borderColor: TOOL_STYLES[item.type]?.color || "#999",
                 cursor: item.isEditing ? "text" : "move",
+                transition: "border-color 0.15s ease",
               }}
             >
               {item.type === "text" ? (
@@ -724,7 +761,10 @@ export default function PdfViewer({
                   {item.isEditing ? (
                     <input
                       type="date"
-                      className="w-full h-full border border-blue-400 rounded px-1 text-xs"
+                      className="w-full h-full rounded px-1 text-xs"
+                      style={{
+                        border: `1px solid ${TOOL_STYLES[item.type]?.color || "#007aff"}`,
+                      }}
                       // keep the raw yyyy-mm-dd in the input value (browser expects that)
                       value={item.value || new Date().toISOString().split("T")[0]}
                       onChange={(e) => {
@@ -751,23 +791,87 @@ export default function PdfViewer({
                     </span>
                   )}
                 </div>
-              ) : (
+              ) : item.type === "checkbox" ? (
                 <div
-                  className="flex items-center justify-center text-gray-600 text-xs h-full select-none cursor-move"
-                  onClick={(e) => e.stopPropagation()}
+                  className="flex items-center justify-center h-full w-full select-none cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    // toggle allowed but not required; keep it simple
+                    if (!item.isEditing) {
+                      setOverlays((prev) =>
+                        prev.map((o) => (o.id === item.id ? { ...o, value: o.value === "checked" ? "" : "checked" } : o))
+                      );
+                    }
+                  }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    setOverlays((prev) =>
+                      prev.map((o) =>
+                        o.id === item.id ? { ...o, isEditing: true } : o
+                      )
+                    );
+                  }}
+                  onBlur={() => {
+                    setOverlays((prev) =>
+                      prev.map((o) =>
+                        o.id === item.id ? { ...o, isEditing: false } : o
+                      )
+                    );
+                  }}
+                  tabIndex={0}
                 >
-                  Checkbox
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      padding: 4,
+                      width: "100%",
+                      height: "100%",
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: Math.max(12, (item.width || 24) * 0.6),
+                        height: Math.max(12, (item.height || 24) * 0.6),
+                        minWidth: 12,
+                        minHeight: 12,
+                        border: "1px solid black",
+                        backgroundColor: "transparent", // transparent background always
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      {item.value === "checked" && (
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          style={{ width: 12, height: 12 }}
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="black"
+                          strokeWidth={3}
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M5 13l4 4L19 7"
+                          />
+                        </svg>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              )}
+              ) : null}
 
               {/* delete button */}
               {(item.type === "signature" ||
                 item.isEditing ||
-                !item.value?.trim()  && item.type !== "date") && (
+                (item.type !== "checkbox" && !item.value?.trim() && item.type !== "date")) && (
                 <button
                   type="button"
                   aria-label="Delete overlay"
-                  className="absolute -top-2 -right-2 w-5 h-5 flex items-center justify-center bg-red-500 text-white rounded-full text-[10px] font-bold shadow z-[9999] cursor-pointer hover:scale-110 transition-transform duration-100"
+                  className="absolute -top-2 -right-2 w-3 h-3 flex items-center justify-center bg-red-500 text-white rounded-full text-[10px] font-bold shadow z-[9999] cursor-pointer hover:scale-110 transition-transform duration-100"
                   onPointerDown={(e) => {
                     e.stopPropagation();
                     e.preventDefault();
