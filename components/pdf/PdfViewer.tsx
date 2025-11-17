@@ -10,9 +10,7 @@ import React, {
 import PdfPage from "@/components/pdf/PdfPage";
 import { usePdf } from "@/hooks/usePdf";
 import { Rnd } from "react-rnd";
-import {Type,Signature,CheckSquare,Calendar,Circle,Highlighter,Image,Undo,Redo,ZoomIn,ZoomOut,Save,Download,Printer,Maximize,} from "lucide-react";
 
-const icons: any = {Type,Signature,CheckSquare,Calendar,Circle,Highlighter,Image,Undo,Redo,ZoomIn,ZoomOut,Save,Download,Printer,Maximize,};
 
 import {
   Type,
