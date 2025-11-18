@@ -72,6 +72,7 @@ const TOOL_STYLES: Record<
   date: { color: "#14b48c", dashed: true },       // Teal
   signature: { color: "#ffae00" },                // Orange
   checkbox: { color: "#9b59b6", dashed: true },   // Purple
+  image: {color: "#5969b6ff", dashed: true},      // Red
 };
 
 function ToolButton({icon,label,onClick,group,activeTool,setActiveTool,
@@ -114,7 +115,7 @@ function ToolButton({icon,label,onClick,group,activeTool,setActiveTool,
 --------------------------------------------------------- */
 type OverlayItem = {
   id: string;
-  type: "text" | "signature" | "date" | "checkbox";
+  type: "text" | "signature" | "date" | "checkbox" | "image";
   x: number;
   y: number;
   width: number;
@@ -149,9 +150,53 @@ export default function PdfViewer({
   const [basePageWidth, setBasePageWidth] = useState<number | null>(null);
   const [activeInsertTool, setActiveInsertTool] = useState<string | null>(null);
   const [overlays, setOverlays] = useState<OverlayItem[]>([]);
-  const [mousePos, setMousePos] = useState<{ x: number; y: number } | null>(
-    null
-  );
+  const [mousePos, setMousePos] = useState<{ x: number; y: number } | null>(null);
+
+  // -------------------------
+  // Image management
+  // -------------------------
+  const [recentImages, setRecentImages] = useState<string[]>([
+    "/placeholder1.png",
+    "/placeholder2.png",
+    "/placeholder3.png",
+  ]); // placeholders for now
+
+  // -------------------------
+  // Image tool popover
+  // -------------------------
+  const [showImagePopover, setShowImagePopover] = useState(false);
+  const [popoverPosition, setPopoverPosition] = useState<{ top: number; left: number } | null>(null);
+  const imageButtonRef = useRef<HTMLButtonElement | null>(null);
+
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleUploadImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const imageUrl = ev.target?.result as string;
+      // add new image to recent list
+      setRecentImages((prev) => [imageUrl, ...prev.slice(0, 2)]);
+      // create overlay with this image
+      const newOverlay: OverlayItem = {
+        id: genId(),
+        type: "image",
+        x: 50,
+        y: 50,
+        width: 120,
+        height: 120,
+        zIndex: overlaysRef.current.length + 1,
+        value: imageUrl,
+        isEditing: false,
+      };
+      setOverlays((prev) => [...prev, newOverlay]);
+      recordCreate(newOverlay);
+    };
+    reader.readAsDataURL(file);
+  };
+
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const pdfContentRef = useRef<HTMLDivElement | null>(null);
@@ -167,6 +212,8 @@ export default function PdfViewer({
     new Map()
   );
   const editStartSnapshotRef = useRef<OverlayItem | null>(null);
+
+  const imagePopoverRef = useRef<HTMLDivElement | null>(null);
 
   const overlaysRef = useRef<OverlayItem[]>([]);
   useEffect(() => {
@@ -185,8 +232,7 @@ export default function PdfViewer({
   };
 
   // generate id
-  const genId = () =>
-    `ov-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const genId = () => `ov-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
   /* ---------------------------------------------------------
      PAGE WIDTH → FIT TO SCREEN
@@ -229,6 +275,29 @@ export default function PdfViewer({
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowImagePopover(false);
+    };
+    const handleClickOutside = (e: globalThis.MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        imageButtonRef.current &&
+        !imageButtonRef.current.contains(target) &&
+        !(target as HTMLElement).closest(".image-popover")
+      ) {
+        setShowImagePopover(false);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
 
   /* ---------------------------------------------------------
      HISTORY UTILITIES
@@ -342,7 +411,7 @@ export default function PdfViewer({
     Checkbox: "checkbox",
     // Shape: "shape",
     // Highlighter: "highlighter",
-    // Image: "image",
+    Image: "image",
   };
 
   // Default width and height per tool type
@@ -351,6 +420,7 @@ export default function PdfViewer({
     signature: { width: 160, height: 48 },
     date: { width: 120, height: 36 },
     checkbox: { width: 24, height: 24 },
+    image: {width: 150, height: 150}
   };
 
   // -------------------------
@@ -359,6 +429,11 @@ export default function PdfViewer({
   const handleCanvasClick = useCallback(
     (e: React.MouseEvent) => {
       if (!activeInsertTool) return;
+
+      if (activeInsertTool === "Image") {
+        openImagePicker();
+        return;
+      }
 
       const target = (pdfContentRef.current ||
         e.currentTarget) as HTMLElement;
@@ -561,6 +636,11 @@ export default function PdfViewer({
   const ghostWidth = ghostSize?.width || 160;
   const ghostHeight = ghostSize?.height || 48;
 
+  const [showImagePicker, setShowImagePicker] = useState(false);
+
+  const openImagePicker = () => setShowImagePicker(true);
+  const closeImagePicker = () => setShowImagePicker(false);
+
   // -------------------------
   // Render
   // -------------------------
@@ -569,16 +649,53 @@ export default function PdfViewer({
       {/* TOOLBAR */}
       <div className="flex flex-nowrap items-center justify-between gap-3 p-2 mb-2 bg-white sticky top-0 z-20">
         <div className="flex items-center gap-2">
-          {insertTools.map((tool) => (
-            <ToolButton
-              key={tool.label}
-              icon={tool.icon as keyof typeof icons}
-              label={tool.label}
-              group="insert"
-              activeTool={activeInsertTool}
-              setActiveTool={setActiveInsertTool}
-            />
-          ))}
+          {insertTools.map((tool) =>
+            tool.label === "Image" ? (
+              <button
+                key={tool.label}
+                ref={imageButtonRef}
+                onClick={(e) => {
+                  e.stopPropagation();
+
+                  const buttonRect = (e.currentTarget as HTMLButtonElement).getBoundingClientRect();
+
+                  setShowImagePopover((prev) => {
+                    const next = !prev;
+                    setActiveInsertTool(next ? "Image" : null);
+
+                    // Compute position relative to viewport
+                    if (next) {
+                      setPopoverPosition({
+                        top: buttonRect.bottom + 8,
+                        left: buttonRect.left + buttonRect.width / 2,
+                      });
+                    }
+                    return next;
+                  });
+                }}
+
+                className={`relative flex items-center justify-center w-8 h-8 rounded-md border transition-colors group ${
+                  activeInsertTool === "Image"
+                    ? "bg-blue-600 text-white border-blue-600"
+                    : "text-gray-700 border-gray-200 hover:bg-gray-100"
+                }`}
+                title=""
+              >
+                <Image size={16} />
+                <span className="absolute bottom-[-1.75rem] left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-black px-2 py-1 text-xs text-white opacity-0 pointer-events-none group-hover:opacity-100 transition">
+                  Image
+                </span>
+              </button>
+            ) : (
+              <ToolButton
+                key={tool.label}
+                icon={tool.icon as keyof typeof icons}
+                label={tool.label}
+                group="insert"
+                activeTool={activeInsertTool}
+                setActiveTool={setActiveInsertTool}
+              />
+            ))}
         </div>
 
         <div className="flex items-center gap-2">
@@ -613,6 +730,73 @@ export default function PdfViewer({
           <ToolButton icon="Printer" label="Print" />
         </div>
       </div>
+      
+      {/* IMAGE TOOL POPOVER */}
+      {showImagePopover && popoverPosition && (
+        <div
+          ref={imagePopoverRef}
+          className="absolute image-popover bg-white border border-gray-200 shadow-lg rounded-md p-3 w-64 z-[1000]"
+          style={{
+            top: popoverPosition.top,
+            left: popoverPosition.left,
+            transform: "translateX(-50%)", // ✅ centers using computed midpoint
+          }}
+        >
+          {/* Small arrow pointing up */}
+          <div
+            className="absolute w-3 h-3 bg-white border-l border-t border-gray-200 rotate-45"
+            style={{
+              top: "-6px",
+              left: "calc(50% - 6px)",
+            }}
+          ></div>
+
+          <h3 className="text-xs font-semibold mb-2">Select an image</h3>
+          <div className="grid grid-cols-3 gap-2 mb-3">
+            {recentImages.map((src, idx) => (
+              <button
+                key={idx}
+                className="border rounded hover:border-blue-500 overflow-hidden"
+                onClick={() => {
+                  const newOverlay: OverlayItem = {
+                    id: genId(),
+                    type: "image",
+                    x: 80,
+                    y: 80,
+                    width: 120,
+                    height: 120,
+                    zIndex: overlaysRef.current.length + 1,
+                    value: src,
+                    isEditing: false,
+                  };
+                  setOverlays((prev) => [...prev, newOverlay]);
+                  recordCreate(newOverlay);
+                  setShowImagePopover(false);
+                }}
+              >
+                <img
+                  src={src}
+                  alt="Recent"
+                  className="w-full h-16 object-cover"
+                />
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            className="w-full bg-blue-600 text-white py-1 rounded hover:bg-blue-700 text-xs"
+          >
+            Upload new image
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleUploadImage}
+          />
+        </div>
+      )}
 
       {/* CANVAS */}
       <div
@@ -705,6 +889,8 @@ export default function PdfViewer({
                   item.isEditing
                     ? "border border-solid"
                     : item.type === "checkbox"
+                    ? "border-none group-hover/overlay:border group-hover/overlay:border-dashed"
+                    : item.type === "image"
                     ? "border-none group-hover/overlay:border group-hover/overlay:border-dashed"
                     : !item.value?.trim()
                     ? "border border-dashed"
@@ -861,6 +1047,46 @@ export default function PdfViewer({
                       )}
                     </div>
                   </div>
+                </div>
+              ) : item.type === "image" ? (
+                <div
+                  className="w-full h-full relative"
+                  tabIndex={0}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    setOverlays((prev) =>
+                      prev.map((o) =>
+                        o.id === item.id ? { ...o, isEditing: true } : o
+                      )
+                    );
+                  }}
+                  onBlur={() => {
+                    // exit edit mode on blur (same behavior as text/date)
+                    setOverlays((prev) =>
+                      prev.map((o) =>
+                        o.id === item.id ? { ...o, isEditing: false } : o
+                      )
+                    );
+                  }}
+                >
+                  {item.value ? (
+                    <img
+                      src={item.value}
+                      alt="Overlay"
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "fill", // ✅ fills box naturally
+                        userSelect: "none",
+                        pointerEvents: "none",
+                      }}
+                      draggable={false}
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-gray-200 flex items-center justify-center text-gray-500 text-xs">
+                      No image
+                    </div>
+                  )}
                 </div>
               ) : null}
 
