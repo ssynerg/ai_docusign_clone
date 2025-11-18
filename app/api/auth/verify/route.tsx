@@ -6,6 +6,8 @@ import { authOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth";
 import bcrypt from "bcryptjs";
 
+const FAILED_ATTEMPTS_LIMIT = 5;
+
 export async function POST(request: Request) {
     const session = await getServerSession(authOptions);
     if (!session || !session.user?.email) {
@@ -40,6 +42,31 @@ export async function POST(request: Request) {
     const isCodeValid = await bcrypt.compare(code + session.user.email, verificationRecord.token);
 
     if (!isCodeValid) {
+        const attempts = (verificationRecord?.attempts || 0) + 1;
+        await prisma.verificationToken.update({
+            where: { id: verificationRecord.id },
+            data: { attempts },
+        });
+
+        if (attempts >= FAILED_ATTEMPTS_LIMIT) {
+            await prisma.verificationToken.update({
+                where: { id: verificationRecord.id },
+                data: { expires: new Date() },
+            });
+
+            await prisma.accountAuditLog.create({
+                data: {
+                    userId: session.user.id,
+                    event: "TOKEN_DEACTIVATED",
+                },
+            });
+
+            return NextResponse.json(
+                { error: "Too many failed attempts. Verification code has expired." },
+                { status: 400 }
+            );
+        }
+
         return NextResponse.json(
             { error: "Invalid verification code. Please try again." },
             { status: 400 }
@@ -56,6 +83,13 @@ export async function POST(request: Request) {
     await prisma.user.update({
         where: { id: session.user.id },
         data: { emailVerified: new Date() },
+    });
+
+    await prisma.accountAuditLog.create({
+        data: {
+            userId: session.user.id,
+            event: "VERIFIED",
+        },
     });
     
     return NextResponse.json({ message: "Email verified successfully" });
