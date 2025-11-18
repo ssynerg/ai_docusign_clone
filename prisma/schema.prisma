@@ -311,6 +311,7 @@ model AffiliatePayout {
 
 model EnterpriseRequests {
   id                 String               @id @default(cuid())
+  customerRequestId String?              @unique
   companyName        String
   contactName        String
   contactEmail       String
