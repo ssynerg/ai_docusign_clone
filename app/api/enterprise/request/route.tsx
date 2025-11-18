@@ -26,10 +26,8 @@ async function generateUniqueCustomerRequestId(): Promise<string> {
   const maxAttempts = 10;
 
   while (!isUnique && attempts < maxAttempts) {
-    // Generate a random 6-digit number (100000 to 999999)
     customerRequestId = Math.floor(100000 + Math.random() * 900000).toString();
 
-    // Check if it already exists
     const existing = await prisma.enterpriseRequests.findUnique({
       where: { customerRequestId },
     });
@@ -83,7 +81,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Generate unique 6-digit CustomerRequestId
     const customerRequestId = await generateUniqueCustomerRequestId();
 
     const entReq = await prisma.enterpriseRequests.create({

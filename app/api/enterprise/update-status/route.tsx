@@ -5,6 +5,10 @@ import { prisma } from "@/lib/db";
 import { UserRole, EnterpriseStatus, NotificationType } from "@prisma/client";
 import { createNotification } from "@/lib/notifications";
 import { sendEmail } from "@/lib/email";
+import {
+  renderEnterpriseRequestApproved,
+  renderEnterpriseRequestRejected,
+} from "@/lib/email-templates";
 
 export async function PATCH(request: NextRequest) {
   try {
@@ -96,7 +100,6 @@ export async function PATCH(request: NextRequest) {
           ? "Your enterprise contact request has been approved. Welcome aboard!"
           : "We regret to inform you that your enterprise contact request has been rejected. If you have any questions, please contact support.";
 
-      // Use a safe fallback if NotificationType.OTHER doesn’t exist
       const notifType =
         (NotificationType as any).OTHER || NotificationType.REMINDER;
 
@@ -107,20 +110,35 @@ export async function PATCH(request: NextRequest) {
         notifType
       );
 
-      // Email (non-blocking)
       try {
-        await sendEmail(
+        let emailTemplate: string;
+        const emailSubject = "Update on Your Enterprise Plan Request"; // Consistent subject for both
+
+        if (statusKey === EnterpriseStatus.APPROVED) {
+          emailTemplate = renderEnterpriseRequestApproved({
+            customerRequestId: existingRequest.customerRequestId || "N/A",
+            contactName: existingRequest.contactName,
+            companyName: existingRequest.companyName,
+            teamSizeRange: existingRequest.teamSize,
+            message: existingRequest.message || undefined,
+          });
+        } else {
+          emailTemplate = renderEnterpriseRequestRejected({
+            customerRequestId: existingRequest.customerRequestId || "N/A",
+            contactName: existingRequest.contactName,
+            companyName: existingRequest.companyName,
+            teamSizeRange: existingRequest.teamSize,
+            message: existingRequest.message || undefined,
+          });
+        }
+
+        const emailResult = await sendEmail(
           existingRequest.contactEmail,
-          title,
-          `
-          <div style="font-family: Arial, sans-serif; font-size:14px; color:#111;">
-            <p>Hi ${existingRequest.contactName || "there"},</p>
-            <p>${message}</p>
-          </div>
-        `
+          emailSubject,
+          emailTemplate
         );
       } catch (emailError) {
-        console.error("Failed to send email:", emailError);
+        console.error(`Failed to send ${statusKey} email:`, emailError);
       }
     }
 
