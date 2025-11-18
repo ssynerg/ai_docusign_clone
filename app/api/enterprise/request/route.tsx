@@ -2,14 +2,51 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { NotificationType, UserRole } from "@prisma/client";
+import { NotificationType } from "@prisma/client";
 import { createNotification } from "@/lib/notifications";
 import { sendEmail } from "@/lib/email";
+import {
+  renderEnterpriseRequestConfirmation,
+  renderEnterpriseRequestAdminNotification,
+} from "@/lib/email-templates";
 
 const ERROR_MESSAGE = "Enterprise licensing is only available for teams with 25 or more users.";
 const MIN_REQUIRED_TEAM_SIZE = 25;
 
 type ValidationResult = { valid: boolean; error?: string };
+
+/**
+ * Generates a unique 6-digit CustomerRequestId
+ * Retries if the generated ID already exists in the database
+ */
+async function generateUniqueCustomerRequestId(): Promise<string> {
+  let customerRequestId: string;
+  let isUnique = false;
+  let attempts = 0;
+  const maxAttempts = 10;
+
+  while (!isUnique && attempts < maxAttempts) {
+    // Generate a random 6-digit number (100000 to 999999)
+    customerRequestId = Math.floor(100000 + Math.random() * 900000).toString();
+
+    // Check if it already exists
+    const existing = await prisma.enterpriseRequests.findUnique({
+      where: { customerRequestId },
+    });
+
+    if (!existing) {
+      isUnique = true;
+    } else {
+      attempts++;
+    }
+  }
+
+  if (!isUnique) {
+    throw new Error("Failed to generate unique CustomerRequestId after multiple attempts");
+  }
+
+  return customerRequestId!;
+}
 
 function validateTeamSize(teamSizeRange: unknown): ValidationResult {
   if (teamSizeRange === null || teamSizeRange === undefined || teamSizeRange === "") {
@@ -46,8 +83,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Generate unique 6-digit CustomerRequestId
+    const customerRequestId = await generateUniqueCustomerRequestId();
+
     const entReq = await prisma.enterpriseRequests.create({
       data: {
+        customerRequestId,
         companyName,
         contactName,
         contactEmail: email,
@@ -97,28 +138,19 @@ export async function POST(request: NextRequest) {
     }
 
     try {
+      const confirmationEmailTemplate = renderEnterpriseRequestConfirmation({
+        customerRequestId: entReq.customerRequestId || customerRequestId,
+        contactName: contactName || "there",
+        companyName,
+        email,
+        teamSizeRange,
+        message,
+      });
+
       await sendEmail(
         email,
-        "We received your enterprise inquiry",
-        `
-        <div style="font-family: Arial, sans-serif; font-size:14px; color:#111;">
-          <p>Hi ${contactName || "there"},</p>
-          <p>Thanks for contacting us about enterprise access for <strong>${companyName}</strong>.</p>
-          <p>Our team will review your request and reach out shortly.</p>
-          <hr/>
-          <p>Submitted details:</p>
-          <ul>
-            <li>Company: ${companyName}</li>
-            <li>Contact: ${contactName}</li>
-            <li>Email: ${email}</li>
-            <li>Team size: ${teamSizeRange}</li>
-          </ul>
-          <p>Message:</p>
-          <blockquote style="border-left:4px solid #e5e7eb; margin:0; padding-left:12px; color:#444;">
-            ${message || "(no message)"}
-          </blockquote>
-        </div>
-      `
+        "Your Enterprise Request Has Been Received",
+        confirmationEmailTemplate
       );
     } catch (e) {
       console.error("Failed to send confirmation email:", e);
@@ -127,31 +159,19 @@ export async function POST(request: NextRequest) {
     // Send notification email to admin
     if (process.env.REPLY_EMAIL) {
       try {
+        const adminNotificationEmailTemplate = renderEnterpriseRequestAdminNotification({
+          customerRequestId: entReq.customerRequestId || customerRequestId,
+          companyName,
+          contactName,
+          email,
+          teamSizeRange,
+          message,
+        });
+
         await sendEmail(
           process.env.REPLY_EMAIL,
           "New Enterprise Contact Request",
-          `
-          <div style="font-family: Arial, sans-serif; font-size:14px; color:#111;">
-            <p>A new enterprise request was submitted.</p>
-            <ul>
-              <li>Company: ${companyName}</li>
-              <li>Contact: ${contactName}</li>
-              <li>Email: ${email}</li>
-              <li>Team size: ${teamSizeRange}</li>
-            </ul>
-            <p>Message:</p>
-            <blockquote style="border-left:4px solid #e5e7eb; margin:0; padding-left:12px; color:#444;">
-              ${message || "(no message)"}
-            </blockquote>
-            <p style="margin-top:12px;">
-              <a href="${
-                process.env.NEXTAUTH_URL ?? ""
-              }/admin/enterprises/requests" target="_blank">
-                View requests in admin
-              </a>
-            </p>
-          </div>
-        `
+          adminNotificationEmailTemplate
         );
         console.log("Admin notification email sent successfully to:", process.env.REPLY_EMAIL);
       } catch (e) {
