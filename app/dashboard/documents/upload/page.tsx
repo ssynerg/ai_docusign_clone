@@ -280,7 +280,7 @@ export default function UploadDocumentPage() {
                           <Button
                             type="button"
                             variant="ghost"
-                            onClick={() => setFile(null)}
+                            onClick={() => {setFile(null); setTitle("");}}
                           >
                             <X className="w-4 h-4" />
                           </Button>
