@@ -149,7 +149,7 @@ export function renderEnterpriseRequestAdminNotification(
                         <td style="border-radius:8px; background:linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); box-shadow:0 4px 6px -1px rgba(59,130,246,0.4);">
                           <a href="${redirectUrl}" target="_blank"
                             style="display:inline-block; padding:14px 32px; color:#ffffff; text-decoration:none; font-size:16px; font-weight:600; letter-spacing:0.3px;">
-                            🚀 Review Request
+                            Review Request
                           </a>
                         </td>
                       </tr>
