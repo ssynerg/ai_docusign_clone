@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Search, Plus, FileText, MoreVertical, Eye, Copy, Trash, View, ArrowUpFromDot, PencilRuler, ChevronLeft } from 'lucide-react';
+import { Search, Plus, FileText, MoreVertical, Eye, Copy, Trash, View, ArrowUpFromDot, PencilRuler, ChevronLeft, CopyIcon } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,6 +24,7 @@ export default function TemplatesPage() {
   
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(searchQuery);
+  const [invalidate, setInvalidate] = useState(false);
 
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 30;
@@ -40,8 +41,11 @@ export default function TemplatesPage() {
       setTemplates(data.templates);
       setTotalPages(data.pagination.totalPages);
     }
-    fetchTemplates();
-  }, [debouncedSearchQuery, currentPage]);
+    if (invalidate)
+      setInvalidate(false);
+    else
+      fetchTemplates();
+  }, [debouncedSearchQuery, currentPage, invalidate]);
 
   const handleDelete = async (id: string) => {
     if (!confirm('Are you sure you want to delete this template?')) return;
@@ -69,8 +73,18 @@ export default function TemplatesPage() {
     // Navigate to template use page
   };
 
-  const handleEdit = async (id: string) => {
-    // Navigate to template edit page
+  const handleCopy = async (id: string) => {
+    try {
+      await fetch(`/api/templates/${id}/copy`, {
+        method: 'POST',
+      });
+    } catch (error) {
+      console.error('Error copying template:', error);
+      alert('Failed to copy template');
+    }
+
+    setCurrentPage(1);
+    setInvalidate(true);
   };
 
   // Debounce search input
@@ -161,9 +175,9 @@ export default function TemplatesPage() {
                           <Eye className="w-4 h-4 mr-2" />
                           View
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleEdit(template.id)}>
-                          <PencilRuler className="w-4 h-4 mr-2" />
-                          Edit
+                        <DropdownMenuItem onClick={() => handleCopy(template.id)}>
+                          <CopyIcon className="w-4 h-4 mr-2" />
+                          Copy
                         </DropdownMenuItem>
                         <DropdownMenuItem className="text-red-600" onClick={() => handleDelete(template.id)}>
                           <Trash className="w-4 h-4 mr-2" />
