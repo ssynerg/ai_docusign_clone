@@ -13,3 +13,13 @@ export {
   type BaseEmailLayoutProps,
 } from './base-layout';
 
+export {
+  renderEnterpriseRequestApproved,
+  type EnterpriseRequestApprovedData,
+} from './enterprise-request-approved';
+
+export {
+  renderEnterpriseRequestRejected,
+  type EnterpriseRequestRejectedData,
+} from './enterprise-request-rejected';
+
