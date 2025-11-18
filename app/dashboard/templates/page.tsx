@@ -67,10 +67,13 @@ export default function TemplatesPage() {
 
   const handleView = async (id: string) => {
     // Navigate to template view page
+    router.push(`/dashboard/templates/${id}`);
   };
 
   const handleUse = async (id: string) => {
     // Navigate to template use page
+    // For now redirects to handleView
+    await handleView(id);
   };
 
   const handleCopy = async (id: string) => {
