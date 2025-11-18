@@ -1,107 +1,116 @@
 import { NextRequest, NextResponse } from "next/server";
-import { hash } from "bcryptjs";
+import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
-import { UserRole, SubscriptionTier, SubscriptionStatus } from "@prisma/client";
+import { UserRole, SubscriptionTier } from "@prisma/client";
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { email, password, firstName, lastName, companyName, referralCode } = body;
+    const { email, password, firstName, lastName, companyName, role = 'SENDER', referralCode } = body;
 
-    // Validation
-    if (!email || !password) {
+    if (!email || !password || !firstName || !lastName) {
       return NextResponse.json(
-        { message: "Email and password are required" },
+        { error: "Missing required fields" },
         { status: 400 }
       );
     }
 
     // Check if user already exists
     const existingUser = await prisma.user.findUnique({
-      where: { email },
+      where: { email }
     });
 
     if (existingUser) {
       return NextResponse.json(
-        { message: "User with this email already exists" },
-        { status: 409 }
+        { error: "User already exists" },
+        { status: 400 }
       );
     }
 
     // Hash password
-    const hashedPassword = await hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, 12);
 
-    // Extract domain from email
-    const emailDomain = email.split("@")[1];
-
-    // Check if email domain matches any enterprise account
-    const enterpriseAccount = await prisma.enterpriseAccount.findUnique({
-      where: { domain: emailDomain },
+    // Check if email domain matches any enterprise
+    const emailDomain = email.split('@')[1];
+    const enterprise = await prisma.enterpriseAccount.findUnique({
+      where: { domain: emailDomain, isActive: true }
     });
 
-    let referredBy = null;
+    // Check referral code
+    let referrerId = null;
     if (referralCode) {
-      referredBy = await prisma.user.findUnique({
-        where: { referralCode },
+      const referrer = await prisma.user.findUnique({
+        where: { referralCode }
       });
+      
+      if (referrer) {
+        referrerId = referrer.id;
+      }
     }
 
-    // Create user
+    // Determine subscription tier based on role and enterprise
+    let defaultTier: SubscriptionTier = 'FREE';
+    let trialDays = 7; // 7 days for BASIC tier
+    
+    if (enterprise) {
+      defaultTier = 'ENTERPRISE';
+      trialDays = 0; // No trial for enterprise users
+    } else if (role === 'ADMIN') {
+      defaultTier = 'ENTERPRISE';
+      trialDays = 0;
+    }
+
+    // Generate referral code for new user
+    const newReferralCode = `${email.split('@')[0]}_${Math.random().toString(36).substring(2, 8)}`.toUpperCase();
+
+    // Create user with subscription
     const user = await prisma.user.create({
       data: {
         email,
         password: hashedPassword,
         firstName,
         lastName,
-        name: `${firstName || ""} ${lastName || ""}`.trim() || email,
+        name: `${firstName} ${lastName}`,
         companyName,
-        role: UserRole.SENDER,
-        emailVerified: new Date(),
-        enterpriseId: enterpriseAccount?.id,
-        pricingOverride: !!enterpriseAccount, // Enterprise users don't get charged
-        referredById: referredBy?.id,
+        role: role as UserRole,
+        tier: defaultTier,
+        enterpriseId: enterprise?.id,
+        referredById: referrerId,
+        referralCode: newReferralCode,
+        subscription: {
+          create: {
+            tier: defaultTier,
+            status: trialDays > 0 ? 'TRIAL' : 'ACTIVE',
+            trialEndsAt: trialDays > 0 ? new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000) : null
+          }
+        }
       },
+      include: {
+        subscription: true,
+        enterprise: true
+      }
     });
 
-    // Calculate trial end date (7 days from now)
-    const trialEndsAt = new Date();
-    trialEndsAt.setDate(trialEndsAt.getDate() + 7);
+    // Remove password from response
+    const { password: _, ...userWithoutPassword } = user;
 
-    // Create subscription (with trial for Basic tier)
-    await prisma.subscription.create({
+    // Log account creation
+    await prisma.accountAuditLog.create({
       data: {
         userId: user.id,
-        tier: enterpriseAccount ? SubscriptionTier.ENTERPRISE : SubscriptionTier.BASIC,
-        status: enterpriseAccount ? SubscriptionStatus.ACTIVE : SubscriptionStatus.TRIAL,
-        trialEndsAt: enterpriseAccount ? null : trialEndsAt,
+        event: "REGISTERED",
       },
     });
 
-    // Update enterprise user count if applicable
-    if (enterpriseAccount) {
-      await prisma.enterpriseAccount.update({
-        where: { id: enterpriseAccount.id },
-        data: {
-          currentUserCount: { increment: 1 },
-        },
-      });
-    }
+    return NextResponse.json({
+      message: "User created successfully",
+      user: userWithoutPassword
+    });
 
-    return NextResponse.json(
-      {
-        message: "User created successfully",
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-        },
-      },
-      { status: 201 }
-    );
   } catch (error) {
     console.error("Signup error:", error);
     return NextResponse.json(
-      { message: "An error occurred during signup" },
+      { error: "Internal server error" },
       { status: 500 }
     );
   }

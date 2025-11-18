@@ -27,7 +27,22 @@ export const authOptions: NextAuthOptions = {
         if (!user || !user.password) throw new Error("User not found");
 
         const valid = await bcrypt.compare(credentials.password, user.password);
-        if (!valid) throw new Error("Invalid password");
+        if (!valid) {
+          await prisma.accountAuditLog.create({
+            data: {
+              userId: user.id,
+              event: "FAILED_LOG_IN",
+            },
+          });
+          throw new Error("Invalid password");
+        }
+
+        await prisma.accountAuditLog.create({
+          data: {
+            userId: user.id,
+            event: "LOGGED_IN",
+          },
+        });
 
         // Return exactly what NextAuth expects as a "User" object
         return {

@@ -48,6 +48,13 @@ export async function POST(request: Request) {
             data: { attempts },
         });
 
+        await prisma.accountAuditLog.create({
+            data: {
+                userId: session.user.id,
+                event: "FAILED_VERIFICATION",
+            },
+        });
+
         if (attempts >= FAILED_ATTEMPTS_LIMIT) {
             await prisma.verificationToken.update({
                 where: { id: verificationRecord.id },
