@@ -6,6 +6,8 @@ import { prisma } from "@/lib/db";
 interface EnterpriseInfoResponse {
 	id: string;
 	name: string;
+    seatCount: number;
+    active: boolean;
 	users: {
 		id: string;
 		name: string;
@@ -113,6 +115,8 @@ export async function GET() {
 	return NextResponse.json({
 		id: enterpriseAccount.id,
 		name: enterpriseAccount.name,
+        seatCount: enterpriseAccount.userLimit,
+        active: enterpriseAccount.isActive,
 		users: usersWithCounts,
 	});
 }
