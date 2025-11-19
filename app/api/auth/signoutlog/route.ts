@@ -1,6 +1,7 @@
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { AccountEvent } from "@prisma/client";
 
 export async function POST() {
     // Log sign out event
@@ -10,7 +11,7 @@ export async function POST() {
         await prisma.accountAuditLog.create({
             data: {
                 userId: session.user.id,
-                event: "LOGGED_OUT",
+                event: AccountEvent.LOGGED_OUT,
             },
         });
     }

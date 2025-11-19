@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
-import { UserRole, SubscriptionTier } from "@prisma/client";
+import { UserRole, SubscriptionTier, AccountEvent } from "@prisma/client";
 
 export async function POST(request: NextRequest) {
   try {
@@ -46,8 +46,7 @@ export async function POST(request: NextRequest) {
     ) {
       return NextResponse.json(
         {
-          error:
-            "Password must be at least 8 characters and include uppercase, lowercase, number, and special character",
+          error: "Password must be at least 8 characters and include uppercase, lowercase, number, and special character",
         },
         { status: 400 }
       );
@@ -67,15 +66,13 @@ export async function POST(request: NextRequest) {
 
     const hashedPassword = await bcrypt.hash(password, 12);
 
-    // Enterprise domain check using your REAL composite unique constraint
+    // Enterprise domain check
     const emailDomain = email.split("@")[1];
 
-    const enterprise = await prisma.enterpriseAccount.findUnique({
+    const enterprise = await prisma.enterpriseAccount.findFirst({
       where: {
-        domain_isActive: {
-          domain: emailDomain,
-          isActive: true,
-        },
+        domain: emailDomain,
+        isActive: true,
       },
     });
 
@@ -149,7 +146,7 @@ export async function POST(request: NextRequest) {
     await prisma.accountAuditLog.create({
       data: {
         userId: user.id,
-        event: "REGISTERED",
+        event: AccountEvent.REGISTERED,
       },
     });
 

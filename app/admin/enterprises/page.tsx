@@ -31,7 +31,7 @@ export default async function EnterprisesPage() {
     orderBy: { createdAt: 'desc' },
   });
 
-  const serializedEnterprises = enterpriseRequests.map((request) => {
+  const serializedEnterprises = enterpriseRequests.map((request: any) => {
     const userLimit = parseInt(request.teamSize, 10) || 0;
     
     return {
