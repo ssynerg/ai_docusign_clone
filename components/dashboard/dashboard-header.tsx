@@ -123,9 +123,11 @@ export function DashboardHeader({ updateSearchQuery, user, onMenuClick }: Dashbo
               </DropdownMenuItem>
 
               <DropdownMenuSeparator />
-
-              <DropdownMenuItem
-                onClick={() => signOut({ callbackUrl: '/' })}
+              <DropdownMenuItem 
+                onClick={async () => {
+                  await fetch('/api/auth/signoutlog', { method: 'POST' });
+                  signOut({ callbackUrl: '/' });
+                }}
                 className="text-red-600 focus:text-red-600"
               >
                 <LogOut className="mr-2 h-4 w-4" />

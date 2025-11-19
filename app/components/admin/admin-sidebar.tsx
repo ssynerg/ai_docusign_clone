@@ -81,7 +81,10 @@ export default function AdminSidebar() {
           <span className="font-medium">User Dashboard</span>
         </Link>
         <button
-          onClick={() => signOut({ callbackUrl: '/' })}
+          onClick={async () => {
+            await fetch('/api/auth/signoutlog', { method: 'POST' });
+            signOut({ callbackUrl: '/' });
+          }}
           className="w-full flex items-center px-4 py-3 text-muted-foreground hover:bg-muted hover:text-foreground rounded-lg transition-colors"
         >
           <LogOut className="h-5 w-5 mr-3" />

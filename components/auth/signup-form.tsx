@@ -40,11 +40,36 @@ export function SignupForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Validate form data here
+    if (!formData.email || !formData.password || !formData.firstName || !formData.lastName) {
+      setError('Please fill in all required fields');
+      return;
+    }
+
+    if (!formData.companyName) {
+      setFormData(prev => ({ ...prev, companyName: 'Individual' }));
+    }
+
+    if (formData.firstName.match(/[^a-zA-Z'-]/) || formData.lastName.match(/[^a-zA-Z'-]/)) {
+      setError('Name contains invalid characters');
+      return;
+    }
+
+    if (!formData.email.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)) {
+      setError('Please enter a valid email address');
+      return;
+    }
+
+    if (formData.password.length < 8 || !/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&()^$#.,<>])[A-Za-z\d@$!%*?&()^$#.,<>]/.test(formData.password)) {
+      setError('Password must be at least 8 characters and include uppercase, lowercase, number, and special character');
+      return;
+    }
+
     setIsLoading(true);
     setError('');
 
     try {
-      const response = await fetch('/api/signup', {
+      const response = await fetch('/api/auth/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData)
@@ -68,10 +93,10 @@ export function SignupForm() {
         setError('Account created but login failed. Please try signing in.');
       } else {
         toast({
-          title: 'Account created successfully!',
-          description: 'Welcome to DocuSign AI. Your free trial has started.',
+          title: 'Account created successfully, but you need to verify your email.',
+          description: 'Please check your email for a verification code and input it above to verify your account and get started.',
         });
-        router.replace('/dashboard');
+        router.replace('/auth/verify?email=' + encodeURIComponent(formData.email));
       }
     } catch (error) {
       setError('An unexpected error occurred');
@@ -187,7 +212,7 @@ export function SignupForm() {
             placeholder="Create a strong password"
             required
             disabled={isLoading}
-            minLength={6}
+            minLength={8}
           />
           <Button
             type="button"

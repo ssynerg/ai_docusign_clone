@@ -36,11 +36,25 @@ model Session {
 }
 
 model VerificationToken {
-  identifier String
-  token      String   @unique
-  expires    DateTime
+  id       String   @id @default(cuid())
+  userId   String
+  token    String   @unique
+  expires  DateTime
+  attempts Int      @default(0)
+  used     Boolean  @default(false)
+  user     User     @relation(fields: [userId], references: [id])
 
-  @@unique([identifier, token])
+  @@unique([id, token])
+}
+
+model AccountAuditLog {
+  id        String       @id @default(cuid())
+  userId    String
+  event     AccountEvent
+  timestamp DateTime     @default(now())
+  user      User         @relation(fields: [userId], references: [id])
+
+  @@map("account_audit_log")
 }
 
 model User {
@@ -86,6 +100,8 @@ model User {
   referrals          User[]               @relation("Referrals")
   EnterpriseRequests EnterpriseRequests[]
   EnterpriseAuditLog EnterpriseAuditLog[]
+  VerificationToken  VerificationToken[]
+  AccountAuditLog    AccountAuditLog[]
 
   @@map("users")
 }
@@ -451,4 +467,14 @@ enum EnterpriseStatus {
   APPROVED
   REJECTED
   ACTIVATED
+}
+
+enum AccountEvent {
+  LOGGED_IN
+  LOGGED_OUT
+  REGISTERED
+  VERIFIED
+  FAILED_LOG_IN
+  FAILED_VERIFICATION
+  TOKEN_DEACTIVATED
 }
