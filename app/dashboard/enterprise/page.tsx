@@ -17,7 +17,8 @@ import {
 	AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
-import { UserCog, UserPlus } from "lucide-react";
+import { ChevronLeft, UserCog, UserPlus } from "lucide-react";
+import Link from "next/link";
 
 interface EnterpriseInfoResponse {
 	id: string;
@@ -141,15 +142,25 @@ export default function EnterpriseDashboardPage() {
 	return (
 		<div className="p-6 space-y-6">
 			{/* Header */}
-			<div className="flex flex-col gap-4">
-				<div className="flex items-center justify-between">
-					<div>
-						<h1 className="text-2xl font-bold">
-							{enterpriseInfo?.name || "Enterprise Dashboard"}
-						</h1>
-						<p className="text-sm text-muted-foreground">
-							Organization overview and user activity
-						</p>
+			<div className="flex items-center space-x-4">
+				<Link href="/dashboard">
+					<Button variant="ghost" size="lg" className="mb-2">
+						<ChevronLeft />
+					</Button>
+				</Link>
+				<div className="flex justify-between items-center w-full">
+					<div className="flex flex-col gap-4">
+						<div className="flex items-center justify-between">
+							<div>
+								<h1 className="text-2xl font-bold">
+									{enterpriseInfo?.name ||
+										"Enterprise Dashboard"}
+								</h1>
+								<p className="text-sm text-muted-foreground">
+									Organization overview and user activity
+								</p>
+							</div>
+						</div>
 					</div>
 					<Badge
 						className={
@@ -162,31 +173,31 @@ export default function EnterpriseDashboardPage() {
 						{enterpriseInfo?.active ? "Active" : "Inactive"}
 					</Badge>
 				</div>
-				{/* High-level stats */}
-				<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-					<StatCard
-						label="Total Documents"
-						value={aggregate.total}
-						className="bg-gradient-to-br from-slate-900 to-slate-700"
-					/>
-					<StatCard
-						label="Documents Sent"
-						value={aggregate.sent}
-						className="bg-gradient-to-br from-blue-700 to-blue-500"
-					/>
-					<StatCard
-						label="Seats Used"
-						value={`${enterpriseInfo?.users.length || 0} / ${
-							enterpriseInfo?.seatCount || 0
-						}`}
-						className="bg-gradient-to-br from-purple-700 to-purple-500"
-					/>
-					<StatCard
-						label="Completed"
-						value={aggregate.completed}
-						className="bg-gradient-to-br from-emerald-600 to-emerald-400"
-					/>
-				</div>
+			</div>
+			{/* High-level stats */}
+			<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+				<StatCard
+					label="Total Documents"
+					value={aggregate.total}
+					className="bg-gradient-to-br from-slate-900 to-slate-700"
+				/>
+				<StatCard
+					label="Documents Sent"
+					value={aggregate.sent}
+					className="bg-gradient-to-br from-blue-700 to-blue-500"
+				/>
+				<StatCard
+					label="Seats Used"
+					value={`${enterpriseInfo?.users.length || 0} / ${
+						enterpriseInfo?.seatCount || 0
+					}`}
+					className="bg-gradient-to-br from-purple-700 to-purple-500"
+				/>
+				<StatCard
+					label="Completed"
+					value={aggregate.completed}
+					className="bg-gradient-to-br from-emerald-600 to-emerald-400"
+				/>
 			</div>
 
 			{/* Actions & Search */}
@@ -495,9 +506,10 @@ function addUserModal({
 }
 
 function RemoveUserModal({
-	user, removeUser
+	user,
+	removeUser,
 }: {
-	user: { id: string; email: string; name: string, isAdmin: boolean };
+	user: { id: string; email: string; name: string; isAdmin: boolean };
 	removeUser: (userId: string) => void;
 }) {
 	const [removeOpen, setRemoveOpen] = useState(false);
@@ -531,9 +543,7 @@ function RemoveUserModal({
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>
-					<AlertDialogCancel>
-						Cancel
-					</AlertDialogCancel>
+					<AlertDialogCancel>Cancel</AlertDialogCancel>
 					<AlertDialogAction
 						onClick={async () => {
 							removeUser(user.id);

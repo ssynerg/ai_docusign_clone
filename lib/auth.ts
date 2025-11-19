@@ -52,6 +52,10 @@ export const authOptions: NextAuthOptions = {
           };
         }
 
+        // Compute enterprise membership and admin status
+        const enterpriseId = user.enterpriseId ?? null;
+        const isEnterpriseAdmin = Boolean(user.enterprise && user.enterprise.administratorId === user.id);
+
         // Return exactly what NextAuth expects as a "User" object
         return {
           id: user.id,
@@ -59,6 +63,8 @@ export const authOptions: NextAuthOptions = {
           name: user.name || null,
           role: user.role as UserRole,
           subscription,
+          enterpriseId,
+          isEnterpriseAdmin,
         };
       },
     }),
@@ -73,6 +79,9 @@ export const authOptions: NextAuthOptions = {
         token.email = user.email;
         token.role = user.role;
         token.subscription = user.subscription;
+        // propagate enterprise info
+        ;(token as any).enterpriseId = (user as any).enterpriseId ?? null;
+        ;(token as any).isEnterpriseAdmin = (user as any).isEnterpriseAdmin ?? false;
 
         // Always issue a fresh JWT
         token.accessToken = jwt.sign(
@@ -96,6 +105,8 @@ export const authOptions: NextAuthOptions = {
           name: session.user?.name || null,
           role: token.role as UserRole,
           subscription: token.subscription as any,
+          enterpriseId: (token as any).enterpriseId ?? null,
+          isEnterpriseAdmin: (token as any).isEnterpriseAdmin ?? false,
         };
         session.accessToken = token.accessToken as string;
       }
