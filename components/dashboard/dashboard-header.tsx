@@ -32,7 +32,7 @@ export function DashboardHeader({ updateSearchQuery, user, onMenuClick }: Dashbo
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [searchQuery]);
+  }, [searchQuery, updateSearchQuery]);
 
   const getSubscriptionBadge = (subscription: any) => {
     if (!subscription) return null;
@@ -70,18 +70,9 @@ export function DashboardHeader({ updateSearchQuery, user, onMenuClick }: Dashbo
       <div className="flex items-center justify-between w-full">
         {/* LEFT SIDE */}
         <div className="flex items-center space-x-4">
-<<<<<<< Updated upstream
           {/* Sidebar Trigger */}
           <Button variant="ghost" size="sm" onClick={onMenuClick} className="p-2">
             <Menu className="w-5 h-5" />
-=======
-          <Button
-            variant="ghost"
-            size="sm"
-            // onClick={onMenuClick}
-            className=""
-          >
->>>>>>> Stashed changes
           </Button>
 
           {/* Search Bar */}
@@ -144,9 +135,6 @@ export function DashboardHeader({ updateSearchQuery, user, onMenuClick }: Dashbo
           </DropdownMenu>
         </div>
       </div>
-    </div>
-    </div>
-    </div>
     </header>
   );
 }
