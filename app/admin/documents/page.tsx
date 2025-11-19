@@ -2,6 +2,8 @@ import { prisma } from '@/lib/db';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FileText, CheckCircle, Clock, XCircle } from 'lucide-react';
 
+export const dynamic = 'force-dynamic';
+
 type DocumentStatusCount = {
   status: string;
   _count: { _all: number } | number;

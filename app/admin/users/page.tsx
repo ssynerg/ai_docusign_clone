@@ -2,6 +2,8 @@ import { Card } from '@/components/ui/card';
 import { prisma } from '@/lib/db';
 import UserManagementTable from '@/components/admin/user-management-table';
 
+export const dynamic = 'force-dynamic';
+
 export default async function UsersPage() {
   const users = await prisma.user.findMany({
     include: {

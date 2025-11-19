@@ -6,6 +6,8 @@ import { NotepadText, Plus } from 'lucide-react';
 import Link from 'next/link';
 import ActiveEnterprisesTable from '@/components/admin/active-enterprises-table';
 
+export const dynamic = 'force-dynamic';
+
 export default async function EnterprisesPage() {
 
   const pendingRequests = await prisma.enterpriseRequests.count({
