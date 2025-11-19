@@ -1,0 +1,71 @@
+name: Deploy to IONOS Plesk
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Build application
+        run: npm run build
+        env:
+          NODE_ENV: production
+
+      - name: Deploy to Plesk via SFTP
+        uses: SamKirkland/FTP-Deploy-Action@4.3.0
+        with:
+          server: ${{ secrets.IONOS_SFTP_HOST }}
+          username: ${{ secrets.IONOS_SFTP_USER }}
+          password: ${{ secrets.IONOS_SFTP_PASS }}
+          port: ${{ secrets.IONOS_SFTP_PORT || 22 }}
+          # This should be your Plesk document root path
+          # Example: /var/www/vhosts/yourdomain.com/httpdocs/
+          local-dir: ./
+          server-dir: ${{ secrets.IONOS_SFTP_DIR }}
+          exclude: |
+            **/.git*
+            **/.github*
+            **/node_modules/**
+            **/.next/cache/**
+            **/*.md
+            **/.env.local
+            **/.env.development
+            **/.env
+            **/scripts/**
+            **/workers/**
+            **/types/**
+            **/*.log
+            **/.DS_Store
+            **/Thumbs.db
+            **/yarn.lock
+            **/package-lock.json
+            **/ecosystem.config.js
+            **/fix-routes.sh
+
+      # Note: After deployment, you'll need to:
+      # 1. SSH into server and run: npm ci --production
+      # 2. Generate Prisma client: npx prisma generate
+      # 3. Run migrations: npx prisma migrate deploy
+      # 4. Set up PM2 or process manager
+      # 5. Configure environment variables in Plesk
+
