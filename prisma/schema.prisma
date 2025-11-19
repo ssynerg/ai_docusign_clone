@@ -80,7 +80,8 @@ model User {
   notifications      Notification[]
   subscription       Subscription?
   templates          Template[]
-  enterprise         EnterpriseAccount?   @relation(fields: [enterpriseId], references: [id])
+  enterprise         EnterpriseAccount?   @relation("EnterpriseMembers", fields: [enterpriseId], references: [id])
+  administratorOf    EnterpriseAccount?   @relation("EnterpriseAdmin")
   referredBy         User?                @relation("Referrals", fields: [referredById], references: [id])
   referrals          User[]               @relation("Referrals")
   EnterpriseRequests EnterpriseRequests[]
@@ -257,7 +258,8 @@ model EnterpriseAccount {
   contactEmail      String
   contactName       String
   contactPhone      String?
-  userLimit         Int       @default(10)
+  administratorId   String?   @unique
+  userLimit         Int       @default(25)
   currentUserCount  Int       @default(0)
   contractStartDate DateTime?
   contractEndDate   DateTime?
@@ -266,7 +268,8 @@ model EnterpriseAccount {
   customPricing     String?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
-  users             User[]
+  users             User[]    @relation("EnterpriseMembers")
+  administrator     User?     @relation("EnterpriseAdmin", fields: [administratorId], references: [id])
 
   @@map("enterprise_accounts")
 }
