@@ -54,10 +54,8 @@ model User {
   lastName           String?
   companyName        String?
   role               UserRole             @default(SENDER)
-  tier               String?
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
-  stripeCustomerId   String?              @unique
   documentsThisMonth Int                  @default(0)
   signersThisMonth   Int                  @default(0)
   lastResetDate      DateTime             @default(now())
@@ -97,6 +95,7 @@ model Subscription {
   status               SubscriptionStatus @default(TRIAL)
   stripeSubscriptionId String?            @unique
   stripePriceId        String?
+  enterprise           EnterpriseAccount?
   currentPeriodStart   DateTime?
   currentPeriodEnd     DateTime?
   cancelAtPeriodEnd    Boolean            @default(false)
@@ -252,26 +251,46 @@ model Notification {
 }
 
 model EnterpriseAccount {
-  id                String    @id @default(cuid())
+  id                String                 @id @default(cuid())
   name              String
-  domain            String    @unique
+  domain            String                 @unique
   contactEmail      String
   contactName       String
   contactPhone      String?
-  administratorId   String?   @unique
-  userLimit         Int       @default(25)
-  currentUserCount  Int       @default(0)
+  administratorId   String?                @unique
+  userLimit         Int                    @default(25)
+  currentUserCount  Int                    @default(0)
   contractStartDate DateTime?
   contractEndDate   DateTime?
-  isActive          Boolean   @default(true)
+  isActive          Boolean                @default(true)
   notes             String?
   customPricing     String?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
-  users             User[]    @relation("EnterpriseMembers")
-  administrator     User?     @relation("EnterpriseAdmin", fields: [administratorId], references: [id])
+  subscriptionId    String?                @unique
+  subscription      Subscription?          @relation(fields: [subscriptionId], references: [id])
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  users             User[]                 @relation("EnterpriseMembers")
+  administrator     User?                  @relation("EnterpriseAdmin", fields: [administratorId], references: [id])
+  invitations       EnterpriseInvitation[]
 
   @@map("enterprise_accounts")
+}
+
+model EnterpriseInvitation {
+  id           String            @id @default(cuid())
+  token        String            @unique
+  email        String
+  enterpriseId String
+  invitedBy    String
+  expiresAt    DateTime
+  usedAt       DateTime?
+  userId       String?
+  createdAt    DateTime          @default(now())
+  enterprise   EnterpriseAccount @relation(fields: [enterpriseId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([email, enterpriseId])
+  @@map("enterprise_invitations")
 }
 
 model AffiliateEarning {

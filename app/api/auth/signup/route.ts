@@ -6,7 +6,7 @@ import { UserRole, SubscriptionTier, SubscriptionStatus } from "@prisma/client";
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { email, password, firstName, lastName, companyName, referralCode } = body;
+    const { email, password, firstName, lastName, companyName, referralCode, invitationToken } = body;
 
     // Validation
     if (!email || !password) {
@@ -28,16 +28,61 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Check for invitation token
+    let invitation = null;
+    if (invitationToken) {
+      invitation = await prisma.enterpriseInvitation.findUnique({
+        where: { 
+          token: invitationToken,
+        },
+        include: {
+          enterprise: true,
+        },
+      });
+
+      // Validate invitation
+      if (!invitation) {
+        return NextResponse.json(
+          { message: "Invalid invitation token" },
+          { status: 400 }
+        );
+      }
+
+      if (invitation.usedAt) {
+        return NextResponse.json(
+          { message: "This invitation has already been used" },
+          { status: 400 }
+        );
+      }
+
+      if (invitation.expiresAt < new Date()) {
+        return NextResponse.json(
+          { message: "This invitation has expired" },
+          { status: 400 }
+        );
+      }
+
+      if (invitation.email.toLowerCase() !== email.toLowerCase()) {
+        return NextResponse.json(
+          { message: "This invitation was sent to a different email address" },
+          { status: 400 }
+        );
+      }
+    }
+
     // Hash password
     const hashedPassword = await hash(password, 10);
 
     // Extract domain from email
     const emailDomain = email.split("@")[1];
 
-    // Check if email domain matches any enterprise account
-    const enterpriseAccount = await prisma.enterpriseAccount.findUnique({
-      where: { domain: emailDomain },
-    });
+    // Check if email domain matches any enterprise account (if no invitation)
+    let enterpriseAccount = invitation?.enterprise || null;
+    if (!enterpriseAccount) {
+      enterpriseAccount = await prisma.enterpriseAccount.findUnique({
+        where: { domain: emailDomain },
+      });
+    }
 
     let referredBy = null;
     if (referralCode) {
@@ -83,6 +128,17 @@ export async function POST(request: NextRequest) {
         where: { id: enterpriseAccount.id },
         data: {
           currentUserCount: { increment: 1 },
+        },
+      });
+    }
+
+    // Mark invitation as used if applicable
+    if (invitation) {
+      await prisma.enterpriseInvitation.update({
+        where: { id: invitation.id },
+        data: {
+          usedAt: new Date(),
+          userId: user.id,
         },
       });
     }
