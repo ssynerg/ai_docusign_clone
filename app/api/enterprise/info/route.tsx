@@ -43,19 +43,16 @@ export async function GET() {
 		include: { administratorOf: true },
 	});
 
-	console.log("Fetched user for enterprise info:", user);
 	if (!user) {
 		return NextResponse.json({ error: "User not found" }, { status: 404 });
 	}
 
-	console.log("User's administratorOf:", user.administratorOf);
 	if (!user.administratorOf) {
 		return NextResponse.json(
 			{ error: "No enterprise account found" },
 			{ status: 404 }
 		);
 	}
-	console.log("Enterprise account found:", user.administratorOf);
 
 	const enterpriseAccount = user.administratorOf;
 
