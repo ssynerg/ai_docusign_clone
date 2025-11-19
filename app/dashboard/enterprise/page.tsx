@@ -4,6 +4,19 @@ import { useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+	AlertDialog,
+	AlertDialogTrigger,
+	AlertDialogContent,
+	AlertDialogHeader,
+	AlertDialogTitle,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogCancel,
+	AlertDialogAction,
+} from "@/components/ui/alert-dialog";
+import { useToast } from "@/hooks/use-toast";
 import { UserCog, UserPlus } from "lucide-react";
 
 interface EnterpriseInfoResponse {
@@ -37,6 +50,10 @@ export default function EnterpriseDashboardPage() {
 	const [enterpriseInfo, setEnterpriseInfo] = useState<EnterpriseInfoResponse | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [search, setSearch] = useState("");
+	const [inviteOpen, setInviteOpen] = useState(false);
+	const [inviteEmail, setInviteEmail] = useState("");
+	const [inviteLoading, setInviteLoading] = useState(false);
+	const { toast } = useToast();
 	const session = useSession();
 
 	useEffect(() => {
@@ -107,7 +124,67 @@ export default function EnterpriseDashboardPage() {
 					className="flex-grow rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
 				/>
 				<span className="text-xs text-muted-foreground ml-auto hidden sm:block">{filteredUsers.length} of {enterpriseInfo?.users.length || 0} users</span>
-				<Button size="sm" variant="outline"><UserPlus className="inline sm:hidden" /><span className="hidden sm:inline">Add User</span></Button>
+				<AlertDialog open={inviteOpen} onOpenChange={(o) => { setInviteOpen(o); if(!o){ setInviteEmail(""); } }}>
+					<AlertDialogTrigger asChild>
+						<Button size="sm" variant="outline"><UserPlus className="inline sm:hidden" /><span className="hidden sm:inline">Add User</span></Button>
+					</AlertDialogTrigger>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>Invite User to Enterprise</AlertDialogTitle>
+							<AlertDialogDescription>Enter the email address of the person you want to invite. If they already have an account they will be added immediately. Otherwise they will receive an invitation email.</AlertDialogDescription>
+						</AlertDialogHeader>
+						<div className="space-y-3">
+							<label className="text-sm font-medium flex flex-col gap-1">
+								<span>Email</span>
+								<Input
+									placeholder="person@example.com"
+									type="email"
+									value={inviteEmail}
+									onChange={(e) => setInviteEmail(e.target.value)}
+									disabled={inviteLoading}
+								/>
+							</label>
+						</div>
+						<AlertDialogFooter>
+							<AlertDialogCancel disabled={inviteLoading}>Cancel</AlertDialogCancel>
+							<AlertDialogAction
+								onClick={async () => {
+									if (!inviteEmail || !inviteEmail.includes("@")) {
+										toast({ title: "Invalid email", description: "Please enter a valid email address." });
+										return;
+									}
+									setInviteLoading(true);
+									try {
+										const res = await fetch("/api/enterprise/usermanagement/add", {
+											method: "PUT",
+											headers: { "Content-Type": "application/json" },
+											body: JSON.stringify({ email: inviteEmail.trim() }),
+										});
+										const data = await res.json();
+										if (res.ok) {
+											toast({ title: "Invitation Sent", description: data.message || "User processed." });
+											// Refresh enterprise info
+											fetch("/api/enterprise/info")
+												.then(r => r.json())
+												.then(d => setEnterpriseInfo(d))
+												.catch(err => console.error(err));
+											setInviteOpen(false);
+										} else {
+											toast({ title: "Error", description: data.error || data.message || "Failed to invite user." });
+										}
+									} catch (e) {
+										toast({ title: "Network Error", description: "Could not reach server." });
+									} finally {
+										setInviteLoading(false);
+									}
+								}}
+								disabled={inviteLoading}
+							>
+								{inviteLoading ? "Processing..." : "Send Invitation"}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
 			</div>
 
 			{/* Users Table */}

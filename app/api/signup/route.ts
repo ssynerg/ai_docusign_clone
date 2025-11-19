@@ -40,6 +40,8 @@ export async function POST(request: NextRequest) {
 
       if (invitation && !invitation.usedAt && invitation.expiresAt > new Date()) {
         enterpriseAccount = invitation.enterprise;
+      } else {
+        console.warn("Invalid or expired invitation token");
       }
     } else {
       // Check if email domain matches any enterprise
@@ -77,26 +79,34 @@ export async function POST(request: NextRequest) {
         enterpriseId: enterpriseAccount?.id,
         referredById: referrerId,
         referralCode: newReferralCode,
-      },
-      include: {
-        subscription: true,
-        enterprise: true
       }
     });
 
-    // Create subscription
     if (enterpriseAccount) {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          subscription: enterpriseAccount.subscriptionId ? { connect: { id: enterpriseAccount.subscriptionId } } : {},
-        }
-      });
-
       await prisma.enterpriseAccount.update({
         where: { id: enterpriseAccount.id },
         data: { currentUserCount: { increment: 1 } },
       });
+
+      await prisma.enterpriseInvitation.updateMany({
+        where: {
+          email,
+          enterpriseId: enterpriseAccount.id,
+        },
+        data: {
+          usedAt: new Date(),
+          userId: user.id,
+        },
+      });
+
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          companyName: enterpriseAccount.name,
+        }
+      });
+
+      // Not making individual subscription for enterprise users, should be covered if they are removed later
     } else {
       await prisma.subscription.create({
         data: {

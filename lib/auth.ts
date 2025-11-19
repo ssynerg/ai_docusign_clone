@@ -22,12 +22,35 @@ export const authOptions: NextAuthOptions = {
 
         const user = await prisma.user.findUnique({
           where: { email: credentials.email },
-          include: { subscription: true },
+          include: {
+            subscription: true,
+            enterprise: {
+              include: {
+                subscription: true,
+              },
+            },
+          },
         });
         if (!user || !user.password) throw new Error("User not found");
 
         const valid = await bcrypt.compare(credentials.password, user.password);
         if (!valid) throw new Error("Invalid password");
+
+        // If user is in an enterprise, use the enterprise's subscription
+        let subscription = undefined;
+        if (user.enterprise && user.enterprise.subscription) {
+          subscription = {
+            tier: user.enterprise.subscription.tier as SubscriptionTier,
+            status: user.enterprise.subscription.status as SubscriptionStatus,
+            currentPeriodEnd: user.enterprise.subscription.currentPeriodEnd ?? null,
+          };
+        } else if (user.subscription) {
+          subscription = {
+            tier: user.subscription.tier as SubscriptionTier,
+            status: user.subscription.status as SubscriptionStatus,
+            currentPeriodEnd: user.subscription.currentPeriodEnd ?? null,
+          };
+        }
 
         // Return exactly what NextAuth expects as a "User" object
         return {
@@ -35,13 +58,7 @@ export const authOptions: NextAuthOptions = {
           email: user.email,
           name: user.name || null,
           role: user.role as UserRole,
-          subscription: user.subscription
-            ? {
-                tier: user.subscription.tier as SubscriptionTier,
-                status: user.subscription.status as SubscriptionStatus,
-                currentPeriodEnd: user.subscription.currentPeriodEnd ?? null,
-              }
-            : undefined, // ✅ not null
+          subscription,
         };
       },
     }),

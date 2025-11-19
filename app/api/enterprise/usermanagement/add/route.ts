@@ -42,14 +42,12 @@ export async function PUT(request: Request) {
 		}
 
 		// Add user to enterprise
+        // Need to get other user to update subscription status
 		await prisma.user.update({
 			where: { id: existingUser.id },
 			data: {
 				enterpriseId: enterprise.id,
 				pricingOverride: true,
-                subscription: enterprise.subscriptionId ? {
-                    connect: { id: enterprise.subscriptionId }
-                } : undefined
 			},
 		});
 
