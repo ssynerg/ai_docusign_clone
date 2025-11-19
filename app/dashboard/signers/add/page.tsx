@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import Link from "next/link";
-import { Plus, X, UserPlus, UploadIcon } from "lucide-react";
+import { Plus, X, UserPlus, UploadIcon, ChevronLeft } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -214,7 +214,18 @@ export default function AddSignerPage() {
 
     // Render component
 	return (
-		<div className="grid gap-4">
+		<div className="grid gap-4 p-6">
+            <div className="flex items-center space-x-4">
+            <Link href="/dashboard/signers">
+            <Button variant="ghost" size="lg" className="mb-2">
+                <ChevronLeft />
+            </Button>
+            </Link>
+            <div className='flex flex-col'>
+            <h1 className="text-3xl font-bold text-gray-900">Add Signers</h1>
+            <p className="text-gray-600 mt-1">Add signers to the document</p>
+            </div>
+        </div>
 			<Card>
 				<CardHeader>
 					<CardTitle>Select Document</CardTitle>

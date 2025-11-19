@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { markAllNotificationsAsRead } from "@/lib/notifications";
 
 export const dynamic = 'force-dynamic';
 
@@ -16,16 +17,8 @@ export async function PUT() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Mark all notifications for this user as read
-    await prisma.notification.updateMany({
-      where: {
-        email: session.user.email,
-        read: false,
-      },
-      data: {
-        read: true,
-      },
-    });
+    // Mark all notifications as read for the user's email
+    await markAllNotificationsAsRead(session.user.email);
 
     return NextResponse.json({ message: "Notifications marked as read" });
   } catch (error) {

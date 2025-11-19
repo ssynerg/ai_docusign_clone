@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ArrowLeft, Upload, FileText } from 'lucide-react';
 import Link from 'next/link';
-import { toast } from 'react-hot-toast';
+import { useToast } from "@/hooks/use-toast";
 
 export default function CreateTemplatePage() {
   const router = useRouter();
@@ -18,6 +18,7 @@ export default function CreateTemplatePage() {
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const { toast } = useToast();
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -31,20 +32,36 @@ export default function CreateTemplatePage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    if (!file || !title.trim()) {
-      toast.error('Please provide a file and title');
+    if (!file) {
+      toast({ title: "No File Selected", description: "Please select a file to upload." });
+      return;
+    }
+    if (!title.trim()) {
+      toast({ title: "Title Required", description: "Please provide a title for the document." });
       return;
     }
 
     setCreating(true);
     try {
-      // API call would go here
-      await new Promise(resolve => setTimeout(resolve, 1500));
-      toast.success('Template created successfully!');
-      router.push('/dashboard/templates');
-    } catch (error) {
-      toast.error('Failed to create template');
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("title", title);
+      formData.append("description", description);
+
+      const res = await fetch("/api/templates/upload", {
+        method: "POST",
+        body: formData,
+        credentials: "include",
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Upload failed");
+
+      toast({ title: "Upload Successful" });
+      router.push("/dashboard/templates");
+    } catch (err) {
+      console.error("Upload error:", err);
+      toast({ title: "Upload Failed" });
     } finally {
       setCreating(false);
     }

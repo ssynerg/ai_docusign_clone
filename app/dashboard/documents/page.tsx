@@ -23,7 +23,8 @@ import {
   Delete,
   DownloadCloud,
   UserPlus,
-  DownloadIcon
+  DownloadIcon,
+  ChevronLeft
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -74,9 +75,10 @@ export default function DocumentsPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [analyzing, setAnalyzing] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(searchQuery);
 
   const DOCSPERPAGE = 40;
 
@@ -89,7 +91,7 @@ export default function DocumentsPage() {
     } else if (status === 'authenticated') {
       const fetchDocuments = async () => {
         try {
-          const response = await fetch(`/api/documents?archived=true&limit=${DOCSPERPAGE}&page=${page}`);
+          const response = await fetch(`/api/documents?archived=true&limit=${DOCSPERPAGE}&page=${page}` + (debouncedSearchQuery.length > 0 ? `&query=${encodeURIComponent(debouncedSearchQuery)}` : '') + (statusFilter !== 'all' ? `&status=${encodeURIComponent(statusFilter)}` : ''));
           if (response.ok) {
             const data = await response.json();
             setDocuments(data.documents || []);
@@ -105,7 +107,17 @@ export default function DocumentsPage() {
 
       fetchDocuments();
     }
-  }, [status, router, page]);
+  }, [status, router, page, debouncedSearchQuery, statusFilter]);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 300);
+
+    return () => {
+      clearTimeout(handler);
+    };
+  }, [searchQuery]);
 
 
   // -----------------------------
@@ -257,15 +269,6 @@ export default function DocumentsPage() {
   };
 
   // -----------------------------
-  // Filtered View
-  // -----------------------------
-  const filteredDocuments = documents.filter(doc => {
-    const matchesSearch = doc.title.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus = statusFilter === 'all' || doc.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
-
-  // -----------------------------
   // Render
   // -----------------------------
   if (loading) {
@@ -280,9 +283,16 @@ export default function DocumentsPage() {
     <div className="p-6 space-y-6">
       {/* Header */}
       <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Documents</h1>
-          <p className="text-gray-600 mt-1">Manage and track all your documents</p>
+        <div className="flex items-center space-x-4">
+          <Link href="/dashboard">
+            <Button variant="ghost" size="lg" className="mb-2">
+              <ChevronLeft />
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900">Documents</h1>
+            <p className="text-gray-600 mt-1">Manage and track all your documents</p>
+          </div>
         </div>
         <Link href="/dashboard/documents/upload">
           <Button>
@@ -314,9 +324,10 @@ export default function DocumentsPage() {
               <SelectContent>
                 <SelectItem value="all">All Status</SelectItem>
                 <SelectItem value="DRAFT">Draft</SelectItem>
-                <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                <SelectItem value="SENT">Sent</SelectItem>
                 <SelectItem value="COMPLETED">Completed</SelectItem>
-                <SelectItem value="CANCELLED">Cancelled</SelectItem>
+                <SelectItem value="DECLINED">Declined</SelectItem>
+                <SelectItem value="EXPIRED">Expired</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -324,7 +335,7 @@ export default function DocumentsPage() {
       </Card>
 
       {/* Documents List */}
-      {filteredDocuments.length === 0 ? (
+      {documents.length === 0 ? (
         <Card>
           <CardContent className="py-12">
             <div className="text-center">
@@ -349,7 +360,7 @@ export default function DocumentsPage() {
         </Card>
       ) : (
         <div className="grid gap-4">
-          {filteredDocuments.map((doc) => (
+          {documents.map((doc) => (
             <Card key={doc.id} className="hover:shadow-md transition-shadow">
               <CardContent className="p-6">
                 <div className="flex items-start justify-between">
