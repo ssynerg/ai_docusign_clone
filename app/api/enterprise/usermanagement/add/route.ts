@@ -53,6 +53,13 @@ export async function PUT(request: Request) {
 			},
 		});
 
+        await prisma.subscription.updateMany({
+            where: { userId: existingUser.id },
+            data: {
+                status: "INACTIVE",
+            },
+        });
+
 		await prisma.enterpriseAccount.update({
 			where: { id: enterprise.id },
 			data: {
