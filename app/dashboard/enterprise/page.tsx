@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useSession } from "next-auth/react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { UserPlus } from "lucide-react";
+import { UserCog, UserPlus } from "lucide-react";
 
 interface EnterpriseInfoResponse {
 	id: string;
@@ -36,6 +37,7 @@ export default function EnterpriseDashboardPage() {
 	const [enterpriseInfo, setEnterpriseInfo] = useState<EnterpriseInfoResponse | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [search, setSearch] = useState("");
+	const session = useSession();
 
 	useEffect(() => {
 		fetch("/api/enterprise/info")
@@ -122,7 +124,7 @@ export default function EnterpriseDashboardPage() {
 							<th className="p-2 font-medium text-center hidden lg:table-cell">Expired</th>
 							<th className="p-2 font-medium text-center lg:hidden">In Progress</th>
 							<th className="p-2 font-medium text-center lg:hidden">Completed</th>
-							<th className="p-2 font-medium"><span className="hidden sm:inline">Actions</span></th>
+							<th className="p-2 font-medium text-right"><span className="hidden sm:inline">Actions</span></th>
 						</tr>
 					</thead>
 					<tbody>
@@ -140,9 +142,10 @@ export default function EnterpriseDashboardPage() {
 							const counts = u.documentCounts || { draft: 0, sent: 0, completed: 0, declined: 0, expired: 0, total: 0 };
 							const inProgress = counts.draft + counts.sent;
 							const completedGroup = counts.completed + counts.declined + counts.expired;
+							const isAdmin = (u.id == session.data?.user.id)
 							return (
 								<tr key={u.id} className="border-t hover:bg-muted/30">
-									<td className="p-2 font-medium">{u.name || "(No name)"}</td>
+									<td className="p-2 font-medium flex">{isAdmin && <UserCog />}{u.name || "(No name)"}</td>
 									<td className="p-2 hidden md:table-cell break-all">{u.email}</td>
 									<td className="p-2 text-center hidden lg:table-cell"><span className="inline-block rounded-md bg-gray-600 text-white px-2 py-1 text-xs w-8 text-center">{counts.draft}</span></td>
 									<td className="p-2 text-center hidden lg:table-cell"><span className="inline-block rounded-md bg-blue-600 text-white px-2 py-1 text-xs w-8 text-center">{counts.sent}</span></td>
@@ -152,8 +155,8 @@ export default function EnterpriseDashboardPage() {
 									<td className="p-2 text-center lg:hidden"><span className="inline-block rounded-md bg-blue-600 text-white px-2 py-1 text-xs min-w-[3rem] text-center">{inProgress}</span></td>
 									<td className="p-2 text-center lg:hidden"><span className="inline-block rounded-md bg-green-600 text-white px-2 py-1 text-xs min-w-[3rem] text-center">{completedGroup}</span></td>
 									<td className="p-2">
-										<div className="flex gap-2">
-											<Button size="sm" variant="secondary"><span className="hidden sm:inline">Remove</span><span className="sm:hidden">-</span></Button>
+										<div className="flex gap-2 justify-end">
+											<Button size="sm" variant="secondary" disabled={isAdmin}><span className="hidden sm:inline">Remove</span><span className="sm:hidden">-</span></Button>
 										</div>
 									</td>
 								</tr>
@@ -178,19 +181,5 @@ function StatCard({ label, value, className }: StatCardProps) {
 			<span className="text-xs uppercase tracking-wide opacity-80">{label}</span>
 			<span className="text-xl font-semibold">{value}</span>
 		</div>
-	);
-}
-
-interface StatusPillProps {
-	label: string;
-	value: number;
-	color: string; // Tailwind bg color classes
-}
-
-function StatusPill({ label, value, color }: StatusPillProps) {
-	return (
-		<span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-white ${color}`}> 
-			{label}: {value}
-		</span>
 	);
 }
