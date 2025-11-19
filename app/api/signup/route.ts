@@ -92,6 +92,11 @@ export async function POST(request: NextRequest) {
           subscription: enterpriseAccount.subscriptionId ? { connect: { id: enterpriseAccount.subscriptionId } } : {},
         }
       });
+
+      await prisma.enterpriseAccount.update({
+        where: { id: enterpriseAccount.id },
+        data: { currentUserCount: { increment: 1 } },
+      });
     } else {
       await prisma.subscription.create({
         data: {
