@@ -37,9 +37,7 @@ jobs:
           host: ${{ secrets.IONOS_SFTP_HOST }}
           username: ${{ secrets.IONOS_SFTP_USER }}
           password: ${{ secrets.IONOS_SFTP_PASS }}
-          port: ${{ secrets.IONOS_SFTP_PORT || 22 }}
-          # This should be your Plesk document root path
-          # Example: /var/www/vhosts/yourdomain.com/httpdocs/
+          port: 22
           target: ${{ secrets.IONOS_SFTP_DIR }}
           source: "."
           strip_components: 0
@@ -62,11 +60,4 @@ jobs:
             - package-lock.json
             - ecosystem.config.js
             - fix-routes.sh
-
-      # Note: After deployment, you'll need to:
-      # 1. SSH into server and run: npm ci --production
-      # 2. Generate Prisma client: npx prisma generate
-      # 3. Run migrations: npx prisma migrate deploy
-      # 4. Set up PM2 or process manager
-      # 5. Configure environment variables in Plesk
 
