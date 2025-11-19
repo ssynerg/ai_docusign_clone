@@ -31,36 +31,37 @@ jobs:
         env:
           NODE_ENV: production
 
-      - name: Deploy to Plesk via SFTP
-        uses: SamKirkland/FTP-Deploy-Action@4.3.0
+      - name: Deploy to Plesk via SFTP/SCP
+        uses: appleboy/scp-action@v0.1.7
         with:
-          server: ${{ secrets.IONOS_SFTP_HOST }}
+          host: ${{ secrets.IONOS_SFTP_HOST }}
           username: ${{ secrets.IONOS_SFTP_USER }}
           password: ${{ secrets.IONOS_SFTP_PASS }}
           port: ${{ secrets.IONOS_SFTP_PORT || 22 }}
           # This should be your Plesk document root path
           # Example: /var/www/vhosts/yourdomain.com/httpdocs/
-          local-dir: ./
-          server-dir: ${{ secrets.IONOS_SFTP_DIR }}
-          exclude: |
-            **/.git*
-            **/.github*
-            **/node_modules/**
-            **/.next/cache/**
-            **/*.md
-            **/.env.local
-            **/.env.development
-            **/.env
-            **/scripts/**
-            **/workers/**
-            **/types/**
-            **/*.log
-            **/.DS_Store
-            **/Thumbs.db
-            **/yarn.lock
-            **/package-lock.json
-            **/ecosystem.config.js
-            **/fix-routes.sh
+          target: ${{ secrets.IONOS_SFTP_DIR }}
+          source: "."
+          strip_components: 0
+          exclude:
+            - .git
+            - .github
+            - node_modules
+            - .next/cache
+            - "*.md"
+            - .env.local
+            - .env.development
+            - .env
+            - scripts
+            - workers
+            - types
+            - "*.log"
+            - .DS_Store
+            - Thumbs.db
+            - yarn.lock
+            - package-lock.json
+            - ecosystem.config.js
+            - fix-routes.sh
 
       # Note: After deployment, you'll need to:
       # 1. SSH into server and run: npm ci --production
