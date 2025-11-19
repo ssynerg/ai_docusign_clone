@@ -94,7 +94,8 @@ model User {
   notifications      Notification[]
   subscription       Subscription?
   templates          Template[]
-  enterprise         EnterpriseAccount?   @relation(fields: [enterpriseId], references: [id])
+  enterprise         EnterpriseAccount?   @relation("EnterpriseMembers", fields: [enterpriseId], references: [id])
+  administratorOf    EnterpriseAccount?   @relation("EnterpriseAdmin")
   referredBy         User?                @relation("Referrals", fields: [referredById], references: [id])
   referrals          User[]               @relation("Referrals")
   EnterpriseRequests EnterpriseRequests[]
@@ -214,7 +215,10 @@ model Template {
   name             String
   description      String?
   cloudStoragePath String
+  cloudProvider    CloudProvider    @default(LOCAL)
   originalFileName String
+  fileType         String     @default("")
+  fileSize         Int        @default(0)
   creatorId        String
   isPublic         Boolean    @default(false)
   usageCount       Int        @default(0)
@@ -273,7 +277,8 @@ model EnterpriseAccount {
   contactEmail      String
   contactName       String
   contactPhone      String?
-  userLimit         Int       @default(10)
+  administratorId   String?   @unique
+  userLimit         Int       @default(25)
   currentUserCount  Int       @default(0)
   contractStartDate DateTime?
   contractEndDate   DateTime?
@@ -282,7 +287,8 @@ model EnterpriseAccount {
   customPricing     String?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
-  users             User[]
+  users             User[]    @relation("EnterpriseMembers")
+  administrator     User?     @relation("EnterpriseAdmin", fields: [administratorId], references: [id])
 
   @@map("enterprise_accounts")
 }
@@ -327,6 +333,7 @@ model AffiliatePayout {
 
 model EnterpriseRequests {
   id                 String               @id @default(cuid())
+  customerRequestId String?              @unique
   companyName        String
   contactName        String
   contactEmail       String

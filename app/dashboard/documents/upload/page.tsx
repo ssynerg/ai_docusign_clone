@@ -166,7 +166,7 @@ export default function UploadDocumentPage() {
         });
 
         // Non-blocking notification
-        fetch("/api/dashboard/notifications/create", {
+        fetch("/api/notify/notifications/create", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -280,7 +280,7 @@ export default function UploadDocumentPage() {
                           <Button
                             type="button"
                             variant="ghost"
-                            onClick={() => setFile(null)}
+                            onClick={() => {setFile(null); setTitle("");}}
                           >
                             <X className="w-4 h-4" />
                           </Button>

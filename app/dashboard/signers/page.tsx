@@ -8,7 +8,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { useEffect } from 'react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import Link from 'next/link';
-import { Search, UserPlus, Mail, FileText } from 'lucide-react';
+import { Search, UserPlus, Mail, FileText, ChevronLeft } from 'lucide-react';
 
 interface SignerStats {
   id: string | null;
@@ -53,8 +53,17 @@ export default function SignersPage() {
     <div className="p-6 space-y-6">
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Signers</h1>
-          <p className="text-gray-600 mt-1">Manage people who sign your documents</p>
+          <div className="flex items-center space-x-4">
+          <Link href="/dashboard">
+            <Button variant="ghost" size="lg" className="mb-2">
+              <ChevronLeft />
+            </Button>
+          </Link>
+          <div className="flex flex-col">
+            <h1 className="text-3xl font-bold text-gray-900">Signers</h1>
+            <p className="text-gray-600 mt-1">Manage people who sign your documents</p>
+          </div>
+          </div>
         </div>
         <Link href="/dashboard/signers/add">
           <Button>
