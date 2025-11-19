@@ -3,7 +3,9 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
+import { createNotification } from "@/lib/notifications";
 import { generateInvitationToken } from "@/lib/invitation-tokens";
+import { NotificationType } from "@prisma/client";
 
 export async function PUT(request: Request) {
 	const session = await getServerSession(authOptions);
@@ -67,7 +69,16 @@ export async function PUT(request: Request) {
 			<p>You've been added to the ${enterprise.name} enterprise account.</p>
 			<p>You can now log in and start using all enterprise features.</p>
 			<p><a href="${process.env.NEXTAUTH_URL}/auth/login">Log in to your account</a></p>
+            <p><small>If the changes don't take effect immediately, please log out and back in.</small></p>
 			`
+		);
+
+		// Create notification
+		await createNotification(
+			existingUser.email,
+			"Welcome to your new enterprise",
+			`You've been added to the ${enterprise.name} enterprise account.`,
+			NotificationType.OTHER,
 		);
 
 		return NextResponse.json({
@@ -124,6 +135,13 @@ export async function PUT(request: Request) {
 		<p>Or copy this link: ${invitationUrl}</p>
 		<p><small>This invitation expires in 7 days.</small></p>
 		`
+	);
+
+	await createNotification(
+		email,
+		"Welcome to your new enterprise",
+		`You've been added to the ${enterprise.name} enterprise account.`,
+		NotificationType.OTHER,
 	);
 
 	return NextResponse.json({
