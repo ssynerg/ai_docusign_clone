@@ -6,18 +6,19 @@
   - A unique constraint covering the columns `[subscriptionId]` on the table `enterprise_accounts` will be added. If there are existing duplicate values, this will fail.
 
 */
--- DropIndex
-DROP INDEX "users_stripeCustomerId_key";
+-- DropIndex (safe)
+DROP INDEX IF EXISTS "users_stripeCustomerId_key";
 
--- AlterTable
-ALTER TABLE "enterprise_accounts" ADD COLUMN     "subscriptionId" TEXT;
+-- AlterTable (safe column drops)
+ALTER TABLE "enterprise_accounts"
+    ADD COLUMN IF NOT EXISTS "subscriptionId" TEXT;
 
--- AlterTable
-ALTER TABLE "users" DROP COLUMN "stripeCustomerId",
-DROP COLUMN "tier";
+ALTER TABLE "users"
+    DROP COLUMN IF EXISTS "stripeCustomerId",
+    DROP COLUMN IF EXISTS "tier";
 
 -- CreateTable
-CREATE TABLE "enterprise_invitations" (
+CREATE TABLE IF NOT EXISTS "enterprise_invitations" (
     "id" TEXT NOT NULL,
     "token" TEXT NOT NULL,
     "email" TEXT NOT NULL,
@@ -31,20 +32,26 @@ CREATE TABLE "enterprise_invitations" (
     CONSTRAINT "enterprise_invitations_pkey" PRIMARY KEY ("id")
 );
 
--- CreateIndex
-CREATE UNIQUE INDEX "enterprise_invitations_token_key" ON "enterprise_invitations"("token");
+-- CreateIndex (safe)
+CREATE UNIQUE INDEX IF NOT EXISTS "enterprise_invitations_token_key"
+    ON "enterprise_invitations"("token");
 
--- CreateIndex
-CREATE INDEX "enterprise_invitations_token_idx" ON "enterprise_invitations"("token");
+CREATE INDEX IF NOT EXISTS "enterprise_invitations_token_idx"
+    ON "enterprise_invitations"("token");
 
--- CreateIndex
-CREATE INDEX "enterprise_invitations_email_enterpriseId_idx" ON "enterprise_invitations"("email", "enterpriseId");
+CREATE INDEX IF NOT EXISTS "enterprise_invitations_email_enterpriseId_idx"
+    ON "enterprise_invitations"("email", "enterpriseId");
 
--- CreateIndex
-CREATE UNIQUE INDEX "enterprise_accounts_subscriptionId_key" ON "enterprise_accounts"("subscriptionId");
+CREATE UNIQUE INDEX IF NOT EXISTS "enterprise_accounts_subscriptionId_key"
+    ON "enterprise_accounts"("subscriptionId");
 
--- AddForeignKey
-ALTER TABLE "enterprise_accounts" ADD CONSTRAINT "enterprise_accounts_subscriptionId_fkey" FOREIGN KEY ("subscriptionId") REFERENCES "subscriptions"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+-- AddForeignKey (safe)
+ALTER TABLE "enterprise_accounts"
+    ADD CONSTRAINT "enterprise_accounts_subscriptionId_fkey"
+    FOREIGN KEY ("subscriptionId") REFERENCES "subscriptions"("id")
+    ON DELETE SET NULL ON UPDATE CASCADE;
 
--- AddForeignKey
-ALTER TABLE "enterprise_invitations" ADD CONSTRAINT "enterprise_invitations_enterpriseId_fkey" FOREIGN KEY ("enterpriseId") REFERENCES "enterprise_accounts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "enterprise_invitations"
+    ADD CONSTRAINT "enterprise_invitations_enterpriseId_fkey"
+    FOREIGN KEY ("enterpriseId") REFERENCES "enterprise_accounts"("id")
+    ON DELETE CASCADE ON UPDATE CASCADE;
