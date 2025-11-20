@@ -41,22 +41,4 @@ jobs:
           target: ${{ secrets.IONOS_SFTP_DIR }}
           source: "."
           strip_components: 0
-          exclude:
-            - .git
-            - .github
-            - node_modules
-            - .next/cache
-            - "*.md"
-            - .env.local
-            - .env.development
-            - .env
-            - scripts
-            - workers
-            - types
-            - "*.log"
-            - .DS_Store
-            - Thumbs.db
-            - yarn.lock
-            - package-lock.json
-            - ecosystem.config.js
-            - fix-routes.sh
+          exclude: ".git,.github,node_modules,.next/cache,*.md,.env.local,.env.development,.env,scripts,workers,types,*.log,.DS_Store,Thumbs.db,yarn.lock,package-lock.json,ecosystem.config.js,fix-routes.sh"
