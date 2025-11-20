@@ -130,18 +130,6 @@ export async function POST(request: NextRequest) {
       if (referrer) referrerId = referrer.id;
     }
 
-    // Determine subscription tier
-    let defaultTier: SubscriptionTier = "FREE";
-    let trialDays = 7;
-
-    if (enterprise) {
-      defaultTier = "ENTERPRISE";
-      trialDays = 0;
-    } else if (role === "ADMIN") {
-      defaultTier = "ENTERPRISE";
-      trialDays = 0;
-    }
-
     // Generate new referral code
     const newReferralCode = `${email
       .split("@")[0]
@@ -160,25 +148,11 @@ export async function POST(request: NextRequest) {
         name: `${firstName} ${lastName}`,
         companyName,
         role: role as UserRole,
-        tier: defaultTier,
-        enterpriseId: enterprise?.id ?? null,
+        enterpriseId: enterpriseAccount?.id ?? null,
         referredById: referrerId,
         referralCode: newReferralCode,
-        subscription: {
-          create: {
-            tier: defaultTier,
-            status: trialDays > 0 ? "TRIAL" : "ACTIVE",
-            trialEndsAt:
-              trialDays > 0
-                ? new Date(
-                    Date.now() + trialDays * 24 * 60 * 60 * 1000
-                  )
-                : null,
-          },
-        },
       },
       include: {
-        subscription: true,
         enterprise: true,
       },
     });
@@ -198,20 +172,36 @@ export async function POST(request: NextRequest) {
     if (enterpriseAccount) {
       await prisma.enterpriseAccount.update({
         where: { id: enterpriseAccount.id },
-        data: {
-          currentUserCount: { increment: 1 },
-        },
+        data: { currentUserCount: { increment: 1 } },
       });
-    }
 
-    // Mark invitation as used if applicable
-    if (invitation) {
-      await prisma.enterpriseInvitation.update({
-        where: { id: invitation.id },
+      await prisma.enterpriseInvitation.updateMany({
+        where: {
+          email,
+          enterpriseId: enterpriseAccount.id,
+        },
         data: {
           usedAt: new Date(),
           userId: user.id,
         },
+      });
+
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          companyName: enterpriseAccount.name,
+        }
+      });
+
+      // Not making individual subscription for enterprise users, should be covered if they are removed later
+    } else {
+      await prisma.subscription.create({
+        data: {
+          userId: user.id,
+          tier: 'BASIC',
+          status: 'TRIAL',
+          trialEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+        }
       });
     }
 
