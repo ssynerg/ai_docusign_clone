@@ -67,6 +67,7 @@ export const authOptions: NextAuthOptions = {
 
   callbacks: {
     async jwt({ token, user }) {
+      // On sign-in, seed token from user object
       if (user) {
         token.userId = (user as any).id;
         token.email = (user as any).email;
@@ -107,6 +108,7 @@ export const authOptions: NextAuthOptions = {
           }
         } catch (e) {
           // Swallow errors to avoid breaking auth; token remains unchanged
+          // Non-fatal: keep prior token content
         }
       }
       return token;
