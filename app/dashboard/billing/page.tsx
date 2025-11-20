@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState } from 'react';
@@ -9,9 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { 
   CreditCard, 
-  Calendar, 
   CheckCircle, 
-  ArrowUpRight,
   Download,
   Clock,
   ChevronLeft
@@ -23,14 +20,18 @@ import Link from 'next/link';
 export default function BillingPage() {
   const { data: session } = useSession() || {};
   const [loading, setLoading] = useState(false);
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'quarterly' | 'annual'>('monthly');
 
   const router = useRouter();
 
   const pricingPlans = [
     {
       name: 'Basic',
-      price: '$9.99',
-      period: '/month',
+      price: {
+        monthly: '$9.99',
+        quarterly: '$29.99',
+        annual: '$119.99'
+      },
       features: [
         '5 documents per month',
         'Up to 3 signers per document',
@@ -41,8 +42,11 @@ export default function BillingPage() {
     },
     {
       name: 'Pro',
-      price: '$29.99',
-      period: '/month',
+      price: {
+        monthly: '$29.99',
+        quarterly: '$89.99',
+        annual: '$359.99'
+      },
       features: [
         'Unlimited documents',
         'Unlimited signers',
@@ -56,8 +60,11 @@ export default function BillingPage() {
     },
     {
       name: 'Enterprise',
-      price: 'Custom',
-      period: '',
+      price: {
+        monthly: 'Custom',
+        quarterly: 'Custom',
+        annual: 'Custom'
+      },
       features: [
         'Everything in Pro',
         'Dedicated account manager',
@@ -69,6 +76,8 @@ export default function BillingPage() {
       isCurrent: session?.user?.subscription?.tier === 'ENTERPRISE'
     }
   ];
+
+  const currentPlanIndex = pricingPlans.findIndex(plan => plan.isCurrent);
 
   const invoices = [
     {
@@ -90,6 +99,8 @@ export default function BillingPage() {
   const handleUpgrade = (plan: string) => {
     if (plan === 'Enterprise') {
       router.push('/dashboard/billing/enterprise-contact');
+    } else {
+      router.push(`/dashboard/billing/upgrade?plan=${plan.toLowerCase()}&cycle=${billingCycle}`);
     }
   };
 
@@ -142,9 +153,45 @@ export default function BillingPage() {
 
       {/* Available Plans */}
       <div>
-        <h2 className="text-2xl font-bold text-gray-900 mb-4">Available Plans</h2>
+        <div className="flex justify-between items-center mb-6">
+          <h2 className="text-2xl font-bold text-gray-900 mb-4">Available Plans</h2>
+          
+          {/* Billing Cycle Selector */}
+          <div className="inline-flex rounded-lg border p-1 bg-gray-100">
+            <button
+              onClick={() => setBillingCycle('monthly')}
+              className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${
+                billingCycle === 'monthly'
+                  ? 'bg-white shadow-sm text-gray-900'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              Monthly
+            </button>
+            <button
+              onClick={() => setBillingCycle('quarterly')}
+              className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${
+                billingCycle === 'quarterly'
+                  ? 'bg-white shadow-sm text-gray-900'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              Quarterly
+            </button>
+            <button
+              onClick={() => setBillingCycle('annual')}
+              className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${
+                billingCycle === 'annual'
+                  ? 'bg-white shadow-sm text-gray-900'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              Annual
+            </button>
+          </div>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {pricingPlans.map((plan) => (
+          {pricingPlans.map((plan, index) => (
             <Card key={plan.name} className={plan.popular ? 'border-blue-600 border-2' : ''}>
               <div className="h-full flex flex-col justify-start">
                 {plan.popular && (
@@ -160,8 +207,8 @@ export default function BillingPage() {
                     )}
                   </CardTitle>
                   <div className="mt-4">
-                    <span className="text-4xl font-bold">{plan.price}</span>
-                    <span className="text-gray-600">{plan.period}</span>
+                    <span className="text-4xl font-bold">{plan.price[billingCycle]}</span>
+                    <span className="text-gray-600">{" / " + billingCycle}</span>
                   </div>
                 </CardHeader>
                 <CardContent className='flex-grow'>
@@ -178,7 +225,7 @@ export default function BillingPage() {
                   <Button 
                     className="w-full" 
                     variant={plan.isCurrent ? 'outline' : 'default'}
-                    disabled={plan.isCurrent}
+                    disabled={plan.isCurrent || currentPlanIndex > index}
                     onClick={() => handleUpgrade(plan.name)}
                   >
                     {plan.isCurrent ? 'Current Plan' : plan.name === 'Enterprise' ? 'Contact Sales' : 'Upgrade'}
