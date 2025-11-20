@@ -6,6 +6,16 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { 
   CreditCard, 
   CheckCircle, 
@@ -14,18 +24,24 @@ import {
   ChevronLeft
 } from 'lucide-react';
 import { format } from 'date-fns';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { useToast } from '@/hooks/use-toast';
 
 export default function BillingPage() {
   const { data: session } = useSession() || {};
   const [loading, setLoading] = useState(true);
+  const [updateLoading, setUpdateLoading] = useState(false);
+  const [showUpdateDialog, setShowUpdateDialog] = useState(false);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'quarterly' | 'annual'>('monthly');
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { toast } = useToast();
 
   const [currentBillingInfo, setCurrentBillingInfo] = useState({
     plan: session?.user?.subscription?.tier || 'Free',
     status: session?.user?.subscription?.status || 'Inactive',
-    nextBillingDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+    nextBillingDate: Date.now(),
     cardBrand: 'Visa',
     last4: '****',
     expMonth: 12,
@@ -66,7 +82,45 @@ export default function BillingPage() {
     fetchBillingInfo();
   }, [session]);
 
-  const router = useRouter();
+  // Check for payment method update success
+  useEffect(() => {
+    if (searchParams.get('payment_method_updated') === 'true') {
+      toast({
+        title: "Payment Method Updated",
+        description: "Your payment method has been successfully updated.",
+      });
+      // Remove query parameter
+      router.replace('/dashboard/billing');
+    }
+  }, [searchParams, router, toast]);
+
+  const handleUpdatePaymentMethod = async () => {
+    setUpdateLoading(true);
+    try {
+      const response = await fetch('/api/billing/setup-payment-method', {
+        method: 'POST',
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to create setup session');
+      }
+
+      const data = await response.json();
+      
+      // Redirect to Stripe Checkout
+      if (data.url) {
+        window.location.href = data.url;
+      }
+    } catch (error) {
+      console.error('Error updating payment method:', error);
+      toast({
+        title: "Error",
+        description: "Failed to initiate payment method update. Please try again.",
+        variant: "destructive",
+      });
+      setUpdateLoading(false);
+    }
+  };
 
   const pricingPlans = [
     {
@@ -203,12 +257,40 @@ export default function BillingPage() {
               </div>
             </div>
             <div className="space-x-2">
-              <Button variant="outline">Update Payment Method</Button>
+              <Button 
+                variant="outline" 
+                onClick={() => setShowUpdateDialog(true)}
+                disabled={loading || currentBillingInfo.status !== 'ACTIVE'}
+              >
+                Update Payment Method
+              </Button>
               <Button variant="outline">Cancel Subscription</Button>
             </div>
           </div>
         </CardContent>
       </Card>
+
+      {/* Update Payment Method Dialog */}
+      <AlertDialog open={showUpdateDialog} onOpenChange={setShowUpdateDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Update Payment Method</AlertDialogTitle>
+            <AlertDialogDescription>
+              You'll be redirected to Stripe's secure checkout page to update your payment method.
+              Your new payment method will be used for all future billing on your active subscription.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={updateLoading}>Cancel</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={handleUpdatePaymentMethod}
+              disabled={updateLoading}
+            >
+              {updateLoading ? 'Redirecting...' : 'Continue to Stripe'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Available Plans */}
       <div>

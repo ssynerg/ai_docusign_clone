@@ -30,7 +30,7 @@ export async function POST(req: Request) {
 
     let user = null as any;
     if (customerId) {
-      user = await prisma.user.findFirst({ where: { stripeCustomerId: customerId }, include: { subscription: true } });
+      user = await prisma.user.findFirst({ where: { stripeAccountId: customerId }, include: { subscription: true } });
     }
     if (!user && userIdFromRef) {
       user = await prisma.user.findUnique({ where: { id: userIdFromRef }, include: { subscription: true } });

@@ -57,6 +57,98 @@ export async function POST(req: Request) {
 	try {
 		// Handle different event types
 		switch (event.type) {
+			case "checkout.session.completed": {
+				const session = event.data.object as Stripe.Checkout.Session;
+
+				// Handle setup mode (payment method update)
+				if (session.mode === "setup") {
+					const customerId =
+						typeof session.customer === "string"
+							? session.customer
+							: session.customer?.id;
+
+					if (!customerId) {
+						console.error("❌ No customer ID in setup session");
+						break;
+					}
+
+					// Find the user by Stripe customer ID
+					const user = await prisma.user.findFirst({
+						where: { stripeAccountId: customerId } as any,
+						include: { subscription: true },
+					}) as any;
+
+					if (!user) {
+						console.error(
+							"❌ User not found for customer:",
+							customerId
+						);
+						break;
+					}
+
+					// Get the setup intent to retrieve the payment method
+					if (session.setup_intent) {
+						const setupIntentId =
+							typeof session.setup_intent === "string"
+								? session.setup_intent
+								: session.setup_intent.id;
+
+						const setupIntent = await stripe.setupIntents.retrieve(
+							setupIntentId
+						);
+
+						if (setupIntent.payment_method) {
+							const paymentMethodId =
+								typeof setupIntent.payment_method === "string"
+									? setupIntent.payment_method
+									: setupIntent.payment_method.id;
+
+							// Set as default payment method for customer
+							await stripe.customers.update(customerId, {
+								invoice_settings: {
+									default_payment_method: paymentMethodId,
+								},
+							});
+
+							// Update all active subscriptions to use this payment method
+							if (user.subscription?.stripeSubscriptionId) {
+								await stripe.subscriptions.update(
+									user.subscription.stripeSubscriptionId,
+									{
+										default_payment_method: paymentMethodId,
+									}
+								);
+							}
+
+							// Notify the user
+							await sendEmail(
+								user.email,
+								"Payment Method Updated",
+								`
+								<p>Your payment method has been successfully updated on your SynergySign account.</p>
+								<p>This payment method will be used for all future billing.</p>
+								<p>If you did not make this change, please contact our support team immediately.</p>
+								`
+							);
+
+							await createNotification(
+								user.email,
+								"Payment Method Updated",
+								"Your payment method has been successfully updated.",
+								NotificationType.OTHER,
+								user.id
+							);
+
+							console.log(
+								"✅ Payment method updated for user:",
+								user.id
+							);
+						}
+					}
+				}
+				break;
+			}
+
 			case "invoice.payment_succeeded": {
 				const invoice = event.data.object as Stripe.Invoice; // Cast to any to access all invoice properties
 				const invoiceData = invoice.lines.data[0];
@@ -73,10 +165,10 @@ export async function POST(req: Request) {
 				}
 
 				// Find the user by Stripe customer ID
-				const user = await prisma.user.findUnique({
-					where: { stripeCustomerId: customerId },
+				const user = await prisma.user.findFirst({
+					where: { stripeAccountId: customerId } as any,
 					include: { subscription: true },
-				});
+				}) as any;
 
 				if (!user) {
 					console.error(
@@ -196,9 +288,8 @@ export async function POST(req: Request) {
 				await prisma.user.update({
 					where: { id: user.id },
 					data: {
-						tier: tier as SubscriptionTier,
-						stripeCustomerId: customerId,
-					},
+						stripeAccountId: customerId,
+					} as any,
 				});
 
 				// Notify the user via email and account notifications upon successful payment

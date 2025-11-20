@@ -71,7 +71,6 @@ model User {
   tier               String?
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
-  stripeCustomerId   String?              @unique
   documentsThisMonth Int                  @default(0)
   signersThisMonth   Int                  @default(0)
   lastResetDate      DateTime             @default(now())
