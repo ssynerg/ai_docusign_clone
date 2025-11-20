@@ -29,7 +29,15 @@ jobs:
             echo "🏗️ Building application..."
             npm run build
             
-            echo "🔄 Restarting PM2..."
-            pm2 restart synergysign
+            echo "🔄 Managing PM2 process..."
+            if pm2 describe synergysign > /dev/null 2>&1; then
+              echo "Process exists, restarting..."
+              pm2 restart synergysign
+            else
+              echo "Process doesn't exist, creating new PM2 process..."
+              pm2 start npm --name synergysign -- start
+            fi
+            pm2 save
+            pm2 list
             
             echo "✅ Deployment complete!"
