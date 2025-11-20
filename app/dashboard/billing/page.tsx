@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,6 +21,49 @@ export default function BillingPage() {
   const { data: session } = useSession() || {};
   const [loading, setLoading] = useState(false);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'quarterly' | 'annual'>('monthly');
+
+  const [currentBillingInfo, setCurrentBillingInfo] = useState({
+    plan: session?.user?.subscription?.tier || 'Free',
+    status: session?.user?.subscription?.status || 'Inactive',
+    nextBillingDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+    cardBrand: 'Visa',
+    last4: '4242',
+    expMonth: 12,
+    expYear: 2024
+  });
+
+  useEffect(() => {
+    // Fetch current billing info and payment method from API
+    const fetchBillingInfo = async () => {
+      if (!session?.user) return;
+
+      try {
+        const response = await fetch('/api/billing/payment-method');
+        if (!response.ok) {
+          console.error('Failed to fetch payment method');
+          return;
+        }
+
+        const data = await response.json();
+        
+        setCurrentBillingInfo({
+          plan: data.subscription?.tier || 'Free',
+          status: data.subscription?.status || 'Inactive',
+          nextBillingDate: data.subscription?.currentPeriodEnd 
+            ? new Date(data.subscription.currentPeriodEnd)
+            : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+          cardBrand: data.paymentMethod?.brand || 'Unknown',
+          last4: data.paymentMethod?.last4 || '****',
+          expMonth: data.paymentMethod?.expMonth || 12,
+          expYear: data.paymentMethod?.expYear || 2024,
+        });
+      } catch (error) {
+        console.error('Error fetching billing info:', error);
+      }
+    };
+
+    fetchBillingInfo();
+  }, [session]);
 
   const router = useRouter();
 
@@ -129,18 +172,18 @@ export default function BillingPage() {
             <div className="space-y-2">
               <div className="flex items-center space-x-3">
                 <h3 className="text-2xl font-bold text-gray-900">
-                  {session?.user?.subscription?.tier || 'Free'} Plan
+                  {currentBillingInfo.plan} Plan
                 </h3>
-                <Badge>
-                  {session?.user?.subscription?.status || 'Active'}
+                <Badge className={currentBillingInfo.status.toLocaleLowerCase() === 'active' ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-red-100 text-red-800 hover:bg-red-200'}>
+                  {currentBillingInfo.status}
                 </Badge>
               </div>
               <p className="text-gray-600">
-                Next billing date: {format(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), 'PPP')}
+                Next billing date: {format(currentBillingInfo.nextBillingDate, 'PPP')}
               </p>
               <div className="flex items-center space-x-2 text-sm text-gray-600">
                 <CreditCard className="w-4 h-4" />
-                <span>•••• •••• •••• 4242</span>
+                <span>•••• •••• •••• {currentBillingInfo.last4}</span>
               </div>
             </div>
             <div className="space-x-2">
