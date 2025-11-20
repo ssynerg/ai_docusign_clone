@@ -34,6 +34,43 @@ export async function POST(request: NextRequest) {
         contactEmail,
         customPricing: customPricing ? String(customPricing) : null, // ✅ matches schema type
         notes,
+        currentUserCount: 1,
+      },
+    });
+
+    // Make default admin the contact for the enterprise
+    const contactUser = await prisma.user.findFirst({
+      where: { email: contactEmail },
+    })
+
+    if (!contactUser) {
+      throw new Error('Contact user not found');
+    }
+
+    await prisma.subscription.upsert({
+      where: { userId: contactUser.id },
+      create: {
+        userId: contactUser.id,
+        enterprise: { connect: { id: enterprise.id } },
+        tier: 'ENTERPRISE',
+        status: 'ACTIVE',
+        currentPeriodStart: new Date(),
+        currentPeriodEnd: new Date(new Date().setFullYear(new Date().getFullYear() + 1)),
+      },
+      update: {
+        enterprise: { connect: { id: enterprise.id } },
+        tier: 'ENTERPRISE',
+        status: 'ACTIVE',
+        currentPeriodStart: new Date(),
+        currentPeriodEnd: new Date(new Date().setFullYear(new Date().getFullYear() + 1)),
+      }
+    });
+
+    await prisma.enterpriseAccount.update({
+      where: { id: enterprise.id },
+      data: {
+        users: { connect: { id: contactUser.id } },
+        administratorId: contactUser.id,
       },
     });
 

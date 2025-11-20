@@ -15,7 +15,8 @@ import { useToast } from '@/hooks/use-toast';
 export function SignupForm() {
   const searchParams = useSearchParams();
   const referralCode = searchParams.get('ref');
-  
+  const invitationToken = searchParams.get('invitation');
+
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -23,7 +24,8 @@ export function SignupForm() {
     lastName: '',
     companyName: '',
     role: 'SENDER',
-    referralCode: referralCode || ''
+    referralCode: referralCode || '',
+    invitationToken: invitationToken || '',
   });
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -31,7 +33,7 @@ export function SignupForm() {
 
   const router = useRouter();
   const { toast } = useToast();
-
+  
   useEffect(() => {
     if (referralCode) {
       setFormData(prev => ({ ...prev, referralCode }));
