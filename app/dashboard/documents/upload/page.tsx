@@ -360,7 +360,7 @@ export default function UploadDocumentPage() {
               {/* SINGLE — Corrected PDF Viewer (duplicate removed) */}
               <div className="w-2/3 h-full border rounded shadow bg-white p-4">
                 <DocumentViewer
-                  location={documentData.cloudStoragePath}
+                  location={`/api/files/${documentData.cloudStoragePath.replace(/^\/?/, "")}`}
                   provider={documentData.cloudProvider}
 				  documentId={documentData.id}
                 />
