@@ -32,6 +32,9 @@ declare module "next-auth" {
     email: string;
     name?: string | null;
     role: UserRole;
+    enterpriseId?: string | null;
+    isEnterpriseAdmin?: boolean;
+    verified: boolean;
     referralCode?: string;
     subscription?: {
       tier: SubscriptionTier;
@@ -46,6 +49,9 @@ declare module "next-auth/jwt" {
     userId?: string;
     email?: string;
     role: UserRole;
+    enterpriseId?: string | null;
+    isEnterpriseAdmin?: boolean;
+    verified?: boolean;
     referralCode?: string;
     subscription?: {
       tier: SubscriptionTier;
