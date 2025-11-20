@@ -1,7 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  distDir: process.env.NEXT_DIST_DIR || '.next',
-  output: process.env.NEXT_OUTPUT_MODE,
+  distDir: '.next',
+  output: "standalone", // 🔥 REQUIRED FOR DEPLOYMENT
+
   eslint: {
     ignoreDuringBuilds: true,
   },
@@ -10,14 +11,11 @@ const nextConfig = {
   },
   images: { unoptimized: true },
 
-  // ✅ Add this webpack override
   webpack: (config, { isServer }) => {
     if (isServer) {
-      // Prevent pdfjs / react-pdf-viewer from trying to import "canvas" in SSR builds
       config.externals.push({ canvas: 'commonjs canvas' });
     }
 
-    // Optional — silences warnings about large pdfjs bundles
     config.resolve.fallback = {
       ...config.resolve.fallback,
       canvas: false,
