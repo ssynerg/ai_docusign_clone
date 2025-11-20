@@ -51,7 +51,7 @@ export async function POST(req: Request) {
         id: true,
         email: true,
         name: true,
-        stripeCustomerId: true,
+        stripeAccountId: true,
       },
     });
     
@@ -63,7 +63,7 @@ export async function POST(req: Request) {
     }
     
     // 4. Create or get Stripe customer
-    let customerId = user.stripeCustomerId;
+    let customerId = user.stripeAccountId;
     
     if (!customerId) {
       const customer = await createOrGetCustomer(
@@ -76,7 +76,7 @@ export async function POST(req: Request) {
       // Update user with Stripe customer ID
       await prisma.user.update({
         where: { id: user.id },
-        data: { stripeCustomerId: customerId },
+        data: { stripeAccountId: customerId },
       });
     }
 

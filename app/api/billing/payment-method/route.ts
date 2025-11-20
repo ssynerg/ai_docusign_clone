@@ -25,7 +25,7 @@ export async function GET() {
     }
 
     // If no Stripe customer ID, return empty payment method info
-    if (!user.stripeCustomerId) {
+    if (!user.stripeAccountId) {
       return NextResponse.json({
         hasPaymentMethod: false,
         subscription: user.subscription,
@@ -34,7 +34,7 @@ export async function GET() {
 
     // Retrieve customer's payment methods from Stripe
     const paymentMethods = await stripe.paymentMethods.list({
-      customer: user.stripeCustomerId,
+      customer: user.stripeAccountId,
       type: "card",
       limit: 1,
     });

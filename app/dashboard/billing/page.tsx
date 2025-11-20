@@ -19,7 +19,7 @@ import Link from 'next/link';
 
 export default function BillingPage() {
   const { data: session } = useSession() || {};
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'quarterly' | 'annual'>('monthly');
 
   const [currentBillingInfo, setCurrentBillingInfo] = useState({
@@ -27,9 +27,9 @@ export default function BillingPage() {
     status: session?.user?.subscription?.status || 'Inactive',
     nextBillingDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
     cardBrand: 'Visa',
-    last4: '4242',
+    last4: '****',
     expMonth: 12,
-    expYear: 2024
+    expYear: 2035
   });
 
   useEffect(() => {
@@ -45,7 +45,6 @@ export default function BillingPage() {
         }
 
         const data = await response.json();
-        
         setCurrentBillingInfo({
           plan: data.subscription?.tier || 'Free',
           status: data.subscription?.status || 'Inactive',
@@ -57,6 +56,8 @@ export default function BillingPage() {
           expMonth: data.paymentMethod?.expMonth || 12,
           expYear: data.paymentMethod?.expYear || 2024,
         });
+
+        setLoading(false);
       } catch (error) {
         console.error('Error fetching billing info:', error);
       }
@@ -171,19 +172,34 @@ export default function BillingPage() {
           <div className="flex items-start justify-between">
             <div className="space-y-2">
               <div className="flex items-center space-x-3">
-                <h3 className="text-2xl font-bold text-gray-900">
-                  {currentBillingInfo.plan} Plan
-                </h3>
-                <Badge className={currentBillingInfo.status.toLocaleLowerCase() === 'active' ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-red-100 text-red-800 hover:bg-red-200'}>
-                  {currentBillingInfo.status}
-                </Badge>
+                {loading ? (
+                  <div className='animate-pulse bg-gray-300 w-20 h-6 rounded-xl'></div>
+                ) : (
+                  <h3 className="text-2xl font-bold text-gray-900">
+                    {currentBillingInfo.plan} Plan
+                  </h3>  
+                )}
+                {loading ? (
+                  <div className='animate-pulse bg-gray-300 w-20 h-6 rounded-xl'></div>
+                ) : (
+                  <Badge className={currentBillingInfo.status.toLocaleLowerCase() === 'active' ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-red-100 text-red-800 hover:bg-red-200'}>
+                    {currentBillingInfo.status}
+                  </Badge>
+                )}
               </div>
-              <p className="text-gray-600">
-                Next billing date: {format(currentBillingInfo.nextBillingDate, 'PPP')}
-              </p>
+              <div className="flex space-x-4 items-center">
+                <p className="text-gray-600">
+                  Next billing date:
+                </p>
+                {loading ? (<div className='animate-pulse bg-gray-300 w-40 h-6 rounded-xl'></div>) : (<span>{format(currentBillingInfo.nextBillingDate, 'PPP')}</span>)}
+              </div>
               <div className="flex items-center space-x-2 text-sm text-gray-600">
                 <CreditCard className="w-4 h-4" />
-                <span>•••• •••• •••• {currentBillingInfo.last4}</span>
+                {loading ? (
+                  <span className='animate-pulse'>•••• •••• •••• ••••</span>
+                ) : (
+                  <span>•••• •••• •••• {currentBillingInfo.last4}</span>
+                )}
               </div>
             </div>
             <div className="space-x-2">
