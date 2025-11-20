@@ -29,10 +29,13 @@ import Link from 'next/link';
 import { useToast } from '@/hooks/use-toast';
 
 export default function BillingPage() {
+  // Add in cancelled subscription state (i.e. non-renewal)
   const { data: session } = useSession() || {};
   const [loading, setLoading] = useState(true);
   const [updateLoading, setUpdateLoading] = useState(false);
+  const [cancelLoading, setCancelLoading] = useState(false);
   const [showUpdateDialog, setShowUpdateDialog] = useState(false);
+  const [showCancelDialog, setShowCancelDialog] = useState(false);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'quarterly' | 'annual'>('monthly');
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -119,6 +122,24 @@ export default function BillingPage() {
         variant: "destructive",
       });
       setUpdateLoading(false);
+    }
+  };
+
+  const handleCancelSubscription = async () => {
+    setCancelLoading(true);
+    try {
+      const res = await fetch('/api/billing/cancel-subscription', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to cancel');
+      toast({ title: 'Subscription Cancelled', description: 'Your subscription has been cancelled.' });
+      // Optimistically update UI
+      setCurrentBillingInfo(prev => ({ ...prev, status: 'CANCELLED' }));
+      setShowCancelDialog(false);
+    } catch (err) {
+      console.error('Cancel error', err);
+      toast({ title: 'Error', description: 'Failed to cancel subscription.', variant: 'destructive' });
+    } finally {
+      setCancelLoading(false);
     }
   };
 
@@ -264,7 +285,13 @@ export default function BillingPage() {
               >
                 Update Payment Method
               </Button>
-              <Button variant="outline">Cancel Subscription</Button>
+              <Button 
+                variant="outline"
+                onClick={() => setShowCancelDialog(true)}
+                disabled={loading || currentBillingInfo.status !== 'ACTIVE'}
+              >
+                Cancel Subscription
+              </Button>
             </div>
           </div>
         </CardContent>
@@ -287,6 +314,28 @@ export default function BillingPage() {
               disabled={updateLoading}
             >
               {updateLoading ? 'Redirecting...' : 'Continue to Stripe'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Cancel Subscription Dialog */}
+      <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancel Subscription</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will immediately cancel your active subscription. You may lose access to paid features right away along with access to your documents. Are you sure you want to proceed?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={cancelLoading}>Keep Subscription</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleCancelSubscription}
+              disabled={cancelLoading}
+              className='bg-red-600 hover:bg-red-700 click:bg-red-700'
+            >
+              {cancelLoading ? 'Cancelling...' : 'Confirm Cancellation'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
