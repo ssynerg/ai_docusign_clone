@@ -1,5 +1,4 @@
-name: Deploy SynergySign (SSH)
-
+name: Deploy SynergySign
 on:
   push:
     branches: ["main"]
@@ -7,59 +6,30 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repo
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Install dependencies
-        run: npm install --legacy-peer-deps
-
-      - name: Generate Prisma
-        run: npx prisma generate
-
-      - name: Build Next.js standalone
-        env:
-          NODE_ENV: production
-        run: npm run build
-
-      # -------------------------
-      # ONLY upload built runtime
-      # -------------------------
-      - name: Upload standalone build to server
-        uses: appleboy/scp-action@v0.1.7
+      - name: Deploy to server
+        uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: 22
-          overwrite: true
-          source: |
-            .next/standalone/**
-            .next/static/**
-            public/**
-            prisma/**
-            package.json
-          target: "/var/www/synergysign"
-
-      # -------------------------
-      # Restart PM2 with standalone server.js
-      # -------------------------
-      - name: Restart PM2
-        uses: appleboy/ssh-action@v0.1.10
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SERVER_SSH_KEY }}
           script: |
-            cd /var/www/synergysign
-
-            pm2 delete synergysign || true
-            pm2 start .next/standalone/server.js --name synergysign
-            pm2 save
-
+            cd /var/www/ai_docusign_clone
+            
+            echo "📦 Pulling latest changes..."
+            git pull origin main
+            
+            echo "📦 Installing dependencies..."
+            npm install --legacy-peer-deps
+            
+            echo "🔧 Generating Prisma client..."
+            npx prisma generate
+            
+            echo "🏗️ Building application..."
+            npm run build
+            
+            echo "🔄 Restarting PM2..."
+            pm2 restart synergysign
+            
+            echo "✅ Deployment complete!"
