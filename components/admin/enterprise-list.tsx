@@ -109,6 +109,8 @@ export default function EnterpriseList({ initialEnterprises }: { initialEnterpri
         />
       </div>
 
+
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {filteredEnterprises.map((enterprise) => (
           <Card key={enterprise.id}>
