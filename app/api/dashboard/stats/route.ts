@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
+// TODO: Pending and Completed does not load correctly as currently the database doesn't update document status when signers sign/complete
 export async function GET(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions);

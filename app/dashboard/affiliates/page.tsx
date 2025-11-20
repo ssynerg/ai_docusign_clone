@@ -16,7 +16,8 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
-  XCircle
+  XCircle,
+  ChevronLeft
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import {
@@ -34,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import Link from 'next/link';
 
 interface AffiliateDashboardData {
   referralCode: string;
@@ -159,10 +161,19 @@ export default function AffiliateDashboardPage() {
   return (
     <div className="p-8 space-y-8">
       <div>
-        <h1 className="text-3xl font-bold mb-2">Affiliate Program</h1>
-        <p className="text-muted-foreground">
-          Earn $2 per week for every active paid referral. Payouts are processed automatically every Monday.
-        </p>
+        <div className="flex items-center space-x-4">
+          <Link href="/dashboard">
+            <Button variant="ghost" size="lg" className="mb-2">
+              <ChevronLeft />
+            </Button>
+          </Link>
+          <div className="flex flex-col">
+            <h1 className="text-3xl font-bold mb-2">Affiliate Program</h1>
+            <p className="text-muted-foreground">
+              Earn $2 per week for every active paid referral. Payouts are processed automatically every Monday.
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* Payment Info Warning */}

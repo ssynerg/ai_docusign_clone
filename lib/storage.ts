@@ -39,7 +39,7 @@ if (s3Enabled && process.env.AWS_BUCKET_NAME) {
       }
     } : {})
   });
-  bucketName = process.env.AWS_BUCKET_NAME;
+  bucketName = process.env.AWS_BUCKET_NAME || '';
   folderPrefix = process.env.AWS_FOLDER_PREFIX || '';
 }
 

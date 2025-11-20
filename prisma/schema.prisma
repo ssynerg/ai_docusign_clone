@@ -36,11 +36,25 @@ model Session {
 }
 
 model VerificationToken {
-  identifier String
-  token      String   @unique
-  expires    DateTime
+  id       String   @id @default(cuid())
+  userId   String
+  token    String   @unique
+  expires  DateTime
+  attempts Int      @default(0)
+  used     Boolean  @default(false)
+  user     User     @relation(fields: [userId], references: [id])
 
-  @@unique([identifier, token])
+  @@unique([id, token])
+}
+
+model AccountAuditLog {
+  id        String       @id @default(cuid())
+  userId    String
+  event     AccountEvent
+  timestamp DateTime     @default(now())
+  user      User         @relation(fields: [userId], references: [id])
+
+  @@map("account_audit_log")
 }
 
 model User {
@@ -80,11 +94,14 @@ model User {
   notifications      Notification[]
   subscription       Subscription?
   templates          Template[]
-  enterprise         EnterpriseAccount?   @relation(fields: [enterpriseId], references: [id])
+  enterprise         EnterpriseAccount?   @relation("EnterpriseMembers", fields: [enterpriseId], references: [id])
+  administratorOf    EnterpriseAccount?   @relation("EnterpriseAdmin")
   referredBy         User?                @relation("Referrals", fields: [referredById], references: [id])
   referrals          User[]               @relation("Referrals")
   EnterpriseRequests EnterpriseRequests[]
   EnterpriseAuditLog EnterpriseAuditLog[]
+  VerificationToken  VerificationToken[]
+  AccountAuditLog    AccountAuditLog[]
 
   @@map("users")
 }
@@ -198,7 +215,10 @@ model Template {
   name             String
   description      String?
   cloudStoragePath String
+  cloudProvider    CloudProvider    @default(LOCAL)
   originalFileName String
+  fileType         String     @default("")
+  fileSize         Int        @default(0)
   creatorId        String
   isPublic         Boolean    @default(false)
   usageCount       Int        @default(0)
@@ -257,7 +277,8 @@ model EnterpriseAccount {
   contactEmail      String
   contactName       String
   contactPhone      String?
-  userLimit         Int       @default(10)
+  administratorId   String?   @unique
+  userLimit         Int       @default(25)
   currentUserCount  Int       @default(0)
   contractStartDate DateTime?
   contractEndDate   DateTime?
@@ -266,7 +287,8 @@ model EnterpriseAccount {
   customPricing     String?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
-  users             User[]
+  users             User[]    @relation("EnterpriseMembers")
+  administrator     User?     @relation("EnterpriseAdmin", fields: [administratorId], references: [id])
 
   @@map("enterprise_accounts")
 }
@@ -311,6 +333,7 @@ model AffiliatePayout {
 
 model EnterpriseRequests {
   id                 String               @id @default(cuid())
+  customerRequestId String?              @unique
   companyName        String
   contactName        String
   contactEmail       String
@@ -444,4 +467,14 @@ enum EnterpriseStatus {
   APPROVED
   REJECTED
   ACTIVATED
+}
+
+enum AccountEvent {
+  LOGGED_IN
+  LOGGED_OUT
+  REGISTERED
+  VERIFIED
+  FAILED_LOG_IN
+  FAILED_VERIFICATION
+  TOKEN_DEACTIVATED
 }

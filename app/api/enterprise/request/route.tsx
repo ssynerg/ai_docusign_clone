@@ -1,244 +1,190 @@
 import { NextRequest, NextResponse } from "next/server";
-// API endpoint for enterprise contact requests
-// Handles POST requests to submit contact information
-
+import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { NotificationType } from "@prisma/client";
 import { createNotification } from "@/lib/notifications";
 import { sendEmail } from "@/lib/email";
-import { getServerSession } from "next-auth";
+import {
+  renderEnterpriseRequestConfirmation,
+  renderEnterpriseRequestAdminNotification,
+} from "@/lib/email-templates";
 
+const ERROR_MESSAGE = "Enterprise licensing is only available for teams with 25 or more users.";
+const MIN_REQUIRED_TEAM_SIZE = 25;
 
-export async function POST(request: Request) {
-	try {
-		const session = await getServerSession(authOptions);
-		let userId: string | null = session?.user?.id || null;
+type ValidationResult = { valid: boolean; error?: string };
 
-		if (!userId) {
-			return new Response(JSON.stringify({ error: "Unauthorized" }), {
-				status: 401,
-			});
-		}
+/**
+ * Generates a unique 6-digit CustomerRequestId
+ * Retries if the generated ID already exists in the database
+ */
+async function generateUniqueCustomerRequestId(): Promise<string> {
+  let customerRequestId: string;
+  let isUnique = false;
+  let attempts = 0;
+  const maxAttempts = 10;
 
-		const userEmail = session?.user?.email || null;
+  while (!isUnique && attempts < maxAttempts) {
+    customerRequestId = Math.floor(100000 + Math.random() * 900000).toString();
 
-		if (!userEmail) {
-			return new Response(
-				JSON.stringify({ error: "User email not found in session" }),
-				{ status: 400 }
-			);
-		}
+    const existing = await prisma.enterpriseRequests.findUnique({
+      where: { customerRequestId },
+    });
 
-		const { companyName, contactName, email, teamSizeRange, message } =
-			await request.json();
+    if (!existing) {
+      isUnique = true;
+    } else {
+      attempts++;
+    }
+  }
 
-		const entReq = await prisma.enterpriseRequests.create({
-			data: {
-				companyName: companyName,
-				contactName: contactName,
-				contactEmail: email,
-				teamSize: teamSizeRange,
-				message: message,
-				submitter: userId,
-			},
-		});
+  if (!isUnique) {
+    throw new Error("Failed to generate unique CustomerRequestId after multiple attempts");
+  }
 
-		if (!entReq) {
-			return new Response(
-				JSON.stringify({ error: "Failed to create request" }),
-				{ status: 500 }
-			);
-		}
+  return customerRequestId!;
+}
 
-		// Create audit log entry
-		const auditLog = await prisma.enterpriseAuditLog.create({
-			data: {
-				requestId: entReq.id,
-				action: "SUBMITTED",
-				userId: userId,
-			},
-		});
+function validateTeamSize(teamSizeRange: unknown): ValidationResult {
+  if (teamSizeRange === null || teamSizeRange === undefined || teamSizeRange === "") {
+    return { valid: false, error: "Team size is required" };
+  }
 
-		if (!auditLog) {
-			return new Response(
-				JSON.stringify({
-					error: "Failed to create audit log but request was created",
-				}),
-				{ status: 500 }
-			);
-		}
+  const teamSizeNum = parseInt(teamSizeRange as string, 10);
+  
+  if (isNaN(teamSizeNum) || teamSizeNum <= MIN_REQUIRED_TEAM_SIZE) {
+    return { valid: false, error: ERROR_MESSAGE };
+  }
 
-		// Create notification entry
-		// In app notification to user
-		await createNotification(
-			userEmail,
-			"Enterprise Contact Request Submitted",
-			"Your enterprise contact request has been received. We will get back to you shortly.",
-			NotificationType.OTHER
-		);
-
-		// In app notification to used email if different from session email
-		if (email !== userEmail) {
-			await createNotification(
-				email,
-				"Enterprise Contact Request Submitted",
-				"Your enterprise contact request has been received. We will get back to you shortly.",
-				NotificationType.OTHER
-			);
-		}
-
-		// In app notification to admin users
-		if (process.env.REPLY_EMAIL) {
-			await createNotification(
-				process.env.REPLY_EMAIL,
-				"Enterprise Contact Request Received",
-				"A new enterprise contact request has been submitted. Please review it in the admin panel.",
-				NotificationType.OTHER,
-				undefined, // userId (optional)
-				undefined, // documentId (optional)
-				(process.env.NEXTAUTH_URL ?? "") + "/admin/enterprises/requests"
-			);
-		}
-
-		// Create emails (non-blocking best effort)
-		try {
-			// Email to user confirming receipt
-			await sendEmail(
-				email,
-				"We received your enterprise inquiry",
-				`
-                                <div style="font-family: Arial, sans-serif; font-size:14px; color:#111;">
-                                    <p>Hi ${contactName || "there"},</p>
-                                    <p>Thanks for contacting us about enterprise access for <strong>${companyName}</strong>.</p>
-                                    <p>Our team will review your request and reach out shortly.</p>
-                                    <hr/>
-                                    <p style="margin:0;">Submitted details:</p>
-                                    <ul>
-                                        <li>Company: ${companyName}</li>
-                                        <li>Contact: ${contactName}</li>
-                                        <li>Email: ${email}</li>
-                                        <li>Team size: ${teamSizeRange}</li>
-                                    </ul>
-                                    <p>Message:</p>
-                                    <blockquote style="border-left:4px solid #e5e7eb; margin:0; padding-left:12px; color:#444;">${
-										message || "(no message)"
-									}</blockquote>
-                                </div>
-                                `
-			);
-		} catch (e) {
-			console.error("Failed to send confirmation email to user:", e);
-		}
-
-		try {
-			// Email to admin team notifying of new request
-			if (process.env.REPLY_EMAIL) {
-				await sendEmail(
-					process.env.REPLY_EMAIL,
-					"New Enterprise Contact Request",
-					`
-                                        <div style="font-family: Arial, sans-serif; font-size:14px; color:#111;">
-                                            <p>A new enterprise request was submitted.</p>
-                                            <ul>
-                                                <li>Company: ${companyName}</li>
-                                                <li>Contact: ${contactName}</li>
-                                                <li>Email: ${email}</li>
-                                                <li>Team size: ${teamSizeRange}</li>
-                                            </ul>
-                                            <p>Message:</p>
-                                            <blockquote style="border-left:4px solid #e5e7eb; margin:0; padding-left:12px; color:#444;">${
-												message || "(no message)"
-											}</blockquote>
-                                            <p style="margin-top:12px;">
-                                                <a href="${
-													(process.env.NEXTAUTH_URL ??
-														"") +
-													"/admin/enterprises/requests"
-												}" target="_blank">View requests in admin</a>
-                                            </p>
-                                        </div>
-                                        `
-				);
-			}
-		} catch (e) {
-			console.error("Failed to send admin notification email:", e);
-		}
-
-		return new Response(JSON.stringify({ success: true }), { status: 200 });
-	} catch (error) {
-		console.error("Error processing enterprise contact request:", error);
-		return new Response(
-			JSON.stringify({ error: "Internal Server Error" }),
-			{ status: 500 }
-		);
-	}
+  return { valid: true };
 }
 
 export async function POST(request: NextRequest) {
-    try {
-        const session = await getServerSession(authOptions);
-        let userId: string | null = session?.user?.id || null;
+  try {
+    const session = await getServerSession(authOptions);
+    const userId = session?.user?.id || null;
+    const userEmail = session?.user?.email || null;
 
-        if (!userId) {
-            return new Response(
-                JSON.stringify({ error: "Unauthorized" }),
-                { status: 401 }
-            );
-        }
-        
-        const data = await request.json();
-        const { 
-            companyName,
-            contactName,
-            email,
-            teamSizeRange,
-            message
-         } = data;
-
-        const entReq = await prisma.enterpriseRequests.create({
-            data: {
-                companyName: companyName,
-                contactName: contactName,
-                contactEmail: email,
-                teamSize: teamSizeRange,
-                message: message,
-                submitter: userId,
-            },
-        });
-
-        if (!entReq) {
-            return new Response(
-                JSON.stringify({ error: "Failed to create request" }),
-                { status: 500 }
-            );
-        }
-
-        const auditLog = await prisma.enterpriseAuditLog.create({
-            data: {
-                requestId: entReq.id,
-                action: "SUBMITTED",
-                userId: userId,
-            },
-        });
-
-        if (!auditLog) {
-            return new Response(
-                JSON.stringify({ error: "Failed to create audit log but request was created" }),
-                { status: 500 }
-            );
-        }
-
-        return new Response(
-            JSON.stringify({ success: true }),
-            { status: 200 }
-        );
-    } catch (error) {
-        console.error("Error processing enterprise contact request:", error);
-        return new Response(
-            JSON.stringify({ error: "Internal Server Error" }),
-            { status: 500 }
-        );
+    if (!userId || !userEmail) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-}
 
+    const { companyName, contactName, email, teamSizeRange, message } =
+      await request.json();
+
+    const teamSizeValidation = validateTeamSize(teamSizeRange);
+    if (!teamSizeValidation.valid) {
+      return NextResponse.json(
+        { error: teamSizeValidation.error },
+        { status: 400 }
+      );
+    }
+
+    const customerRequestId = await generateUniqueCustomerRequestId();
+
+    const entReq = await prisma.enterpriseRequests.create({
+      data: {
+        customerRequestId,
+        companyName,
+        contactName,
+        contactEmail: email,
+        teamSize: teamSizeRange,
+        message,
+        submitter: userId,
+      },
+    });
+
+    await prisma.enterpriseAuditLog.create({
+      data: {
+        requestId: entReq.id,
+        action: "SUBMITTED",
+        userId,
+      },
+    });
+
+    const notifType =
+      (NotificationType as any).OTHER || NotificationType.REMINDER;
+
+    await createNotification(
+      userEmail,
+      "Enterprise Contact Request Submitted",
+      "Your enterprise contact request has been received. We will get back to you shortly.",
+      notifType
+    );
+
+    if (email !== userEmail) {
+      await createNotification(
+        email,
+        "Enterprise Contact Request Submitted",
+        "Your enterprise contact request has been received. We will get back to you shortly.",
+        notifType
+      );
+    }
+
+    if (process.env.REPLY_EMAIL) {
+      await createNotification(
+        process.env.REPLY_EMAIL,
+        "Enterprise Contact Request Received",
+        "A new enterprise contact request has been submitted. Please review it in the admin panel.",
+        notifType,
+        undefined,
+        undefined,
+        `${process.env.NEXTAUTH_URL ?? ""}/admin/enterprises/requests`
+      );
+    }
+
+    try {
+      const confirmationEmailTemplate = renderEnterpriseRequestConfirmation({
+        customerRequestId: entReq.customerRequestId || customerRequestId,
+        contactName: contactName || "there",
+        companyName,
+        email,
+        teamSizeRange,
+        message,
+      });
+
+      await sendEmail(
+        email,
+        "Your Enterprise Request Has Been Received",
+        confirmationEmailTemplate
+      );
+    } catch (e) {
+      console.error("Failed to send confirmation email:", e);
+    }
+
+    // Send notification email to admin
+    if (process.env.REPLY_EMAIL) {
+      try {
+        const adminNotificationEmailTemplate = renderEnterpriseRequestAdminNotification({
+          customerRequestId: entReq.customerRequestId || customerRequestId,
+          companyName,
+          contactName,
+          email,
+          teamSizeRange,
+          message,
+        });
+
+        await sendEmail(
+          process.env.REPLY_EMAIL,
+          "New Enterprise Contact Request",
+          adminNotificationEmailTemplate
+        );
+        console.log("Admin notification email sent successfully to:", process.env.REPLY_EMAIL);
+      } catch (e) {
+        console.error("Failed to send admin notification email:", e);
+        // Don't fail the request if email fails, but log it
+      }
+    } else {
+      console.warn("REPLY_EMAIL not configured, skipping admin notification email");
+    }
+
+    return NextResponse.json({ success: true }, { status: 200 });
+  } catch (error) {
+    console.error("Error processing enterprise contact request:", error);
+    return NextResponse.json(
+      { error: "Internal Server Error" },
+      { status: 500 }
+    );
+  }
+}

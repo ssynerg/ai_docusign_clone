@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Mail, Clock, CheckCircle, Eye } from "lucide-react";
+import { Mail, Clock, CheckCircle, Eye, ChevronLeft } from "lucide-react";
 import {
 	Card,
 	CardContent,
@@ -126,7 +126,19 @@ export default function SignerProfile({
 
 	// Display signer profile and document information
 	return (
-		<>
+		<div className="p-6 max-w-5xl mx-auto space-y-6">
+			<div className="flex items-center space-x-4">
+				<Link href="/dashboard/signers">
+					<Button variant="ghost" size="lg" className="mb-2">
+						<ChevronLeft />
+					</Button>
+				</Link>
+				<div className='flex flex-col'>
+					<h1 className="text-3xl font-bold text-gray-900">Signer Profile</h1>
+					<p className="text-gray-600 mt-1">View and manage signer information</p>
+				</div>
+			</div>
+
 			{header(signer)}
 
 			<Card className="mt-3">
@@ -213,6 +225,6 @@ export default function SignerProfile({
 					)}
 				</CardContent>
 			</Card>
-		</>
+		</div>
 	);
 }

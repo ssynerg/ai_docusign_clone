@@ -71,14 +71,17 @@ function notificationElement(
 }
 
 export function NotificationBell() {
-	let [notifications, setNotifications] = useState<Notification[]>([]);
+	const [notifications, setNotifications] = useState<Notification[]>([]);
+	const [isLoading, setIsLoading] = useState<boolean>(true);
 	const router = useRouter();
+
+	const NOTIFICATION_DISPLAY_LIMIT = 10;
 
 	useEffect(() => {
 		// Fetch notifications from the API for the current user
 		const fetchNotifications = async () => {
 			try {
-				const response = await fetch("/api/dashboard/notifications");
+				const response = await fetch("/api/notify/notifications?page=1&limit=" + NOTIFICATION_DISPLAY_LIMIT);
 				if (response.ok) {
 					const data = await response.json();
 					setNotifications(data);
@@ -87,6 +90,8 @@ export function NotificationBell() {
 				}
 			} catch (error) {
 				console.error("Error fetching notifications:", error);
+			} finally {
+				setIsLoading(false);
 			}
 		};
 
@@ -117,7 +122,7 @@ export function NotificationBell() {
 	const markAsRead = (notification: Notification) => {
 		if (notification.read) return; // Already read
 
-		fetch(`/api/dashboard/notifications/read?id=${notification.id}`, {
+		fetch(`/api/notify/notifications/read?id=${notification.id}`, {
 			method: "PUT",
 		}).then((res) => {
 			if (!res.ok) {
@@ -136,7 +141,7 @@ export function NotificationBell() {
 
     // Mark all notifications as read
 	const markAllAsRead = () => {
-		fetch(`/api/dashboard/notifications/read/all`, {
+		fetch(`/api/notify/notifications/read/all`, {
 			method: "PUT",
 		}).then((res) => {
 			if (!res.ok) {
@@ -152,6 +157,14 @@ export function NotificationBell() {
 			);
 		});
 	};
+
+	if (isLoading) {
+		return (
+			<Button variant="ghost" size="sm" className="relative">
+				<Bell className="w-5 h-5" />
+			</Button>
+		);
+	}
 
     // Render the notification bell with dropdown menu
 	return (

@@ -10,9 +10,12 @@ import {
   CreditCard, 
   CheckCircle, 
   Download,
+  Clock,
+  ChevronLeft
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 
 export default function BillingPage() {
   const { data: session } = useSession() || {};
@@ -103,9 +106,16 @@ export default function BillingPage() {
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">Billing & Subscription</h1>
-        <p className="text-gray-600 mt-1">Manage your subscription and billing information</p>
+      <div className="flex items-center space-x-4">
+        <Link href="/dashboard">
+          <Button variant="ghost" size="lg" className="mb-2">
+            <ChevronLeft />
+          </Button>
+        </Link>
+        <div className="flex flex-col">
+          <h1 className="text-3xl font-bold text-gray-900">Billing & Subscription</h1>
+          <p className="text-gray-600 mt-1">Manage your subscription and billing information</p>
+        </div>
       </div>
 
       {/* Current Plan */}

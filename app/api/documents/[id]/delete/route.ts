@@ -7,7 +7,6 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    // ✅ FIX: properly resolve params
     const { id } = await context.params;
 
     if (!id) {

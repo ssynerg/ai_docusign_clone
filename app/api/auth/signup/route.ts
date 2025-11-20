@@ -1,107 +1,166 @@
 import { NextRequest, NextResponse } from "next/server";
-import { hash } from "bcryptjs";
+import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
-import { UserRole, SubscriptionTier, SubscriptionStatus } from "@prisma/client";
+import { UserRole, SubscriptionTier, AccountEvent } from "@prisma/client";
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { email, password, firstName, lastName, companyName, referralCode } = body;
+    const {
+      email,
+      password,
+      firstName,
+      lastName,
+      companyName,
+      role = "SENDER",
+      referralCode,
+    } = body;
 
-    // Validation
-    if (!email || !password) {
+    // Basic validation
+    if (!email || !password || !firstName || !lastName) {
       return NextResponse.json(
-        { message: "Email and password are required" },
+        { error: "Missing required fields" },
         { status: 400 }
       );
     }
 
-    // Check if user already exists
+    if (firstName.match(/[^a-zA-Z'-]/) || lastName.match(/[^a-zA-Z'-]/)) {
+      return NextResponse.json(
+        { error: "Name contains invalid characters" },
+        { status: 400 }
+      );
+    }
+
+    if (!email.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)) {
+      return NextResponse.json(
+        { error: "Please enter a valid email address" },
+        { status: 400 }
+      );
+    }
+
+    if (
+      password.length < 8 ||
+      !/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/.test(
+        password
+      )
+    ) {
+      return NextResponse.json(
+        {
+          error: "Password must be at least 8 characters and include uppercase, lowercase, number, and special character",
+        },
+        { status: 400 }
+      );
+    }
+
+    // Check if user exists
     const existingUser = await prisma.user.findUnique({
       where: { email },
     });
 
     if (existingUser) {
       return NextResponse.json(
-        { message: "User with this email already exists" },
-        { status: 409 }
+        { error: "User already exists" },
+        { status: 400 }
       );
     }
 
-    // Hash password
-    const hashedPassword = await hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, 12);
 
-    // Extract domain from email
+    // Enterprise domain check
     const emailDomain = email.split("@")[1];
 
-    // Check if email domain matches any enterprise account
-    const enterpriseAccount = await prisma.enterpriseAccount.findUnique({
-      where: { domain: emailDomain },
+    const enterprise = await prisma.enterpriseAccount.findFirst({
+      where: {
+        domain: emailDomain,
+        isActive: true,
+      },
     });
 
-    let referredBy = null;
+    // Referral_code check
+    let referrerId: string | null = null;
+
     if (referralCode) {
-      referredBy = await prisma.user.findUnique({
+      const referrer = await prisma.user.findUnique({
         where: { referralCode },
       });
+      if (referrer) referrerId = referrer.id;
     }
 
-    // Create user
+    // Determine subscription tier
+    let defaultTier: SubscriptionTier = "FREE";
+    let trialDays = 7;
+
+    if (enterprise) {
+      defaultTier = "ENTERPRISE";
+      trialDays = 0;
+    } else if (role === "ADMIN") {
+      defaultTier = "ENTERPRISE";
+      trialDays = 0;
+    }
+
+    // Generate new referral code
+    const newReferralCode = `${email
+      .split("@")[0]
+      .toUpperCase()}_${Math.random()
+      .toString(36)
+      .substring(2, 8)
+      .toUpperCase()}`;
+
+    // Create user + subscription
     const user = await prisma.user.create({
       data: {
         email,
         password: hashedPassword,
         firstName,
         lastName,
-        name: `${firstName || ""} ${lastName || ""}`.trim() || email,
+        name: `${firstName} ${lastName}`,
         companyName,
-        role: UserRole.SENDER,
-        emailVerified: new Date(),
-        enterpriseId: enterpriseAccount?.id,
-        pricingOverride: !!enterpriseAccount, // Enterprise users don't get charged
-        referredById: referredBy?.id,
+        role: role as UserRole,
+        tier: defaultTier,
+        enterpriseId: enterprise?.id ?? null,
+        referredById: referrerId,
+        referralCode: newReferralCode,
+        subscription: {
+          create: {
+            tier: defaultTier,
+            status: trialDays > 0 ? "TRIAL" : "ACTIVE",
+            trialEndsAt:
+              trialDays > 0
+                ? new Date(
+                    Date.now() + trialDays * 24 * 60 * 60 * 1000
+                  )
+                : null,
+          },
+        },
+      },
+      include: {
+        subscription: true,
+        enterprise: true,
       },
     });
 
-    // Calculate trial end date (7 days from now)
-    const trialEndsAt = new Date();
-    trialEndsAt.setDate(trialEndsAt.getDate() + 7);
+    // Remove sensitive data
+    const { password: _pw, ...userSafe } = user;
 
-    // Create subscription (with trial for Basic tier)
-    await prisma.subscription.create({
+    // Audit log
+    await prisma.accountAuditLog.create({
       data: {
         userId: user.id,
-        tier: enterpriseAccount ? SubscriptionTier.ENTERPRISE : SubscriptionTier.BASIC,
-        status: enterpriseAccount ? SubscriptionStatus.ACTIVE : SubscriptionStatus.TRIAL,
-        trialEndsAt: enterpriseAccount ? null : trialEndsAt,
+        event: AccountEvent.REGISTERED,
       },
     });
-
-    // Update enterprise user count if applicable
-    if (enterpriseAccount) {
-      await prisma.enterpriseAccount.update({
-        where: { id: enterpriseAccount.id },
-        data: {
-          currentUserCount: { increment: 1 },
-        },
-      });
-    }
 
     return NextResponse.json(
       {
         message: "User created successfully",
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-        },
+        user: userSafe,
       },
       { status: 201 }
     );
   } catch (error) {
     console.error("Signup error:", error);
     return NextResponse.json(
-      { message: "An error occurred during signup" },
+      { error: "Internal server error" },
       { status: 500 }
     );
   }

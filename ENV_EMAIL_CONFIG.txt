@@ -1,0 +1,12 @@
+# Add these lines to your .env file:
+
+# Gmail SMTP Configuration (App Password method)
+EMAIL_USER=zani3200@gmail.com
+EMAIL_PASS=gpsa wwnt zxyl blkz
+
+# Optional: For OAuth2 (more secure, for production)
+# GOOGLE_CLIENT_ID=your_client_id
+# GOOGLE_CLIENT_SECRET=your_client_secret
+# GOOGLE_REFRESH_TOKEN=your_refresh_token
+# GOOGLE_USER_EMAIL=zani3200@gmail.com
+

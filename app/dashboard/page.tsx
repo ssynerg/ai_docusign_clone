@@ -11,6 +11,10 @@ export default async function DashboardPage() {
     redirect('/auth/login');
   }
 
+  if (session && !session.user?.verified) {
+    redirect('/auth/verify?email=' + encodeURIComponent(session.user.email || ''));
+  }
+
   return <DashboardContent />;
 }
 

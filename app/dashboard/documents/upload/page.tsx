@@ -1,48 +1,41 @@
 "use client";
 
-export const dynamic = "force-dynamic";
-
-import nextDynamic from "next/dynamic";
+import dynamic from "next/dynamic";
 import { useState, useRef, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
 } from "@/components/ui/card";
+
 import { Upload, FileText, X, Plus, ArrowLeft, Loader2 } from "lucide-react";
-import Link from "next/link";
-import Draggable from "react-draggable";
-// import dynamic from 'next/dynamic'; // for nextDynamic()
-import { pdfjs } from "react-pdf"; // for pdfjs.GlobalWorkerOptions
 import { useToast } from "@/hooks/use-toast";
 import DocumentViewer from "@/components/document/viewer";
-
 import { NotificationType } from "@prisma/client";
 
-// ✅ React-PDF dynamic imports
-const Document = nextDynamic(
-	() => import("react-pdf").then((m) => m.Document),
-	{
-		ssr: false,
-	}
-);
-const Page = nextDynamic(() => import("react-pdf").then((m) => m.Page), {
-	ssr: false,
+// ✅ Dynamic imports for React-PDF
+const Document = dynamic(() => import("react-pdf").then((m) => m.Document), {
+  ssr: false,
+});
+const Page = dynamic(() => import("react-pdf").then((m) => m.Page), {
+  ssr: false,
 });
 
 // ✅ PDF.js worker setup
 if (typeof window !== "undefined") {
-	import("react-pdf").then(({ pdfjs }) => {
-		pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.js";
-	});
+  import("react-pdf").then(({ pdfjs }) => {
+    pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.js";
+  });
 }
 
 export default function UploadDocumentPage() {

@@ -1,34 +1,54 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { prisma } from '@/lib/db';
 import { NotepadText, Plus } from 'lucide-react';
 import Link from 'next/link';
-import EnterpriseList from '@/components/admin/enterprise-list';
+import ActiveEnterprisesTable from '@/components/admin/active-enterprises-table';
+
+export const dynamic = 'force-dynamic';
 
 export default async function EnterprisesPage() {
-  //NOTE: This page does not dynamically update the pending requests count badge when redirecting
-
-  // Fetch enterprises with related user count
-  const enterprises = await prisma.enterpriseAccount.findMany({
-    include: {
-      _count: {
-        select: { users: true },
-      },
-    },
-    orderBy: { createdAt: 'desc' },
-  });
 
   const pendingRequests = await prisma.enterpriseRequests.count({
     where: { status: "PENDING" }
   });
-  
-  // Fix type mismatch: Prisma returns customPricing as string|null
-  // Convert to number|null for the EnterpriseList prop
-  const formattedEnterprises = enterprises.map((e) => ({
-    ...e,
-    customPricing: e.customPricing ? parseFloat(e.customPricing) : null,
-  }));
+
+
+  const enterpriseRequests = await prisma.enterpriseRequests.findMany({
+    where: {
+      status: 'APPROVED',
+    },
+    select: {
+      id: true,
+      customerRequestId: true,
+      companyName: true,
+      contactName: true,
+      contactEmail: true,
+      teamSize: true,
+      status: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  const serializedEnterprises = enterpriseRequests.map((request: any) => {
+    const userLimit = parseInt(request.teamSize, 10) || 0;
+    
+    return {
+      id: request.id,
+      name: request.companyName,
+      contactName: request.contactName,
+      contactEmail: request.contactEmail,
+      userLimit,
+      contractStartDate: null,
+      contractEndDate: null,
+      isActive: request.status === 'APPROVED' || request.status === 'ACTIVATED',
+      createdAt: request.createdAt.toISOString(),
+      updatedAt: request.updatedAt.toISOString(),
+    };
+  });
 
   return (
     <div className="p-8">
@@ -60,7 +80,12 @@ export default async function EnterprisesPage() {
         </div>
       </div>
 
-      <EnterpriseList initialEnterprises={formattedEnterprises} />
+
+      <Card>
+        <CardContent className="p-0">
+          <ActiveEnterprisesTable initialEnterprises={serializedEnterprises} />
+        </CardContent>
+      </Card>
     </div>
   );
 }

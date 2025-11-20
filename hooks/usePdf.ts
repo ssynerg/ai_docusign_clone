@@ -3,17 +3,17 @@
 import { useEffect, useState, useCallback } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 
-// ✅ 2025 – The ONLY way that works reliably in Next.js App Router (v13/v14/v15)
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-  "pdfjs-dist/build/pdf.worker.min.mjs",
-  import.meta.url
-).toString();
+// ✅ Configure the worker only once and only in the browser
+if (typeof window !== "undefined" && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.js";
+}
 
 export function usePdf(url: string) {
   const [pdf, setPdf] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
+  // 🧩 Load the PDF document when URL changes
   useEffect(() => {
     if (!url) {
       setPdf(null);
@@ -40,42 +40,55 @@ export function usePdf(url: string) {
 
     return () => {
       cancelled = true;
-      loadingTask.destroy().catch(() => {});
+      try {
+        loadingTask.destroy();
+      } catch {
+        /* ignore */
+      }
     };
   }, [url]);
 
+  // 🧩 Render a page to a <canvas>
   const renderPageToCanvas = useCallback(
     async (pageNum: number, canvasEl: HTMLCanvasElement, scale = 1.5) => {
       if (!pdf) throw new Error("PDF not loaded yet");
 
       const page = await pdf.getPage(pageNum);
       const viewport = page.getViewport({ scale });
-
-      const context = canvasEl.getContext("2d", { alpha: false });
-      if (!context) throw new Error("Failed to get 2D context");
+      const ctx = canvasEl.getContext("2d", { alpha: false });
+      if (!ctx) throw new Error("Failed to get 2D context");
 
       const dpr = window.devicePixelRatio || 1;
 
+      // Canvas pixel size (high-DPI)
       canvasEl.width = Math.floor(viewport.width * dpr);
       canvasEl.height = Math.floor(viewport.height * dpr);
+
+      // CSS size (display)
       canvasEl.style.width = `${viewport.width}px`;
       canvasEl.style.height = `${viewport.height}px`;
 
-      context.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // ✅ Reset transform & clear before render
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, canvasEl.width, canvasEl.height);
 
-      context.fillStyle = "white";
-      context.fillRect(0, 0, canvasEl.width, canvasEl.height);
+      // Apply device-pixel scaling
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Cancel previous render
-      if ((canvasEl as any).__renderTask?._internalRenderTask) {
+      // Cancel any previous render task on this canvas
+      if ((canvasEl as any).__renderTask) {
         try {
           (canvasEl as any).__renderTask.cancel();
-        } catch {}
+        } catch {
+          /* ignore */
+        }
       }
 
-      // Modern API (pdfjs-dist v4+ / v5+ – 2025)
+      // ✅ Render the page (correct signature for pdfjs-dist@3.x)
       const renderTask = page.render({
-        canvasContext: context,
+        canvasContext: ctx,
         viewport,
       });
 

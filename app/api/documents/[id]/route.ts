@@ -105,8 +105,6 @@ export async function GET(
       fields,
     };
 
-    console.log(`✅ Document fetched: ${document.id}`);
-
     return NextResponse.json(response);
   } catch (error) {
     console.error("❌ Error fetching document:", error);
