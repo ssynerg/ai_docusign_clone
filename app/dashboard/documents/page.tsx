@@ -235,39 +235,57 @@ export default function DocumentsPage() {
   };
 
 
-  // -----------------------------
-  // AI Document Analysis
-  // -----------------------------
-  const analyzeDocument = async (docId: string) => {
-    try {
-      setAnalyzing(docId);
-      const formData = new FormData();
-      formData.append('documentId', docId);
+// -----------------------------
+// AI Document Analysis (Ollama-ready)
+// -----------------------------
+const analyzeDocument = async (docId: string) => {
+  try {
+    setAnalyzing(docId);
 
-      const res = await fetch('/api/documents/analyze', {
-        method: 'POST',
-        body: formData,
-      });
+    const formData = new FormData();
+    formData.append("documentId", docId);
 
-      const data = await res.json();
+    const res = await fetch("/api/documents/analyze", {
+      method: "POST",
+      body: formData,
+    });
 
-      if (data?.result) {
-        setDocuments((prev) =>
-          prev.map((d) =>
-            d.id === docId ? { ...d, aiSummary: data.result } : d
-          )
-        );
-      } else {
-        alert('❌ AI Analysis failed.');
-      }
-    } catch (err) {
-      console.error('AI analysis error:', err);
-      alert('❌ Analysis request failed.');
-    } finally {
-      setAnalyzing(null);
+    if (!res.ok) {
+      const err = await res.json().catch(() => null);
+      console.error("AI Analysis API Error:", err);
+      alert("❌ AI Analysis failed on server.");
+      return;
     }
-  };
 
+    const data = await res.json();
+
+    // Backend (ollama version) returns:
+    // { success: true, result, document }
+    if (!data?.success || !data?.result) {
+      alert("❌ AI returned no analysis result.");
+      return;
+    }
+
+    // Update UI with new analysis summary
+    setDocuments((prev) =>
+      prev.map((doc) =>
+        doc.id === docId
+          ? {
+              ...doc,
+              aiSummary: data.document?.aiSummary ?? data.result,
+              aiFullAnalysis: data.document?.aiFullAnalysis ?? data.result,
+              aiAnalyzedAt: new Date().toISOString(),
+            }
+          : doc
+      )
+    );
+  } catch (err) {
+    console.error("AI analysis error:", err);
+    alert("❌ Analysis request failed — see console.");
+  } finally {
+    setAnalyzing(null);
+  }
+};
   // -----------------------------
   // Render
   // -----------------------------

@@ -14,6 +14,7 @@ export async function POST(request: NextRequest) {
       companyName,
       role = "SENDER",
       referralCode,
+      invitationToken,
     } = body;
 
     // Basic validation
@@ -59,22 +60,66 @@ export async function POST(request: NextRequest) {
 
     if (existingUser) {
       return NextResponse.json(
-        { error: "User already exists" },
+        { message: "User with this email already exists" },
         { status: 400 }
       );
     }
 
-    const hashedPassword = await bcrypt.hash(password, 12);
+    // Check for invitation token
+    let invitation = null;
+    if (invitationToken) {
+      invitation = await prisma.enterpriseInvitation.findUnique({
+        where: { 
+          token: invitationToken,
+        },
+        include: {
+          enterprise: true,
+        },
+      });
+
+      // Validate invitation
+      // Enterprise invitation is now including invalid fields because why not
+      if (!invitation) {
+        return NextResponse.json(
+          { message: "Invalid invitation token" },
+          { status: 400 }
+        );
+      }
+
+      if (invitation.usedAt) {
+        return NextResponse.json(
+          { message: "This invitation has already been used" },
+          { status: 400 }
+        );
+      }
+
+      if (invitation.expiresAt < new Date()) {
+        return NextResponse.json(
+          { message: "This invitation has expired" },
+          { status: 400 }
+        );
+      }
+
+      if (invitation.email.toLowerCase() !== email.toLowerCase()) {
+        return NextResponse.json(
+          { message: "This invitation was sent to a different email address" },
+          { status: 400 }
+        );
+      }
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
 
     // Enterprise domain check
     const emailDomain = email.split("@")[1];
 
-    const enterprise = await prisma.enterpriseAccount.findFirst({
-      where: {
-        domain: emailDomain,
-        isActive: true,
-      },
-    });
+    // Check if email domain matches any enterprise account (if no invitation)
+    let enterpriseAccount = invitation?.enterprise || null;
+    if (!enterpriseAccount) {
+      enterpriseAccount = await prisma.enterpriseAccount.findUnique({
+        where: { domain: emailDomain, isActive: true },
+      });
+    }
 
     // Referral_code check
     let referrerId: string | null = null;
@@ -84,18 +129,6 @@ export async function POST(request: NextRequest) {
         where: { referralCode },
       });
       if (referrer) referrerId = referrer.id;
-    }
-
-    // Determine subscription tier
-    let defaultTier: SubscriptionTier = "FREE";
-    let trialDays = 7;
-
-    if (enterprise) {
-      defaultTier = "ENTERPRISE";
-      trialDays = 0;
-    } else if (role === "ADMIN") {
-      defaultTier = "ENTERPRISE";
-      trialDays = 0;
     }
 
     // Generate new referral code
@@ -116,25 +149,11 @@ export async function POST(request: NextRequest) {
         name: `${firstName} ${lastName}`,
         companyName,
         role: role as UserRole,
-        tier: defaultTier,
-        enterpriseId: enterprise?.id ?? null,
+        enterpriseId: enterpriseAccount?.id ?? null,
         referredById: referrerId,
         referralCode: newReferralCode,
-        subscription: {
-          create: {
-            tier: defaultTier,
-            status: trialDays > 0 ? "TRIAL" : "ACTIVE",
-            trialEndsAt:
-              trialDays > 0
-                ? new Date(
-                    Date.now() + trialDays * 24 * 60 * 60 * 1000
-                  )
-                : null,
-          },
-        },
       },
       include: {
-        subscription: true,
         enterprise: true,
       },
     });
@@ -149,6 +168,43 @@ export async function POST(request: NextRequest) {
         event: AccountEvent.REGISTERED,
       },
     });
+
+    // Update enterprise user count if applicable
+    if (enterpriseAccount) {
+      await prisma.enterpriseAccount.update({
+        where: { id: enterpriseAccount.id },
+        data: { currentUserCount: { increment: 1 } },
+      });
+
+      await prisma.enterpriseInvitation.updateMany({
+        where: {
+          email,
+          enterpriseId: enterpriseAccount.id,
+        },
+        data: {
+          usedAt: new Date(),
+          userId: user.id,
+        },
+      });
+
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          companyName: enterpriseAccount.name,
+        }
+      });
+
+      // Not making individual subscription for enterprise users, should be covered if they are removed later
+    } else {
+      await prisma.subscription.create({
+        data: {
+          userId: user.id,
+          tier: 'BASIC',
+          status: 'TRIAL',
+          trialEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+        }
+      });
+    }
 
     return NextResponse.json(
       {

@@ -22,7 +22,14 @@ export const authOptions: NextAuthOptions = {
 
         const user = await prisma.user.findUnique({
           where: { email: credentials.email },
-          include: { subscription: true },
+          include: {
+            subscription: true,
+            enterprise: {
+              select: {
+                subscription: true,
+              },
+            },
+          },
         });
         if (!user || !user.password) throw new Error("User not found");
 
@@ -44,6 +51,26 @@ export const authOptions: NextAuthOptions = {
           },
         });
 
+        // If user is in an enterprise, use the enterprise's subscription
+        let subscription = undefined;
+        if (user.enterprise && user.enterprise.subscription) {
+          subscription = {
+            tier: user.enterprise.subscription.tier as SubscriptionTier,
+            status: user.enterprise.subscription.status as SubscriptionStatus,
+            currentPeriodEnd: user.enterprise.subscription.currentPeriodEnd ?? null,
+          };
+        } else if (user.subscription) {
+          subscription = {
+            tier: user.subscription.tier as SubscriptionTier,
+            status: user.subscription.status as SubscriptionStatus,
+            currentPeriodEnd: user.subscription.currentPeriodEnd ?? null,
+          };
+        }
+
+        // Compute enterprise membership and admin status
+        const enterpriseId = user.enterpriseId ?? null;
+        const isEnterpriseAdmin = Boolean(user.enterprise && user.enterprise.administratorId === user.id);
+
         // Return exactly what NextAuth expects as a "User" object
         return {
           id: user.id,
@@ -51,13 +78,9 @@ export const authOptions: NextAuthOptions = {
           name: user.name || null,
           role: user.role as UserRole,
           verified: user.emailVerified ? true : false,
-          subscription: user.subscription
-            ? {
-                tier: user.subscription.tier as SubscriptionTier,
-                status: user.subscription.status as SubscriptionStatus,
-                currentPeriodEnd: user.subscription.currentPeriodEnd ?? null,
-              }
-            : undefined, // ✅ not null
+          subscription,
+          enterpriseId,
+          isEnterpriseAdmin,
         };
       },
     }),
@@ -74,6 +97,9 @@ export const authOptions: NextAuthOptions = {
         token.role = (user as any).role;
         token.verified = ((user as any).emailVerified) ? true : false;
         token.subscription = (user as any).subscription;
+        // propagate enterprise info
+        ;(token as any).enterpriseId = (user as any).enterpriseId ?? null;
+        ;(token as any).isEnterpriseAdmin = (user as any).isEnterpriseAdmin ?? false;
 
         token.accessToken = jwt.sign(
           {
@@ -123,6 +149,8 @@ export const authOptions: NextAuthOptions = {
           role: token.role as UserRole,
           verified: token.verified as boolean,
           subscription: token.subscription as any,
+          enterpriseId: (token as any).enterpriseId ?? null,
+          isEnterpriseAdmin: (token as any).isEnterpriseAdmin ?? false,
         };
         session.accessToken = token.accessToken as string;
       }

@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
 					);
 					userId = decoded.userId || decoded.id || null;
 				} catch {
-					console.warn("⚠️ Invalid or expired JWT");
+					// Invalid or expired JWT
 				}
 			}
 		}
@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
 
 		// 4️⃣ Parse FormData
 		const formData = await request.formData();
-		const file = formData.get("file") as File;
+		const file = formData.get("file") as File | null;
 		const title = formData.get("title") as string;
 		const description =
 			(formData.get("description") as string) || undefined;
@@ -94,7 +94,14 @@ export async function POST(request: NextRequest) {
 				{ status: 400 }
 			);
 
-		if (file.name.includes("..") || file.name.includes("/")) {
+		if (!(file instanceof File)) {
+			return NextResponse.json(
+				{ error: "Invalid file object" },
+				{ status: 400 }
+			);
+		}
+
+		if (!file.name || file.name.includes("..") || file.name.includes("/")) {
 			return NextResponse.json(
 				{ error: "Invalid file name" },
 				{ status: 400 }
@@ -119,29 +126,27 @@ export async function POST(request: NextRequest) {
 		const buffer = Buffer.from(await file.arrayBuffer());
 
 		if (file.type === "application/pdf") {
-			console.log("🔒 Scanning PDF for security threats...");
 			const securityScan = await scanPDFSecurity(buffer);
 
 			if (!securityScan.safe) {
-				console.warn(
-					"⚠️ Malicious PDF detected:",
-					securityScan.threats
-				);
-
-				// Log the attempted upload
-				await prisma.auditLog.create({
-					data: {
-						userId,
-						action: "TEMPLATE_CREATED",
-						details: {
-							title,
-							originalFileName: file.name,
-							securityThreats: securityScan.threats,
-							securityWarnings: securityScan.warnings,
-							blocked: true,
+				// Log the attempted upload (skip if audit log fails due to foreign key issues)
+				try {
+					await prisma.auditLog.create({
+						data: {
+							userId,
+							action: "TEMPLATE_CREATED",
+							details: {
+								title,
+								originalFileName: file.name,
+								securityThreats: securityScan.threats,
+								securityWarnings: securityScan.warnings,
+								blocked: true,
+							},
 						},
-					},
-				});
+					});
+				} catch (auditError) {
+					// Failed to create audit log
+				}
 
 				return NextResponse.json(
 					{
@@ -157,7 +162,7 @@ export async function POST(request: NextRequest) {
 
 			// Log warnings but allow upload
 			if (securityScan.warnings.length > 0) {
-				console.warn("⚠️ PDF warnings:", securityScan.warnings);
+				// PDF warnings detected but allowing upload
 			}
 		}
 
@@ -174,21 +179,19 @@ export async function POST(request: NextRequest) {
 		await fs.promises.mkdir(path.dirname(localPath), { recursive: true });
 
 		await fs.promises.writeFile(localPath, buffer);
-		console.log(`✅ Local file saved: ${localPath}`);
 
 		// Public API-accessible path
 		const cloudStoragePath = filePathKey;
-		console.log("📦 Stored cloudStoragePath:", cloudStoragePath);
 
 		// 7️⃣ Create DB record
 		const template = await prisma.template.create({
 			data: {
 				name: title,
-				description,
+				description: description || null,
 				cloudStoragePath,
-				originalFileName: file.name,
-				fileType: file.type,
-				fileSize: file.size,
+				originalFileName: file.name || "unknown",
+				fileType: file.type || "",
+				fileSize: file.size || 0,
 				creatorId: userId,
 				cloudProvider: "LOCAL",
 			},
@@ -214,9 +217,12 @@ export async function POST(request: NextRequest) {
 			},
 		});
 	} catch (error) {
-		console.error("❌ Upload error:", error);
+		const errorMessage = error instanceof Error ? error.message : "Unknown error";
 		return NextResponse.json(
-			{ error: "Failed to upload template" },
+			{ 
+				error: "Failed to upload template",
+				details: process.env.NODE_ENV === "development" ? errorMessage : undefined
+			},
 			{ status: 500 }
 		);
 	}
