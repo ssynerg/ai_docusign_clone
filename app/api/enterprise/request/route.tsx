@@ -9,6 +9,7 @@ import {
   renderEnterpriseRequestConfirmation,
   renderEnterpriseRequestAdminNotification,
 } from "@/lib/email-templates";
+import { stripe } from "@/lib/stripe";
 
 const ERROR_MESSAGE = "Enterprise licensing is only available for teams with 25 or more users.";
 const MIN_REQUIRED_TEAM_SIZE = 25;
@@ -83,6 +84,53 @@ export async function POST(request: NextRequest) {
 
     const customerRequestId = await generateUniqueCustomerRequestId();
 
+    // Create or retrieve Stripe customer for future payment
+    let stripeCustomerId: string | null = null;
+    let checkoutUrl: string | null = null;
+    
+    try {
+      const existingCustomers = await stripe.customers.list({
+        email: email,
+        limit: 1,
+      });
+
+      let customer;
+      if (existingCustomers.data.length > 0) {
+        customer = existingCustomers.data[0];
+      } else {
+        customer = await stripe.customers.create({
+          email: email,
+          name: contactName,
+          metadata: {
+            userId: userId,
+            companyName: companyName,
+            purpose: "enterprise_request",
+            customerRequestId: customerRequestId,
+          },
+        });
+      }
+      stripeCustomerId = customer.id;
+
+      // Create Checkout Session in setup mode to collect payment method
+      const checkoutSession = await stripe.checkout.sessions.create({
+        customer: customer.id,
+        mode: 'setup',
+        payment_method_types: ['card'],
+        success_url: `${process.env.NEXTAUTH_URL}/dashboard/billing?enterprise_setup=success&request_id=${customerRequestId}`,
+        cancel_url: `${process.env.NEXTAUTH_URL}/dashboard/billing/enterprise-contact?canceled=true`,
+        metadata: {
+          userId: userId,
+          customerRequestId: customerRequestId,
+          purpose: 'enterprise_payment_method',
+        },
+      });
+
+      checkoutUrl = checkoutSession.url;
+    } catch (stripeError) {
+      console.error("Failed to create Stripe customer/checkout:", stripeError);
+      // Don't fail the request if Stripe customer creation fails
+    }
+
     const entReq = await prisma.enterpriseRequests.create({
       data: {
         customerRequestId,
@@ -92,6 +140,7 @@ export async function POST(request: NextRequest) {
         teamSize: teamSizeRange,
         message,
         submitter: userId,
+        stripeCustomerId: stripeCustomerId,
       },
     });
 
@@ -179,7 +228,12 @@ export async function POST(request: NextRequest) {
       console.warn("REPLY_EMAIL not configured, skipping admin notification email");
     }
 
-    return NextResponse.json({ success: true }, { status: 200 });
+    return NextResponse.json({ 
+      success: true, 
+      requestId: customerRequestId,
+      stripeCustomerId: stripeCustomerId,
+      checkoutUrl: checkoutUrl,
+    }, { status: 200 });
   } catch (error) {
     console.error("Error processing enterprise contact request:", error);
     return NextResponse.json(
