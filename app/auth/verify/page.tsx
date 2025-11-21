@@ -1,15 +1,19 @@
-import { Metadata } from 'next';
 import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { VerifyForm } from '@/components/auth/verify-form';
 import { ShieldCheck, MailCheck, Lock } from 'lucide-react';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
+import { redirect } from 'next/navigation';
 
-export const metadata: Metadata = {
-	title: 'Verify Account - SynergySign',
-	description: 'Verify your email to activate your SynergySign account',
-};
+export default async function VerifyPage() {
+	const session = await getServerSession(authOptions);
+	
+	if (session && session.user?.verified) {
+		// If user is already verified, redirect to dashboard
+		redirect('/dashboard');
+	}
 
-export default function VerifyPage() {
 	return (
 		<div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50 flex items-center justify-center p-4">
 			<div className="w-full max-w-4xl">
