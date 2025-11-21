@@ -16,6 +16,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const limit = parseInt(searchParams.get("limit") || "1");
     const startingAfter = searchParams.get("starting_after");
+    const typeFilter = searchParams.get("type"); // Filter by invoice type
 
     // Get user with Stripe customer ID
     const user = await prisma.user.findUnique({
@@ -37,9 +38,10 @@ export async function GET(request: Request) {
     }
 
     // Fetch invoices from Stripe with cursor-based pagination
+    // We need to fetch more invoices to account for filtering because there's no direct way to filter on Stripe's side
     const invoicesParams: any = {
       customer: user.stripeAccountId,
-      limit: limit,
+      limit: 100, // Fetch more to filter through
     };
 
     // Add starting_after cursor if provided
@@ -84,11 +86,19 @@ export async function GET(request: Request) {
       };
     });
 
+    // Filter by type if specified
+    const filteredInvoices = typeFilter
+      ? formattedInvoices.filter((invoice) => invoice.type === typeFilter)
+      : formattedInvoices;
+
+    // Slice to the requested limit after filtering
+    const paginatedInvoices = filteredInvoices.slice(0, limit);
+
     return NextResponse.json({
-      invoices: formattedInvoices,
-      hasMore: invoices.has_more,
-      nextCursor: invoices.has_more && formattedInvoices.length > 0
-        ? formattedInvoices[formattedInvoices.length - 1].id
+      invoices: paginatedInvoices,
+      hasMore: filteredInvoices.length > limit,
+      nextCursor: paginatedInvoices.length > 0 && filteredInvoices.length > limit
+        ? paginatedInvoices[paginatedInvoices.length - 1].id
         : null,
     });
   } catch (error) {
