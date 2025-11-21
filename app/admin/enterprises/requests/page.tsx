@@ -106,6 +106,19 @@ function StatusDropdown({
 
 function RequestTile({ request, onStatusChange }: { request: EnterpriseRequest; onStatusChange: (requestId: string, status: string) => void }) {
 	const handleStatusChange = async (status: string) => {
+		if (status === "APPROVED") {
+			const response = await fetch('/api/admin/enterprises/activate', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ requestId: request.id }),
+			});
+
+			if (!response.ok) {
+				console.error("Failed to activate enterprise");
+				return;
+			}
+		}
+
 		const res = await fetch("/api/enterprise/update-status/", {
 			method: "PATCH",
 			headers: {
