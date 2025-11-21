@@ -50,6 +50,7 @@ if (typeof window !== "undefined") {
 
 // Viewer
 import DocumentViewer from "@/components/document/viewer";
+import { set } from "date-fns";
 
 export default function UploadDocumentPage() {
   const { data: session } = useSession();
@@ -87,7 +88,7 @@ export default function UploadDocumentPage() {
     if (e.target.files?.[0]) {
       const selected = e.target.files[0];
       setFile(selected);
-      if (!title) setTitle(selected.name.replace(/\.[^/.]+$/, ""));
+      if (!title || file?.name.replace(/\.[^/.]+$/, "") === title) setTitle(selected.name.replace(/\.[^/.]+$/, ""));
     }
   };
 
@@ -311,7 +312,7 @@ export default function UploadDocumentPage() {
 
                   <label
                     htmlFor="file-upload"
-                    className="border-2 border-dashed p-8 text-center cursor-pointer"
+                    className="block border-2 border-dashed border-gray-300 rounded-lg p-8 text-center cursor-pointer hover:border-gray-400 transition-colors"
                   >
                     {!file ? (
                       <>
@@ -326,7 +327,7 @@ export default function UploadDocumentPage() {
                         <Button
                           type="button"
                           variant="outline"
-                          onClick={() => setFile(null)}
+                          onClick={() => {setFile(null); setTitle("");}}
                         >
                           <X className="w-4 h-4" />
                         </Button>
