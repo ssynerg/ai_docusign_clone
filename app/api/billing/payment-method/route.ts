@@ -57,35 +57,42 @@ export async function GET() {
             paymentMethodId
           );
         }
-      } catch (error) {
+
+        // Use the default payment method from subscription, or fall back to the first available
+        const paymentMethod = defaultPaymentMethod || paymentMethods.data[0];
+
+        if (!paymentMethod || paymentMethod.type !== "card") {
+          return NextResponse.json({
+            hasPaymentMethod: false,
+            subscription: user.subscription,
+          });
+        }
+
+        // Extract card details
+        const card = paymentMethod.card;
+
+        // Response subscription status
+        const userSubscription = {
+          cancelAtPeriodEnd: subscription.cancel_at_period_end,
+          status: subscription.status.toUpperCase(),
+          tier: user.subscription.tier,
+        }
+        
+        return NextResponse.json({
+          hasPaymentMethod: true,
+          paymentMethod: {
+            id: paymentMethod.id,
+            brand: card?.brand || "unknown",
+            last4: card?.last4 || "****",
+            expMonth: card?.exp_month,
+            expYear: card?.exp_year,
+          },
+          subscription: userSubscription,
+        });
+    } catch (error) {
         console.error("Error retrieving subscription payment method:", error);
       }
     }
-
-    // Use the default payment method from subscription, or fall back to the first available
-    const paymentMethod = defaultPaymentMethod || paymentMethods.data[0];
-
-    if (!paymentMethod || paymentMethod.type !== "card") {
-      return NextResponse.json({
-        hasPaymentMethod: false,
-        subscription: user.subscription,
-      });
-    }
-
-    // Extract card details
-    const card = paymentMethod.card;
-    
-    return NextResponse.json({
-      hasPaymentMethod: true,
-      paymentMethod: {
-        id: paymentMethod.id,
-        brand: card?.brand || "unknown",
-        last4: card?.last4 || "****",
-        expMonth: card?.exp_month,
-        expYear: card?.exp_year,
-      },
-      subscription: user.subscription,
-    });
   } catch (error) {
     console.error("Error fetching payment method:", error);
     return NextResponse.json(
