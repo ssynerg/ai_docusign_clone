@@ -78,6 +78,7 @@ export async function POST(request: NextRequest) {
       });
 
       // Validate invitation
+      // Enterprise invitation is now including invalid fields because why not
       if (!invitation) {
         return NextResponse.json(
           { message: "Invalid invitation token" },
@@ -107,7 +108,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const hashedPassword = await bcrypt.hash(password, 12);
+    const hashedPassword = await bcrypt.hash(password, 10);
 
     // Enterprise domain check
     const emailDomain = email.split("@")[1];

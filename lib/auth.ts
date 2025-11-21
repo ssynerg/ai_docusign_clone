@@ -25,7 +25,7 @@ export const authOptions: NextAuthOptions = {
           include: {
             subscription: true,
             enterprise: {
-              include: {
+              select: {
                 subscription: true,
               },
             },

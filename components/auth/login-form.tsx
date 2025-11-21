@@ -2,7 +2,7 @@
 'use client';
 
 import { useState } from 'react';
-import { signIn } from 'next-auth/react';
+import { signIn, signOut, useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,6 +19,7 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const { data: session } = useSession();
 
   const router = useRouter();
   const { toast } = useToast();
@@ -29,19 +30,27 @@ export function LoginForm() {
     setError('');
 
     try {
+      // Ensure any existing session is cleared so the new login isn't blocked
+      // await signOut({ redirect: false });
+      // await new Promise((resolve) => setTimeout(resolve, 500)); // small delay to ensure signOut completes
       const result = await signIn('credentials', {
         email: formData.email,
         password: formData.password,
         redirect: false
       });
 
+      console.log('Sign in result:', result);
+
       if (result?.error) {
         setError('Invalid email or password');
       } else {
-        toast({
-          title: 'Welcome back!',
-          description: 'Successfully signed in to your account.',
-        });
+        
+        if (session?.user.verified) {
+          toast({
+            title: 'Welcome back!',
+            description: 'Successfully signed in to your account.',
+          });
+        }
         router.replace('/dashboard');
       }
     } catch (error) {
