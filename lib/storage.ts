@@ -19,7 +19,7 @@ const mkdir = promisify(fs.mkdir);
 
 // Storage configuration
 const STORAGE_MODE = process.env.STORAGE_MODE || 'hybrid'; // 'local', 's3', 'hybrid'
-const LOCAL_STORAGE_PATH = process.env.LOCAL_STORAGE_PATH || path.join(process.cwd(), 'uploads');
+const LOCAL_STORAGE_PATH = process.env.LOCAL_STORAGE_PATH || '/var/www/ai_docusign_clone/uploads';
 const ENABLE_S3_BACKUP = process.env.ENABLE_S3_BACKUP !== 'false'; // Default true for hybrid
 const SERVING_PATH = process.env.NEXTAUTH_URL || "http://localhost:3000";
 
