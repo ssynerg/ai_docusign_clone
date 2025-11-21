@@ -15,11 +15,14 @@ import {
   CardHeader,
   CardTitle,
   CardDescription,
+  CardContent,
 } from "@/components/ui/card";
 import { Upload, FileText, X, Plus, ArrowLeft, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import DocumentViewer from "@/components/document/viewer";
 import { NotificationType } from "@prisma/client";
+import SignersForm from "@/components/documents/SignersForm";
+import type { Signer } from "@/lib/types";
 
 // Dynamic imports for React-PDF (client only)
 const Document = dynamic(() => import("react-pdf").then((m) => m.Document), {
@@ -45,7 +48,7 @@ export default function UploadDocumentPage() {
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [signers, setSigners] = useState([{ email: "", name: "" }]);
+  const [signers, setSigners] = useState<Signer[]>([{ email: "", name: "" }]);
 
   const [documents, setDocuments] = useState<any[]>([]);
   const [selectedDoc, setSelectedDoc] = useState<any>(null);
@@ -70,13 +73,9 @@ export default function UploadDocumentPage() {
     }
   };
 
-  const addSigner = () => setSigners([...signers, { email: "", name: "" }]);
-  const removeSigner = (i: number) =>
-    setSigners(signers.filter((_, idx) => idx !== i));
-  const updateSigner = (i: number, field: "email" | "name", val: string) =>
-    setSigners(
-      signers.map((s, idx) => (idx === i ? { ...s, [field]: val } : s))
-    );
+  const handleSignersChange = (newSigners: Signer[]) => {
+    setSigners(newSigners);
+  };
 
   // ------------------------------
   // Upload Handler
@@ -305,40 +304,6 @@ export default function UploadDocumentPage() {
                 </div>
               </Card>
 
-              {/* Signers */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Signers</CardTitle>
-                </CardHeader>
-                <div className="p-4 space-y-4">
-                  {signers.map((s, i) => (
-                    <div key={i} className="flex gap-4 items-center">
-                      <Input
-                        placeholder="Name"
-                        value={s.name}
-                        onChange={(e) => updateSigner(i, "name", e.target.value)}
-                      />
-                      <Input
-                        type="email"
-                        placeholder="Email *"
-                        value={s.email}
-                        onChange={(e) => updateSigner(i, "email", e.target.value)}
-                        required
-                      />
-                      {signers.length > 1 && (
-                        <Button type="button" variant="outline" onClick={() => removeSigner(i)}>
-                          <X className="w-4 h-4" />
-                        </Button>
-                      )}
-                    </div>
-                  ))}
-
-                  <Button type="button" variant="outline" onClick={addSigner}>
-                    <Plus className="w-4 h-4 mr-2" /> Add Signer
-                  </Button>
-                </div>
-              </Card>
-
               <Button type="submit" disabled={uploading}>
                 {uploading ? (
                   <>
@@ -372,18 +337,25 @@ export default function UploadDocumentPage() {
                 {/* Summary */}
                 <Card>
                   <CardHeader>
-                    <CardTitle>AI Summary</CardTitle>
+                    <CardTitle>Heuristic Summary</CardTitle>
                   </CardHeader>
-                  <div className="p-4">
+                  <CardContent>
                     <Textarea
                       rows={6}
                       value={documentData.aiSummary || ""}
                       onChange={(e) =>
                         setDocumentData({ ...documentData, aiSummary: e.target.value })
                       }
+                      className="border p-2 rounded w-full"
                     />
-                  </div>
+                  </CardContent>
                 </Card>
+
+                {/* Signers */}
+                <SignersForm
+                  signers={signers}
+                  onSignersChange={handleSignersChange}
+                />
 
                 {/* Fields */}
                 <Card>
