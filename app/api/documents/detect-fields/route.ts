@@ -6,25 +6,44 @@ import { verify } from "jsonwebtoken";
 
 export const dynamic = "force-dynamic";
 
-async function getOpenAIClient() {
-  if (!process.env.OPENAI_API_KEY) {
-    throw new Error("OPENAI_API_KEY is not set");
-  }
-  const { default: OpenAI } = await import("openai");
-  return new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY,
-  });
-}
-
-// ✅ Safe dynamic import shim for pdf-parse under ESM + Next.js
+// pdf-parse safe loader
 async function getPdfParse() {
   const mod = await import("pdf-parse");
-  return typeof mod === "function" ? mod : (mod as any).default ?? (mod as any);
+  return typeof mod === "function" ? mod : mod.default ?? mod;
+}
+
+// 🔥 OLLAMA CLIENT
+async function runOllama(prompt: string) {
+  const url = process.env.OLLAMA_API_URL || "http://localhost:11434";
+
+  const response = await fetch(`${url}/api/generate`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(process.env.OLLAMA_API_KEY
+        ? { Authorization: `Bearer ${process.env.OLLAMA_API_KEY}` }
+        : {}),
+    },
+    body: JSON.stringify({
+      model: "llama3.1",   // 🔥 change to your preferred model
+      prompt,
+      stream: false,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Ollama error: ${await response.text()}`);
+  }
+
+  const data = await response.json();
+  return data.response?.trim() ?? "";
 }
 
 export async function POST(request: NextRequest) {
   try {
-    // 1️⃣ Authenticate user
+    //
+    // 1️⃣ AUTHENTICATION (unchanged)
+    //
     const session = await getServerSession(authOptions);
     let userId: string | null = session?.user?.id || null;
 
@@ -45,7 +64,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // 2️⃣ Parse form data
+    //
+    // 2️⃣ Parse input
+    //
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
     const documentId = formData.get("documentId") as string | null;
@@ -57,72 +78,83 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 3️⃣ Extract text
+    //
+    // 3️⃣ Extract text (same logic)
+    //
     let text = "";
+
     if (file) {
       const buffer = Buffer.from(await file.arrayBuffer());
       const pdfParse = await getPdfParse();
       const pdfData = await pdfParse(buffer);
       text = pdfData.text.slice(0, 12000);
     } else if (documentId) {
-      const doc = await prisma.document.findUnique({ where: { id: documentId } });
+      const doc = await prisma.document.findUnique({
+        where: { id: documentId },
+      });
       if (!doc) {
         return NextResponse.json(
           { error: "Document not found" },
           { status: 404 }
         );
       }
-      text = `Analyze and detect signature or input fields from existing document metadata:
+
+      text = `Document metadata:
 Title: ${doc.title}
 Description: ${doc.description ?? ""}
-`;
+Content preview unavailable (stored metadata only).`;
     }
 
-    // 4️⃣ Use OpenAI to heuristically detect fields
+    //
+    // 4️⃣ Build field detection prompt for OLLAMA
+    //
     const prompt = `
-You are a document layout AI assistant.
-Your task: Identify all fields a user might need to sign or fill out.
+You are an AI trained in document structure analysis.
+Identify all fields a user may need to fill out in a PDF (signature, date, initials, printed name, email, checkboxes).
 
-Return JSON with the following structure:
+Return ONLY VALID JSON:
 [
-  { "label": "Signature", "type": "signature", "page": 1, "x": 120, "y": 720, "width": 200, "height": 40 },
-  { "label": "Date", "type": "date", "page": 1, "x": 350, "y": 720, "width": 120, "height": 30 }
+  {
+    "label": "Signature",
+    "type": "signature",
+    "page": 1,
+    "x": 120,
+    "y": 720,
+    "width": 200,
+    "height": 40
+  }
 ]
 
 Rules:
-- Use plain JSON (no markdown)
-- Infer approximate layout positions based on order in text
-- Include fields like signature, initials, printed name, date, email, etc.
+- Return plain JSON ONLY.
+- No markdown.
+- No extra text.
+- If positions are unknown, estimate based on order in text.
+- Detect things like: signature, printed name, date, initials, address, email, phone.
 
 Document text:
 ${text}
 `;
 
-    const openai = await getOpenAIClient();
-    const completion = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
-      temperature: 0.1,
-      messages: [
-        { role: "system", content: "You are a precise field-detection assistant for documents." },
-        { role: "user", content: prompt },
-      ],
-    });
+    //
+    // 5️⃣ OLLAMA — generate JSON
+    //
+    const raw = await runOllama(prompt);
 
-    const raw = completion.choices[0].message?.content?.trim() || "[]";
-
-    // 5️⃣ Parse JSON safely
     let fields = [];
     try {
       fields = JSON.parse(raw);
-    } catch {
-      console.warn("AI returned non-JSON response:", raw);
+    } catch (err) {
+      console.warn("Ollama returned non-JSON:", raw);
       fields = [];
     }
 
-    // 6️⃣ Store results in DB (optional)
-    let documentUpdate = null;
+    //
+    // 6️⃣ Save to DB
+    //
+    let updatedDoc = null;
     if (documentId) {
-      documentUpdate = await prisma.document.update({
+      updatedDoc = await prisma.document.update({
         where: { id: documentId },
         data: {
           suggestedFields: fields,
@@ -131,16 +163,21 @@ ${text}
       });
     }
 
-    // ✅ Done
+    //
+    // 7️⃣ RETURN
+    //
     return NextResponse.json({
       success: true,
       fields,
-      document: documentUpdate,
+      document: updatedDoc,
     });
   } catch (err) {
     console.error("Field detection failed:", err);
     return NextResponse.json(
-      { error: "Field detection failed", details: String(err) },
+      {
+        error: "Field detection failed",
+        details: err instanceof Error ? err.message : String(err),
+      },
       { status: 500 }
     );
   }

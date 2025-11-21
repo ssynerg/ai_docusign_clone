@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { Search, User, Settings, LogOut, Crown, Menu } from 'lucide-react';
+import { Search, User, Settings, LogOut, Crown, Menu, Building2 } from 'lucide-react';
 import { NotificationBell } from './notifications/notification-bell';
 
 interface DashboardHeaderProps {
@@ -65,6 +65,8 @@ export function DashboardHeader({ updateSearchQuery, user, onMenuClick }: Dashbo
     );
   }
 
+  const showEnterprise = Boolean(user?.enterpriseId && user?.isEnterpriseAdmin);
+
   return (
     <header className="bg-white border-b border-gray-200 px-6 py-4">
       <div className="flex items-center justify-between w-full">
@@ -107,22 +109,30 @@ export function DashboardHeader({ updateSearchQuery, user, onMenuClick }: Dashbo
                 </Avatar>
               </Button>
             </DropdownMenuTrigger>
-
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuLabel>My Account</DropdownMenuLabel>
               <DropdownMenuSeparator />
 
-              <DropdownMenuItem>
+              {/* <DropdownMenuItem>
                 <User className="mr-2 h-4 w-4" />
                 <span>Profile</span>
-              </DropdownMenuItem>
+              </DropdownMenuItem> */}
 
-              <DropdownMenuItem>
+
+              {/* <DropdownMenuItem>
                 <Settings className="mr-2 h-4 w-4" />
                 <span>Settings</span>
-              </DropdownMenuItem>
+                </DropdownMenuItem> */}
 
-              <DropdownMenuSeparator />
+              {showEnterprise && (
+                <>
+                <DropdownMenuItem onClick={() => window.location.href = '/dashboard/enterprise'}>
+                  <Building2 className="mr-2 h-4 w-4" />
+                  <span>Manage Enterprise</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                </>
+              )}
               <DropdownMenuItem 
                 onClick={async () => {
                   await fetch('/api/auth/signoutlog', { method: 'POST' });

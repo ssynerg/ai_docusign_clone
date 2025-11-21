@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { signIn } from 'next-auth/react';
+import { signIn, signOut } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,7 +15,8 @@ import { useToast } from '@/hooks/use-toast';
 export function SignupForm() {
   const searchParams = useSearchParams();
   const referralCode = searchParams.get('ref');
-  
+  const invitationToken = searchParams.get('invitation');
+
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -23,7 +24,8 @@ export function SignupForm() {
     lastName: '',
     companyName: '',
     role: 'SENDER',
-    referralCode: referralCode || ''
+    referralCode: referralCode || '',
+    invitationToken: invitationToken || '',
   });
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -31,7 +33,7 @@ export function SignupForm() {
 
   const router = useRouter();
   const { toast } = useToast();
-
+  
   useEffect(() => {
     if (referralCode) {
       setFormData(prev => ({ ...prev, referralCode }));
@@ -83,6 +85,12 @@ export function SignupForm() {
       }
 
       // Automatically sign in after successful signup
+      // Ensure any existing session is cleared so the new login isn't blocked
+      await signOut({ redirect: false });
+      
+      // Small delay to ensure session is fully cleared
+      await new Promise(resolve => setTimeout(resolve, 100));
+      
       const result = await signIn('credentials', {
         email: formData.email,
         password: formData.password,
@@ -90,7 +98,8 @@ export function SignupForm() {
       });
 
       if (result?.error) {
-        setError('Account created but login failed. Please try signing in.');
+        console.error('Sign in error:', result.error);
+        setError(`Account created but login failed: ${result.error}. Please try signing in.`);
       } else {
         toast({
           title: 'Account created successfully, but you need to verify your email.',
