@@ -199,7 +199,7 @@ export async function POST(request: NextRequest) {
       await prisma.subscription.create({
         data: {
           userId: user.id,
-          tier: 'BASIC',
+          tier: 'FREE',
           status: 'TRIAL',
           trialEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
         }
