@@ -44,7 +44,7 @@ export default function BillingPage() {
   const [currentBillingInfo, setCurrentBillingInfo] = useState({
     plan: session?.user?.subscription?.tier || 'Free',
     status: session?.user?.subscription?.status || 'Inactive',
-    nextBillingDate: Date.now(),
+    nextBillingDate: new Date(Date.now()),
     cardBrand: 'Visa',
     last4: '****',
     expMonth: 12,
@@ -64,12 +64,21 @@ export default function BillingPage() {
         }
 
         const data = await response.json();
+        let billingStatus = 'Inactive';
+        if (data.subscription) {
+          if (data.subscription.cancelAtPeriodEnd === true) {
+            billingStatus = 'CANCELLED';
+          } else {
+            billingStatus = data.subscription.status || 'Active';
+          }
+        }
         setCurrentBillingInfo({
           plan: data.subscription?.tier || 'Free',
-          status: data.subscription?.status || 'Inactive',
-          nextBillingDate: data.subscription?.currentPeriodEnd 
+          status: billingStatus,
+          nextBillingDate:
+            (data.subscription?.currentPeriodEnd 
             ? new Date(data.subscription.currentPeriodEnd)
-            : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+            : new Date(Date.now())),
           cardBrand: data.paymentMethod?.brand || 'Unknown',
           last4: data.paymentMethod?.last4 || '****',
           expMonth: data.paymentMethod?.expMonth || 12,
@@ -263,10 +272,25 @@ export default function BillingPage() {
                 )}
               </div>
               <div className="flex space-x-4 items-center">
-                <p className="text-gray-600">
+                {currentBillingInfo.status === 'CANCELLED' ? (
+                  <>
+                  <p className="text-gray-600">
+                    Subscription will end on: 
+                  </p>
+                  {loading ? (<div className='animate-pulse bg-gray-300 w-40 h-6 rounded-xl'></div>) : (<span>{format(currentBillingInfo.nextBillingDate, 'PPP')}</span>)}
+                  </>
+                ) : currentBillingInfo.status === 'ACTIVE' ? (
+                  <>
+                  <p className="text-gray-600">
                   Next billing date:
-                </p>
-                {loading ? (<div className='animate-pulse bg-gray-300 w-40 h-6 rounded-xl'></div>) : (<span>{format(currentBillingInfo.nextBillingDate, 'PPP')}</span>)}
+                  </p>
+                  {loading ? (<div className='animate-pulse bg-gray-300 w-40 h-6 rounded-xl'></div>) : (<span>{format(currentBillingInfo.nextBillingDate, 'PPP')}</span>)}
+                  </>
+                ) : (
+                  <p>No billing information available</p>
+                )}
+
+                
               </div>
               <div className="flex items-center space-x-2 text-sm text-gray-600">
                 <CreditCard className="w-4 h-4" />
@@ -415,7 +439,7 @@ export default function BillingPage() {
                   <Button 
                     className="w-full" 
                     variant={plan.isCurrent ? 'outline' : 'default'}
-                    disabled={plan.isCurrent || currentPlanIndex > index}
+                    disabled={(plan.isCurrent || currentPlanIndex > index) && currentBillingInfo.status === 'ACTIVE'} //Provide the ability to downgrade or return after cancellation
                     onClick={() => handleUpgrade(plan.name)}
                   >
                     {plan.isCurrent ? 'Current Plan' : plan.name === 'Enterprise' ? 'Contact Sales' : 'Upgrade'}
