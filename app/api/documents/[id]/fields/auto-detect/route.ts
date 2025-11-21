@@ -24,10 +24,13 @@ export async function POST(
 
     const documentId = ((await context.params).id);
 
-    // Fetch document
+    // Fetch document with signers
     const document = await prisma.document.findUnique({
       where: { id: documentId },
-      include: { sender: true },
+      include: {
+        sender: true,
+        signers: true, // Include signers for auto-assignment
+      },
     });
 
     if (!document) {
@@ -64,6 +67,21 @@ export async function POST(
       );
     }
 
+    // 🎯 Build party-to-signer mapping for auto-assignment
+    const partyToSignerMap: Record<string, string> = {};
+    for (const signer of document.signers) {
+      const signerName = signer.name.toLowerCase();
+      // Match "Employee", "Employer", etc. to signer names
+      if (/employee|worker|staff/i.test(signerName)) {
+        partyToSignerMap["Employee"] = signer.id;
+      } else if (/employer|company|organization|business/i.test(signerName)) {
+        partyToSignerMap["Employer"] = signer.id;
+      }
+      // You can add more mappings here (e.g., "Contractor", "Witness", etc.)
+    }
+
+    console.log(`🎯 Party-to-Signer mapping:`, partyToSignerMap);
+
     let fullText = "";
     const fieldsToCreate: Prisma.DocumentFieldCreateInput[] = [];
 
@@ -74,8 +92,15 @@ export async function POST(
         const ocrBlocks = await runOcrOnImage(imagePath);
         const detectedFields = detectFieldsFromOcr(ocrBlocks);
 
-        // Collect fields with page info
+        // Collect fields with page info and auto-assign to parties
         for (const field of detectedFields) {
+          // 🎯 Auto-assign field to signer based on suggestedParty
+          let assignedToId: string | null = null;
+          if (field.suggestedParty && partyToSignerMap[field.suggestedParty]) {
+            assignedToId = partyToSignerMap[field.suggestedParty];
+            console.log(`✅ Auto-assigning "${field.label}" to ${field.suggestedParty} (${assignedToId})`);
+          }
+
           fieldsToCreate.push({
             document: { connect: { id: document.id } },
             fieldType: field.fieldType as FieldType,
@@ -87,7 +112,11 @@ export async function POST(
             width: field.width,
             height: field.height,
             value: null,
-            options: {}, // ✅ add default empty JSON if schema requires it
+            options: {},
+            // 🎯 AUTO-ASSIGN to party/signer
+            ...(assignedToId && {
+              document_signers: { connect: { id: assignedToId } }
+            }),
           });
         }
 
@@ -148,15 +177,20 @@ export async function POST(
       },
     });
 
+    // Count auto-assigned fields
+    const autoAssignedCount = fieldsToCreate.filter(f => f.document_signers).length;
+
     console.log(
-      `✅ Auto-detected ${fieldsToCreate.length} fields across ${images.length} pages`
+      `✅ Auto-detected ${fieldsToCreate.length} fields across ${images.length} pages (${autoAssignedCount} auto-assigned to parties)`
     );
 
     return NextResponse.json({
       success: true,
-      message: `Detected ${fieldsToCreate.length} fields and generated summary.`,
+      message: `Detected ${fieldsToCreate.length} fields and generated summary. ${autoAssignedCount} fields auto-assigned to parties.`,
       fieldsDetected: fieldsToCreate.length,
+      fieldsAutoAssigned: autoAssignedCount,
       pagesProcessed: images.length,
+      partyMappings: partyToSignerMap,
       summary,
     });
   } catch (error) {

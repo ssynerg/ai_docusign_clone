@@ -17,7 +17,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Loader2, Pen, Calendar, Type, Check, User } from 'lucide-react';
+import { Loader2, Pen, Calendar, Type, Check, User, ChevronDown } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 
 // PDF.js worker configuration
@@ -111,6 +111,23 @@ export default function PdfFieldOverlay({
   const [dragStartPos, setDragStartPos] = useState<{ x: number; y: number } | null>(null);
   const [resizingField, setResizingField] = useState<string | null>(null);
   const [resizeStartPos, setResizeStartPos] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+
+  // Quick signer assignment dropdown
+  const [showQuickAssign, setShowQuickAssign] = useState<string | null>(null);
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = () => {
+      if (showQuickAssign) {
+        setShowQuickAssign(null);
+      }
+    };
+
+    if (showQuickAssign) {
+      document.addEventListener('click', handleClickOutside);
+      return () => document.removeEventListener('click', handleClickOutside);
+    }
+  }, [showQuickAssign]);
 
   // ======================================================
   // Load PDF Document
@@ -722,6 +739,9 @@ export default function PdfFieldOverlay({
               const isDragging = draggedFieldId === field.id;
               const isResizing = resizingField === field.id;
 
+              // Get assigned signer name
+              const assignedSigner = signers.find(s => s.id === field.assignedToId);
+
               return (
                 <div
                   key={field.id}
@@ -755,6 +775,95 @@ export default function PdfFieldOverlay({
                     {field.label}
                     {field.required && <span className="text-red-500">*</span>}
                   </div>
+
+                  {/* Assigned Signer Badge (Edit Mode) */}
+                  {mode === 'edit' && assignedSigner && (
+                    <div className="absolute -bottom-5 left-0 z-20">
+                      <div
+                        className="bg-gray-700 text-white text-[10px] px-1.5 py-0.5 rounded-b flex items-center gap-1 whitespace-nowrap cursor-pointer hover:bg-gray-800"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowQuickAssign(showQuickAssign === field.id ? null : field.id);
+                        }}
+                      >
+                        <User className="h-2.5 w-2.5" />
+                        {assignedSigner.name || assignedSigner.email}
+                        <ChevronDown className="h-2.5 w-2.5" />
+                      </div>
+
+                      {/* Quick Assign Dropdown */}
+                      {showQuickAssign === field.id && (
+                        <div className="absolute top-full left-0 mt-1 bg-white border border-gray-300 rounded shadow-lg min-w-[150px] z-30">
+                          <div className="text-[10px] font-semibold px-2 py-1 border-b bg-gray-50">
+                            Assign to:
+                          </div>
+                          {signers.map((signer) => (
+                            <div
+                              key={signer.id}
+                              className={`px-2 py-1.5 text-[11px] hover:bg-blue-50 cursor-pointer ${
+                                signer.id === field.assignedToId ? 'bg-blue-100 font-semibold' : ''
+                              }`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleAssignSigner(field.id, signer.id);
+                                setShowQuickAssign(null);
+                              }}
+                            >
+                              {signer.name || signer.email}
+                            </div>
+                          ))}
+                          <div
+                            className="px-2 py-1.5 text-[11px] hover:bg-red-50 cursor-pointer border-t text-red-600"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleAssignSigner(field.id, '');
+                              setShowQuickAssign(null);
+                            }}
+                          >
+                            Unassign
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Unassigned Warning (Edit Mode) */}
+                  {mode === 'edit' && !assignedSigner && (
+                    <div className="absolute -bottom-5 left-0 z-20">
+                      <div
+                        className="bg-red-600 text-white text-[10px] px-1.5 py-0.5 rounded-b flex items-center gap-1 whitespace-nowrap animate-pulse cursor-pointer hover:bg-red-700"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowQuickAssign(showQuickAssign === field.id ? null : field.id);
+                        }}
+                      >
+                        ⚠ Unassigned
+                        <ChevronDown className="h-2.5 w-2.5" />
+                      </div>
+
+                      {/* Quick Assign Dropdown */}
+                      {showQuickAssign === field.id && (
+                        <div className="absolute top-full left-0 mt-1 bg-white border border-gray-300 rounded shadow-lg min-w-[150px] z-30">
+                          <div className="text-[10px] font-semibold px-2 py-1 border-b bg-gray-50">
+                            Assign to:
+                          </div>
+                          {signers.map((signer) => (
+                            <div
+                              key={signer.id}
+                              className="px-2 py-1.5 text-[11px] hover:bg-blue-50 cursor-pointer"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleAssignSigner(field.id, signer.id);
+                                setShowQuickAssign(null);
+                              }}
+                            >
+                              {signer.name || signer.email}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Filled Value Display */}
                   {isFilled && (

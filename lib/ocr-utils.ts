@@ -127,6 +127,7 @@ export interface DetectedField {
   width: number;
   height: number;
   required?: boolean;
+  suggestedParty?: string; // NEW: Suggested signer/party (e.g., "Employee", "Employer")
 }
 
 export function detectFieldsFromOcr(blocks: OCRBlock[]): DetectedField[] {
@@ -134,93 +135,247 @@ export function detectFieldsFromOcr(blocks: OCRBlock[]): DetectedField[] {
   const processedAreas: { x: number; y: number }[] = [];
   const MIN_DISTANCE = 50; // Minimum distance to avoid duplicates
 
-  for (const block of blocks) {
-    const text = block.text.toLowerCase();
-    let fieldType: DetectedField["fieldType"] | null = null;
-    let label = "";
+  // 🔍 STRATEGY: Only detect BLANK spaces (underscores), look at text BEFORE blank to classify
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+    const text = block.text;
+
+    // 🚫 STRICT: Only process blocks with SIGNIFICANT underscores (5+ consecutive)
+    // This filters out decorative elements or OCR noise
+    const underscoreMatch = text.match(/_{5,}/);
+    if (!underscoreMatch) continue;
+
+    console.log(`🔍 OCR found underscore block: "${text}"`);
+
+    // 🚫 STRICT: Skip if the block is ONLY underscores (no label context)
+    // This avoids creating fields for decorative lines
+    if (/^_+$/.test(text.trim())) {
+      // Only accept if there's a clear label in the previous block
+      if (i === 0) continue; // Skip if it's the first block
+
+      const prevBlock = blocks[i - 1];
+      const prevText = prevBlock.text.trim();
+
+      // Skip if previous block is also just underscores or too short
+      if (/^_+$/.test(prevText) || prevText.length < 2) continue;
+    }
+
+    // Extract the underscore position and preceding label
+    let labelText = "";
+    let blankX = block.bbox.x0;
+    let blankY = block.bbox.y0;
+    let blankWidth = block.bbox.x1 - block.bbox.x0;
+    let blankHeight = block.bbox.y1 - block.bbox.y0;
+
+    // Case 1: Label and blank in SAME block (e.g., "Employee: _____")
+    const sameLineMatch = text.match(/^(.+?)[\s:]*(_+)/);
+    if (sameLineMatch && sameLineMatch[1].trim().length > 0) {
+      labelText = sameLineMatch[1].trim();
+
+      // 🚫 STRICT: Label must have meaningful content (not just punctuation)
+      if (!/[a-zA-Z]{2,}/.test(labelText)) {
+        labelText = ""; // Reset if label doesn't have at least 2 letters
+      } else {
+        // Try to estimate where underscores start (proportional to text)
+        const labelLength = sameLineMatch[1].length;
+        const totalLength = text.length;
+        const labelRatio = labelLength / totalLength;
+
+        // Adjust blank X position to start after label
+        const blockWidth = block.bbox.x1 - block.bbox.x0;
+        blankX = block.bbox.x0 + (blockWidth * labelRatio);
+        blankWidth = blockWidth * (1 - labelRatio);
+      }
+    }
+
+    // Case 2: Label in PREVIOUS block (e.g., "Employee" on line, "____" below)
+    if (!labelText && i > 0) {
+      const prevBlock = blocks[i - 1];
+      const verticalDistance = Math.abs(block.bbox.y0 - prevBlock.bbox.y0);
+      const horizontalDistance = Math.abs(block.bbox.x0 - prevBlock.bbox.x0);
+
+      // If previous block is nearby (same line or close), it's likely the label
+      if (verticalDistance < 40 && horizontalDistance < 200) {
+        const candidateLabel = prevBlock.text.trim().replace(/[:]+$/, '');
+
+        // 🚫 STRICT: Previous block must have meaningful text
+        if (/[a-zA-Z]{2,}/.test(candidateLabel) && !/_/.test(candidateLabel)) {
+          labelText = candidateLabel;
+        }
+      }
+    }
+
+    // 🚫 STRICT: If we can't find a meaningful label, skip this blank
+    if (!labelText || labelText.length < 2) continue;
+
+    // 🚫 FINAL CHECK: Verify this block actually contains underscores
+    // This is a safeguard against OCR misrecognition
+    if (!text.includes('_')) {
+      console.warn(`⚠️  Skipping block - no underscores found: "${text}"`);
+      continue;
+    }
+
+    // 🎯 CLASSIFY based on the text BEFORE the blank
+    const lowerLabel = labelText.toLowerCase();
+    let fieldType: DetectedField["fieldType"] = "TEXT"; // Default
+    let displayLabel = labelText;
     let required = false;
+    let suggestedParty: string | undefined = undefined; // NEW: Track which party should fill this
 
-    // SIGNATURE detection
-    if (/sign(ature)?|signed?\s*by|sign\s*here/i.test(text)) {
+    // Pattern matching for field types AND party identification
+    if (/\b(employee|worker|staff)\b/i.test(lowerLabel)) {
+      fieldType = "TEXT";
+      displayLabel = "Employee";
+      suggestedParty = "Employee";
+    }
+    else if (/\b(employer|company|organization|business)\b/i.test(lowerLabel)) {
+      fieldType = "TEXT";
+      displayLabel = "Employer";
+      suggestedParty = "Employer";
+    }
+    else if (/\b(sign(ature)?|signed?\s*by|sign\s*here)\b/i.test(lowerLabel)) {
       fieldType = "SIGNATURE";
-      label = /sign here/i.test(text) ? "Sign Here" : "Signature";
+      displayLabel = "Signature";
       required = true;
+      // Try to identify party from context (e.g., "Employee Signature")
+      if (/employee/i.test(lowerLabel)) {
+        suggestedParty = "Employee";
+      } else if (/employer/i.test(lowerLabel)) {
+        suggestedParty = "Employer";
+      }
     }
-    // INITIALS detection
-    else if (/initial(s)?|init\.|initials?\s*here/i.test(text)) {
+    else if (/\b(initial(s)?|init\.)\b/i.test(lowerLabel)) {
       fieldType = "INITIALS";
-      label = /initials here/i.test(text) ? "Initials Here" : "Initials";
+      displayLabel = "Initials";
       required = true;
+      // Try to identify party from context
+      if (/employee/i.test(lowerLabel)) {
+        suggestedParty = "Employee";
+      } else if (/employer/i.test(lowerLabel)) {
+        suggestedParty = "Employer";
+      }
     }
-    // CHECKBOX detection
-    else if (/\[\s*\]|☐|☑|checkbox|check\s*box/i.test(text)) {
-      fieldType = "CHECKBOX";
-      label = "Checkbox";
-    }
-    // DATE detection - regex for date patterns
-    else if (
-      /\bdate\b|\bdd\/mm\b|\bmm\/dd\b|\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{2}-\d{2}/i.test(text)
-    ) {
+    else if (/\b(date|day|month|year)\b/i.test(lowerLabel)) {
       fieldType = "DATE";
-      label = "Date";
+      displayLabel = "Date";
+      // Try to identify party from context (e.g., "Employee Date")
+      if (/employee/i.test(lowerLabel)) {
+        suggestedParty = "Employee";
+      } else if (/employer/i.test(lowerLabel)) {
+        suggestedParty = "Employer";
+      }
     }
-    // TEXT detection for common form fields
-    else if (/name|print|full\s*name/i.test(text)) {
+    else if (/\b(name|full\s*name|first\s*name|last\s*name)\b/i.test(lowerLabel)) {
       fieldType = "TEXT";
-      label = /full\s*name/i.test(text) ? "Full Name" : "Name";
+      displayLabel = lowerLabel.includes("full") ? "Full Name" :
+                     lowerLabel.includes("first") ? "First Name" :
+                     lowerLabel.includes("last") ? "Last Name" : "Name";
+      // Check for party context
+      if (/employee/i.test(lowerLabel)) {
+        suggestedParty = "Employee";
+      } else if (/employer/i.test(lowerLabel)) {
+        suggestedParty = "Employer";
+      }
     }
-    else if (/address/i.test(text)) {
+    else if (/\b(address|street|city|state|zip)\b/i.test(lowerLabel)) {
       fieldType = "TEXT";
-      label = "Address";
+      displayLabel = "Address";
+      if (/employee/i.test(lowerLabel)) {
+        suggestedParty = "Employee";
+      } else if (/employer/i.test(lowerLabel)) {
+        suggestedParty = "Employer";
+      }
     }
-    else if (/email/i.test(text)) {
+    else if (/\b(email|e-mail)\b/i.test(lowerLabel)) {
       fieldType = "TEXT";
-      label = "Email";
+      displayLabel = "Email";
+      if (/employee/i.test(lowerLabel)) {
+        suggestedParty = "Employee";
+      } else if (/employer/i.test(lowerLabel)) {
+        suggestedParty = "Employer";
+      }
     }
-    else if (/phone|telephone/i.test(text)) {
+    else if (/\b(phone|telephone|cell|mobile)\b/i.test(lowerLabel)) {
       fieldType = "TEXT";
-      label = "Phone";
+      displayLabel = "Phone";
+      if (/employee/i.test(lowerLabel)) {
+        suggestedParty = "Employee";
+      } else if (/employer/i.test(lowerLabel)) {
+        suggestedParty = "Employer";
+      }
     }
-    else if (/title|position/i.test(text)) {
+    else if (/\b(title|position|role|job)\b/i.test(lowerLabel)) {
       fieldType = "TEXT";
-      label = "Title";
+      displayLabel = "Title";
+      if (/employee/i.test(lowerLabel)) {
+        suggestedParty = "Employee";
+      } else if (/employer/i.test(lowerLabel)) {
+        suggestedParty = "Employer";
+      }
     }
-    else if (/company|organization/i.test(text)) {
+    else if (/\b(ssn|social\s*security|tax\s*id)\b/i.test(lowerLabel)) {
       fieldType = "TEXT";
-      label = "Company";
+      displayLabel = "SSN";
+      suggestedParty = "Employee"; // SSN typically belongs to employee
     }
-
-    if (!fieldType) continue;
+    else if (/\b(salary|wage|pay|compensation)\b/i.test(lowerLabel)) {
+      fieldType = "TEXT";
+      displayLabel = "Salary";
+      suggestedParty = "Employee"; // Salary info typically employee's
+    }
+    else if (/\b(start\s*date|begin|commence)\b/i.test(lowerLabel)) {
+      fieldType = "DATE";
+      displayLabel = "Start Date";
+      suggestedParty = "Employee"; // Start date typically for employee
+    }
+    else {
+      // Default: use the label text as-is
+      fieldType = "TEXT";
+      displayLabel = labelText;
+      // Try to extract party from the label itself
+      if (/employee/i.test(lowerLabel)) {
+        suggestedParty = "Employee";
+      } else if (/employer/i.test(lowerLabel)) {
+        suggestedParty = "Employer";
+      }
+    }
 
     // Check for duplicates
-    const x = block.bbox.x0;
-    const y = block.bbox.y0;
     const isDuplicate = processedAreas.some(
-      (area) => Math.abs(area.x - x) < MIN_DISTANCE && Math.abs(area.y - y) < MIN_DISTANCE
+      (area) => Math.abs(area.x - blankX) < MIN_DISTANCE && Math.abs(area.y - blankY) < MIN_DISTANCE
     );
 
     if (isDuplicate) continue;
-    processedAreas.push({ x, y });
+    processedAreas.push({ x: blankX, y: blankY });
 
-    // Calculate field dimensions based on type
-    const fieldWidth = fieldType === "SIGNATURE" ? 200 :
-                       fieldType === "INITIALS" ? 80 :
-                       fieldType === "CHECKBOX" ? 20 : 150;
-    const fieldHeight = fieldType === "SIGNATURE" ? 50 :
-                        fieldType === "INITIALS" ? 30 :
-                        fieldType === "CHECKBOX" ? 20 : 25;
+    // Set field dimensions based on type, using actual blank width as base
+    const minWidth = fieldType === "SIGNATURE" ? 200 :
+                     fieldType === "INITIALS" ? 80 :
+                     fieldType === "CHECKBOX" ? 20 : 100;
+
+    const minHeight = fieldType === "SIGNATURE" ? 50 :
+                      fieldType === "INITIALS" ? 30 :
+                      fieldType === "CHECKBOX" ? 20 : 25;
+
+    const finalWidth = Math.max(blankWidth, minWidth);
+    const finalHeight = Math.max(blankHeight, minHeight);
+
+    // Add the detected field - box drawn ONLY over the blank
+    console.log(`✅ Creating field: "${displayLabel}" (${fieldType}) at (${Math.round(blankX)}, ${Math.round(blankY)}) - Party: ${suggestedParty || 'none'}`);
 
     detected.push({
-      label,
+      label: displayLabel,
       fieldType,
-      x: block.bbox.x0,
-      y: block.bbox.y0 + 15, // Position field below the label
-      width: fieldWidth,
-      height: fieldHeight,
+      x: blankX,
+      y: blankY,
+      width: finalWidth,
+      height: finalHeight,
       required,
+      suggestedParty, // Include party suggestion
     });
   }
 
+  console.log(`📊 Total fields detected: ${detected.length}`);
   return detected;
 }
 
