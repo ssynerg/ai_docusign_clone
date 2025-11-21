@@ -16,12 +16,21 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
-import { Upload, FileText, X, Plus, ArrowLeft, Loader2 } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
-import DocumentViewer from "@/components/document/viewer";
-import { NotificationType } from "@prisma/client";
 
-// Dynamic imports for React-PDF (client only)
+import {
+  Upload,
+  FileText,
+  X,
+  Plus,
+  ArrowLeft,
+  Loader2,
+  RefreshCw,
+} from "lucide-react";
+
+import { NotificationType } from "@prisma/client";
+import { useToast } from "@/hooks/use-toast";
+
+// Dynamic imports for React-PDF
 const Document = dynamic(() => import("react-pdf").then((m) => m.Document), {
   ssr: false,
 });
@@ -29,12 +38,15 @@ const Page = dynamic(() => import("react-pdf").then((m) => m.Page), {
   ssr: false,
 });
 
-// PDF.js worker setup
+// PDF Worker
 if (typeof window !== "undefined") {
   import("react-pdf").then(({ pdfjs }) => {
     pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.js";
   });
 }
+
+// Viewer
+import DocumentViewer from "@/components/document/viewer";
 
 export default function UploadDocumentPage() {
   const { data: session } = useSession();
@@ -42,19 +54,23 @@ export default function UploadDocumentPage() {
   const { toast } = useToast();
 
   const [uploading, setUploading] = useState(false);
+  const [ocrRunning, setOcrRunning] = useState(false);
+
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+
   const [signers, setSigners] = useState([{ email: "", name: "" }]);
 
   const [documents, setDocuments] = useState<any[]>([]);
   const [selectedDoc, setSelectedDoc] = useState<any>(null);
+
   const [documentData, setDocumentData] = useState<any>(null);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const topRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Load docs on mount
+  // Load documents
   useEffect(() => {
     fetch("/api/documents")
       .then((res) => res.json())
@@ -62,6 +78,9 @@ export default function UploadDocumentPage() {
       .catch(console.error);
   }, []);
 
+  // ==========================
+  // File change
+  // ==========================
   const handleFileChange = (e: any) => {
     if (e.target.files?.[0]) {
       const selected = e.target.files[0];
@@ -73,14 +92,17 @@ export default function UploadDocumentPage() {
   const addSigner = () => setSigners([...signers, { email: "", name: "" }]);
   const removeSigner = (i: number) =>
     setSigners(signers.filter((_, idx) => idx !== i));
-  const updateSigner = (i: number, field: "email" | "name", val: string) =>
+
+  const updateSigner = (i: number, field: "email" | "name", value: string) =>
     setSigners(
-      signers.map((s, idx) => (idx === i ? { ...s, [field]: val } : s))
+      signers.map((s, idx) =>
+        idx === i ? { ...s, [field]: value } : s
+      )
     );
 
-  // ------------------------------
-  // Upload Handler
-  // ------------------------------
+  // ==========================
+  // Upload handler
+  // ==========================
   const handleSubmit = async (e: any) => {
     e.preventDefault();
 
@@ -89,10 +111,10 @@ export default function UploadDocumentPage() {
       return;
     }
 
-    if (signers.some((s) => !s.email.trim())) {
+    if (signers.some((s) => !s.email)) {
       toast({
-        title: "Invalid emails",
-        description: "All signers need an email.",
+        title: "Missing signer emails",
+        description: "Every signer must have an email.",
       });
       return;
     }
@@ -109,44 +131,75 @@ export default function UploadDocumentPage() {
       const res = await fetch("/api/documents/upload", {
         method: "POST",
         body: formData,
-        credentials: "include",
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Upload failed");
+      if (!res.ok) throw new Error(data.error);
 
-      setDocuments((prev) => [...prev, data.document]);
       setSelectedDoc(data.document);
       setDocumentData(data.document);
 
       toast({ title: "Upload successful" });
 
-      setTimeout(() => topRef.current?.scrollIntoView({ behavior: "smooth" }), 300);
+      // Scroll down
+      setTimeout(
+        () => topRef.current?.scrollIntoView({ behavior: "smooth" }),
+        300
+      );
+
+      // Run OCR immediately
+      await runOCR(data.document.id);
     } catch (err) {
-      console.error(err);
-      toast({ title: "Upload failed" });
+      toast({ title: "Upload failed", description: String(err) });
     } finally {
       setUploading(false);
     }
   };
 
-  // ------------------------------
-  // Save + Send Invites
-  // ------------------------------
+  // ==========================
+  // OCR Handler
+  // ==========================
+  const runOCR = async (docId: string) => {
+    setOcrRunning(true);
+    try {
+      await fetch(`/api/documents/${docId}/ocr`, {
+        method: "POST",
+      });
+
+      const fieldRes = await fetch(`/api/documents/${docId}/fields`);
+      const fieldData = await fieldRes.json();
+
+      setDocumentData((prev: any) => ({
+        ...prev,
+        fields: fieldData.fields || [],
+      }));
+
+      toast({ title: "OCR complete" });
+    } catch (err) {
+      toast({ title: "OCR failed", description: String(err) });
+    } finally {
+      setOcrRunning(false);
+    }
+  };
+
+  // ==========================
+  // Save + send invites
+  // ==========================
   const handleSave = async () => {
     if (!selectedDoc) return;
 
     try {
+      // Save summary and fields locally
       await fetch(`/api/documents/${selectedDoc.id}/save`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: selectedDoc.title,
-          aiSummary: selectedDoc.aiSummary,
-          suggestedFields: selectedDoc.suggestedFields,
+          aiSummary: documentData.aiSummary,
         }),
       });
 
+      // Send signer invites
       const emailRes = await fetch("/api/signers/invite", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -155,8 +208,6 @@ export default function UploadDocumentPage() {
           signers,
         }),
       });
-
-      const emailData = await emailRes.json();
 
       if (emailRes.ok) {
         toast({ title: "Invites sent" });
@@ -167,7 +218,7 @@ export default function UploadDocumentPage() {
           body: JSON.stringify({
             email: session?.user?.email,
             subject: "Document Created",
-            message: `Your document "${selectedDoc.title}" has been created and invites sent.`,
+            message: `Your document "${selectedDoc.title}" has been created and invitations sent.`,
             type: NotificationType.DOCUMENT_SENT,
             documentId: selectedDoc.id,
           }),
@@ -175,13 +226,10 @@ export default function UploadDocumentPage() {
 
         router.replace("/dashboard/documents");
       } else {
-        toast({
-          title: "Save OK, but invites failed",
-          description: emailData.error,
-        });
+        toast({ title: "Save OK", description: "Invite failed." });
       }
     } catch (err) {
-      toast({ title: "Save failed", description: "Try again." });
+      toast({ title: "Save failed", description: String(err) });
     }
   };
 
@@ -189,31 +237,32 @@ export default function UploadDocumentPage() {
     <div className="flex flex-col h-screen w-full overflow-hidden">
       <div ref={topRef} />
 
-      {/* Header */}
-      <div className="flex items-center space-x-4 p-2 m-2 border-b bg-gray-50">
+      {/* HEADER */}
+      <div className="flex items-center p-2 border-b bg-gray-50">
         <Link href="/dashboard/documents">
           <Button variant="outline" size="sm">
-            <ArrowLeft className="w-4 h-4 mr-2" /> Back
+            <ArrowLeft className="w-4 h-4 mr-1" /> Back
           </Button>
         </Link>
 
-        <div>
-          <h1 className="text-2xl font-bold">Documents</h1>
-          <p className="text-gray-600">Upload, View, and Edit documents</p>
+        <div className="ml-4">
+          <h1 className="text-xl font-bold">Documents</h1>
+          <p className="text-sm text-gray-600">Upload & prepare documents</p>
         </div>
       </div>
 
-      <div className="flex flex-1 bg-gray-50 overflow-hidden w-full min-w-0">
+      <div className="flex flex-1 overflow-hidden">
         {/* Sidebar */}
-        <aside className="border-r bg-white overflow-y-auto w-20 md:w-64">
+        <aside className="w-20 md:w-64 border-r bg-white overflow-y-auto">
           <div className="p-4 border-b flex justify-between items-center">
             <h2 className="font-semibold">Documents</h2>
+
             <Button
               size="sm"
               onClick={() => {
+                setFile(null);
                 setDocumentData(null);
                 setSelectedDoc(null);
-                setFile(null);
                 setTitle("");
                 setDescription("");
                 setSigners([{ email: "", name: "" }]);
@@ -229,10 +278,11 @@ export default function UploadDocumentPage() {
               onClick={() => {
                 setSelectedDoc(doc);
                 setDocumentData(doc);
-                topRef.current?.scrollIntoView({ behavior: "smooth" });
               }}
-              className={`p-3 border-b cursor-pointer ${
-                selectedDoc?.id === doc.id ? "bg-gray-100" : "hover:bg-gray-50"
+              className={`p-3 cursor-pointer border-b ${
+                selectedDoc?.id === doc.id
+                  ? "bg-gray-100"
+                  : "hover:bg-gray-50"
               }`}
             >
               <p className="font-medium truncate">{doc.title}</p>
@@ -242,21 +292,26 @@ export default function UploadDocumentPage() {
         </aside>
 
         {/* Main Panel */}
-        <main className="flex-1 overflow-y-auto min-w-0">
-          {/* Upload form */}
+        <main className="flex-1 overflow-y-auto p-4">
+
+          {/* Upload Form */}
           {!documentData && (
-            <form onSubmit={handleSubmit} className="space-y-6 max-w-3xl mx-auto">
-              {/* File uploader */}
+            <form
+              onSubmit={handleSubmit}
+              className="space-y-6 max-w-3xl mx-auto"
+            >
+              {/* Upload Card */}
               <Card>
                 <CardHeader>
                   <CardTitle>Upload Document</CardTitle>
-                  <CardDescription>PDF, DOC, DOCX only</CardDescription>
+                  <CardDescription>PDF only</CardDescription>
                 </CardHeader>
+
                 <div className="p-4">
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".pdf,.doc,.docx"
+                    accept=".pdf"
                     className="hidden"
                     id="file-upload"
                     onChange={handleFileChange}
@@ -264,7 +319,7 @@ export default function UploadDocumentPage() {
 
                   <label
                     htmlFor="file-upload"
-                    className="block border-2 border-dashed p-8 text-center cursor-pointer"
+                    className="border-2 border-dashed p-8 text-center cursor-pointer"
                   >
                     {!file ? (
                       <>
@@ -275,6 +330,7 @@ export default function UploadDocumentPage() {
                       <div className="flex items-center justify-center gap-3">
                         <FileText className="w-8 h-8 text-blue-600" />
                         <p>{file.name}</p>
+
                         <Button
                           type="button"
                           variant="outline"
@@ -288,12 +344,13 @@ export default function UploadDocumentPage() {
                 </div>
               </Card>
 
-              {/* Title */}
+              {/* Document Info */}
               <Card>
                 <CardHeader>
-                  <CardTitle>Details</CardTitle>
+                  <CardTitle>Document Details</CardTitle>
                 </CardHeader>
-                <div className="p-4 space-y-3">
+
+                <div className="p-4 space-y-4">
                   <Label>Title *</Label>
                   <Input value={title} onChange={(e) => setTitle(e.target.value)} />
 
@@ -310,23 +367,34 @@ export default function UploadDocumentPage() {
                 <CardHeader>
                   <CardTitle>Signers</CardTitle>
                 </CardHeader>
+
                 <div className="p-4 space-y-4">
                   {signers.map((s, i) => (
                     <div key={i} className="flex gap-4 items-center">
                       <Input
                         placeholder="Name"
                         value={s.name}
-                        onChange={(e) => updateSigner(i, "name", e.target.value)}
+                        onChange={(e) =>
+                          updateSigner(i, "name", e.target.value)
+                        }
                       />
+
                       <Input
+                        placeholder="Email"
                         type="email"
-                        placeholder="Email *"
                         value={s.email}
-                        onChange={(e) => updateSigner(i, "email", e.target.value)}
+                        onChange={(e) =>
+                          updateSigner(i, "email", e.target.value)
+                        }
                         required
                       />
+
                       {signers.length > 1 && (
-                        <Button type="button" variant="outline" onClick={() => removeSigner(i)}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => removeSigner(i)}
+                        >
                           <X className="w-4 h-4" />
                         </Button>
                       )}
@@ -346,79 +414,110 @@ export default function UploadDocumentPage() {
                   </>
                 ) : (
                   <>
-                    <Upload className="w-4 h-4 mr-2" /> Upload Document
+                    <Upload className="w-4 h-4 mr-2" /> Upload
                   </>
                 )}
               </Button>
             </form>
           )}
 
-          {/* PDF Viewer + Editor */}
+          {/* Document + OCR Editor */}
           {documentData && (
-            <div className="flex gap-4 p-4 h-full">
+            <div className="flex gap-4">
 
-              {/* SINGLE — Corrected PDF Viewer (duplicate removed) */}
-              <div className="w-2/3 h-full border rounded shadow bg-white p-4">
+              {/* PDF Viewer */}
+              <div className="w-2/3 border bg-white p-4 rounded shadow">
                 <DocumentViewer
                   location={`/api/files/${documentData.cloudStoragePath.replace(/^\/?/, "")}`}
                   provider={documentData.cloudProvider}
-				  documentId={documentData.id}
+                  documentId={documentData.id}
                 />
               </div>
 
-              {/* Editor Panel */}
-              <div className="flex-1 flex flex-col gap-4 min-w-0">
+              {/* Right Panel */}
+              <div className="flex-1 flex flex-col gap-4">
 
-                {/* Summary */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle>AI Summary</CardTitle>
-                  </CardHeader>
-                  <div className="p-4">
-                    <Textarea
-                      rows={6}
-                      value={documentData.aiSummary || ""}
-                      onChange={(e) =>
-                        setDocumentData({ ...documentData, aiSummary: e.target.value })
-                      }
-                    />
-                  </div>
-                </Card>
+                {/* OCR Button */}
+                <Button
+                  onClick={() => runOCR(documentData.id)}
+                  disabled={ocrRunning}
+                  className="bg-blue-600 text-white"
+                >
+                  {ocrRunning ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                      Detecting Fields...
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="w-4 h-4 mr-2" />
+                      Run OCR Again
+                    </>
+                  )}
+                </Button>
 
-                {/* Fields */}
+                {/* OCR FIELD LIST */}
                 <Card>
                   <CardHeader>
                     <CardTitle>Detected Fields</CardTitle>
+                    <CardDescription>
+                      Automatically detected form fields
+                    </CardDescription>
                   </CardHeader>
-                  <div className="p-4 space-y-3">
-                    {documentData.suggestedFields?.map((f: any, i: number) => (
-                      <div key={i} className="flex gap-2">
-                        <Input
-                          value={f.label || ""}
-                          onChange={(e) => {
-                            const updated = [...documentData.suggestedFields];
-                            updated[i].label = e.target.value;
-                            setDocumentData({ ...documentData, suggestedFields: updated });
-                          }}
-                          placeholder="Field Name"
-                        />
+
+                  <div className="p-4 space-y-3 max-h-[50vh] overflow-y-auto">
+                    {!documentData.fields?.length && (
+                      <p className="text-gray-500 text-sm">No fields detected.</p>
+                    )}
+
+                    {documentData.fields?.map((f: any, i: number) => (
+                      <div key={i} className="p-2 border rounded flex items-center gap-3">
+                        <span className="bg-gray-200 text-xs px-2 py-1 rounded">
+                          {f.fieldType}
+                        </span>
 
                         <Input
-                          value={f.value || ""}
+                          value={f.label}
                           onChange={(e) => {
-                            const updated = [...documentData.suggestedFields];
-                            updated[i].value = e.target.value;
-                            setDocumentData({ ...documentData, suggestedFields: updated });
+                            const updated = [...documentData.fields];
+                            updated[i].label = e.target.value;
+                            setDocumentData({ ...documentData, fields: updated });
                           }}
-                          placeholder="Value"
+                          className="flex-1"
                         />
+
+                        <span className="text-xs text-gray-400">
+                          Pg {f.pageNumber}
+                        </span>
                       </div>
                     ))}
                   </div>
                 </Card>
 
-                <Button onClick={handleSave} className="bg-green-600 text-white">
-                  Save Changes
+                {/* AI Summary */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle>AI Summary</CardTitle>
+                  </CardHeader>
+                  <div className="p-3">
+                    <Textarea
+                      rows={6}
+                      value={documentData.aiSummary || ""}
+                      onChange={(e) =>
+                        setDocumentData({
+                          ...documentData,
+                          aiSummary: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                </Card>
+
+                <Button
+                  onClick={handleSave}
+                  className="bg-green-600 text-white"
+                >
+                  Save + Send Invites
                 </Button>
               </div>
             </div>
