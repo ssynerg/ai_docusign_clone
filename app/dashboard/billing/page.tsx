@@ -21,7 +21,8 @@ import {
   CheckCircle, 
   Download,
   Clock,
-  ChevronLeft
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -37,9 +38,15 @@ export default function BillingPage() {
   const [showUpdateDialog, setShowUpdateDialog] = useState(false);
   const [showCancelDialog, setShowCancelDialog] = useState(false);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'quarterly' | 'annual'>('monthly');
+  const [invoices, setInvoices] = useState<any[]>([]);
+  const [invoicesLoading, setInvoicesLoading] = useState(true);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [cursorHistory, setCursorHistory] = useState<(string | null)[]>([null]);
+  const [currentCursorIndex, setCurrentCursorIndex] = useState(0);
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
+  const pageSize = 10; // Number of invoices per page
 
   const [currentBillingInfo, setCurrentBillingInfo] = useState({
     plan: session?.user?.subscription?.tier || 'Free',
@@ -72,6 +79,7 @@ export default function BillingPage() {
             billingStatus = data.subscription.status || 'Active';
           }
         }
+
         setCurrentBillingInfo({
           plan: data.subscription?.tier || 'Free',
           status: billingStatus,
@@ -93,6 +101,37 @@ export default function BillingPage() {
 
     fetchBillingInfo();
   }, [session]);
+
+  // Fetch invoices
+  useEffect(() => {
+    const fetchInvoices = async () => {
+      if (!session?.user) return;
+
+      setInvoicesLoading(true);
+      try {
+        const currentCursor = cursorHistory[currentCursorIndex];
+        const url = currentCursor
+          ? `/api/billing/invoices?limit=${pageSize}&starting_after=${currentCursor}`
+          : `/api/billing/invoices?limit=${pageSize}`;
+          
+        const response = await fetch(url);
+        if (!response.ok) {
+          console.error('Failed to fetch invoices');
+          return;
+        }
+
+        const data = await response.json();
+        setInvoices(data.invoices);
+        setNextCursor(data.nextCursor);
+      } catch (error) {
+        console.error('Error fetching invoices:', error);
+      } finally {
+        setInvoicesLoading(false);
+      }
+    };
+
+    fetchInvoices();
+  }, [session, currentCursorIndex, cursorHistory]);
 
   // Check for payment method update success
   useEffect(() => {
@@ -207,22 +246,36 @@ export default function BillingPage() {
 
   const currentPlanIndex = pricingPlans.findIndex(plan => plan.isCurrent);
 
-  const invoices = [
-    {
-      id: 'INV-001',
-      date: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-      amount: '$29.99',
-      status: 'paid',
-      plan: 'Pro Plan'
-    },
-    {
-      id: 'INV-002',
-      date: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000),
-      amount: '$29.99',
-      status: 'paid',
-      plan: 'Pro Plan'
+  const handleDownloadInvoice = async (invoiceId: string, invoicePdf: string | null, hostedUrl: string | null) => {
+    if (invoicePdf) {
+      window.open(invoicePdf, '_blank');
+    } else if (hostedUrl) {
+      window.open(hostedUrl, '_blank');
+    } else {
+      toast({
+        title: 'Error',
+        description: 'Invoice download not available',
+        variant: 'destructive',
+      });
     }
-  ];
+  };
+
+  const handleNextPage = () => {
+    if (nextCursor) {
+      const newIndex = currentCursorIndex + 1;
+      // If this is a new page we haven't visited, add the cursor to history
+      if (newIndex >= cursorHistory.length) {
+        setCursorHistory([...cursorHistory, nextCursor]);
+      }
+      setCurrentCursorIndex(newIndex);
+    }
+  };
+
+  const handlePreviousPage = () => {
+    if (currentCursorIndex > 0) {
+      setCurrentCursorIndex(currentCursorIndex - 1);
+    }
+  };
 
   const handleUpgrade = (plan: string) => {
     if (plan === 'Enterprise') {
@@ -266,7 +319,7 @@ export default function BillingPage() {
                 {loading ? (
                   <div className='animate-pulse bg-gray-300 w-20 h-6 rounded-xl'></div>
                 ) : (
-                  <Badge className={currentBillingInfo.status.toLocaleLowerCase() === 'active' ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-red-100 text-red-800 hover:bg-red-200'}>
+                  <Badge className={currentBillingInfo.status === 'ACTIVE' ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-red-100 text-red-800 hover:bg-red-200'}>
                     {currentBillingInfo.status}
                   </Badge>
                 )}
@@ -458,38 +511,104 @@ export default function BillingPage() {
           <CardDescription>View and download your past invoices</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="space-y-4">
-            {invoices.map((invoice, index) => (
-              <div key={invoice.id}>
-                {index > 0 && <Separator />}
-                <div className="flex items-center justify-between py-3">
+          {invoicesLoading ? (
+            <div className="space-y-4">
+              {[...Array(pageSize).keys()].map((i) => (
+                <div key={i} className="flex items-center justify-between py-3">
                   <div className="flex items-center space-x-4">
-                    <div className="bg-gray-100 p-2 rounded-lg">
-                      <CreditCard className="w-5 h-5 text-gray-600" />
-                    </div>
-                    <div>
-                      <p className="font-medium text-gray-900">{invoice.plan}</p>
-                      <p className="text-sm text-gray-600">
-                        {format(invoice.date, 'PPP')} • {invoice.id}
-                      </p>
+                    <div className="animate-pulse bg-gray-200 w-10 h-10 rounded-lg"></div>
+                    <div className="space-y-2">
+                      <div className="animate-pulse bg-gray-200 w-40 h-4 rounded"></div>
+                      <div className="animate-pulse bg-gray-200 w-60 h-3 rounded"></div>
                     </div>
                   </div>
-                  <div className="flex items-center space-x-4">
-                    <div className="text-right">
-                      <p className="font-semibold text-gray-900">{invoice.amount}</p>
-                      <Badge variant="outline" className="text-green-600 border-green-600">
-                        {invoice.status}
-                      </Badge>
+                  <div className="animate-pulse bg-gray-200 w-20 h-8 rounded"></div>
+                </div>
+              ))}
+            </div>
+          ) : invoices.length === 0 ? (
+            <div className="text-center py-8 text-gray-500">
+              <p>No billing history available yet.</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {invoices.map((invoice, index) => (
+                <div key={invoice.id}>
+                  {index > 0 && <Separator />}
+                  <div className="flex items-center justify-between py-3">
+                    <div className="flex items-center space-x-4">
+                      <div className="bg-gray-100 p-2 rounded-lg">
+                        <CreditCard className="w-5 h-5 text-gray-600" />
+                      </div>
+                      <div>
+                        <p className="font-medium text-gray-900">{invoice.description}</p>
+                        <p className="text-sm text-gray-600">
+                          {format(new Date(invoice.date), 'PPP')} • {invoice.number || invoice.id}
+                        </p>
+                        {invoice.type && invoice.type !== 'Payment' && (
+                          <Badge variant="secondary" className="mt-1 text-xs">
+                            {invoice.type}
+                          </Badge>
+                        )}
+                      </div>
                     </div>
-                    <Button variant="ghost" size="sm">
-                      <Download className="w-4 h-4" />
-                    </Button>
+                    <div className="flex items-center space-x-4">
+                      <div className="text-right">
+                        <p className="font-semibold text-gray-900">
+                          ${invoice.amount} {invoice.currency}
+                        </p>
+                        <Badge 
+                          variant="outline" 
+                          className={invoice.paid 
+                            ? "text-green-600 border-green-600" 
+                            : "text-yellow-600 border-yellow-600"
+                          }
+                        >
+                          {invoice.status}
+                        </Badge>
+                      </div>
+                      <Button 
+                        variant="ghost" 
+                        size="sm"
+                        onClick={() => handleDownloadInvoice(
+                          invoice.id, 
+                          invoice.invoicePdf, 
+                          invoice.hostedInvoiceUrl
+                        )}
+                        disabled={!invoice.invoicePdf && !invoice.hostedInvoiceUrl}
+                      >
+                        <Download className="w-4 h-4" />
+                      </Button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </CardContent>
+        {!invoicesLoading && invoices.length > 0 && (
+          <CardFooter className="flex justify-between items-center">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handlePreviousPage}
+              disabled={currentCursorIndex === 0}
+            >
+              <ChevronLeft className="w-4 h-4 mr-1" />
+              Previous
+            </Button>
+            <span className="text-sm text-gray-600">Page {currentCursorIndex + 1}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleNextPage}
+              disabled={!nextCursor}
+            >
+              Next
+              <ChevronRight className="w-4 h-4 ml-1" />
+            </Button>
+          </CardFooter>
+        )}
       </Card>
     </div>
   );
