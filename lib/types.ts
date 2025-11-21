@@ -88,3 +88,15 @@ export interface StripeSubscriptionData {
   price: number;
   interval: 'month' | 'year';
 }
+
+export interface Signer {
+  email: string;
+  name: string;
+}
+
+export interface SignersFormProps {
+  signers: Signer[];
+  onSignersChange: (signers: Signer[]) => void;
+  title?: string;
+  description?: string;
+}

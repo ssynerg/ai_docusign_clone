@@ -15,7 +15,10 @@ import {
   CardHeader,
   CardTitle,
   CardDescription,
+  CardContent,
 } from "@/components/ui/card";
+import SignersForm from "@/components/documents/SignersForm";
+import type { Signer } from "@/lib/types";
 
 import {
   Upload,
@@ -59,8 +62,7 @@ export default function UploadDocumentPage() {
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-
-  const [signers, setSigners] = useState([{ email: "", name: "" }]);
+  const [signers, setSigners] = useState<Signer[]>([{ email: "", name: "" }]);
 
   const [documents, setDocuments] = useState<any[]>([]);
   const [selectedDoc, setSelectedDoc] = useState<any>(null);
@@ -89,16 +91,9 @@ export default function UploadDocumentPage() {
     }
   };
 
-  const addSigner = () => setSigners([...signers, { email: "", name: "" }]);
-  const removeSigner = (i: number) =>
-    setSigners(signers.filter((_, idx) => idx !== i));
-
-  const updateSigner = (i: number, field: "email" | "name", value: string) =>
-    setSigners(
-      signers.map((s, idx) =>
-        idx === i ? { ...s, [field]: value } : s
-      )
-    );
+  const handleSignersChange = (newSigners: Signer[]) => {
+    setSigners(newSigners);
+  };
 
   // ==========================
   // Upload handler
@@ -280,9 +275,7 @@ export default function UploadDocumentPage() {
                 setDocumentData(doc);
               }}
               className={`p-3 cursor-pointer border-b ${
-                selectedDoc?.id === doc.id
-                  ? "bg-gray-100"
-                  : "hover:bg-gray-50"
+                selectedDoc?.id === doc.id ? "bg-gray-100" : "hover:bg-gray-50"
               }`}
             >
               <p className="font-medium truncate">{doc.title}</p>
@@ -293,7 +286,6 @@ export default function UploadDocumentPage() {
 
         {/* Main Panel */}
         <main className="flex-1 overflow-y-auto p-4">
-
           {/* Upload Form */}
           {!documentData && (
             <form
@@ -352,7 +344,10 @@ export default function UploadDocumentPage() {
 
                 <div className="p-4 space-y-4">
                   <Label>Title *</Label>
-                  <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+                  <Input
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                  />
 
                   <Label>Description</Label>
                   <Textarea
@@ -362,55 +357,11 @@ export default function UploadDocumentPage() {
                 </div>
               </Card>
 
-              {/* Signers */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Signers</CardTitle>
-                </CardHeader>
-
-                <div className="p-4 space-y-4">
-                  {signers.map((s, i) => (
-                    <div key={i} className="flex gap-4 items-center">
-                      <Input
-                        placeholder="Name"
-                        value={s.name}
-                        onChange={(e) =>
-                          updateSigner(i, "name", e.target.value)
-                        }
-                      />
-
-                      <Input
-                        placeholder="Email"
-                        type="email"
-                        value={s.email}
-                        onChange={(e) =>
-                          updateSigner(i, "email", e.target.value)
-                        }
-                        required
-                      />
-
-                      {signers.length > 1 && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => removeSigner(i)}
-                        >
-                          <X className="w-4 h-4" />
-                        </Button>
-                      )}
-                    </div>
-                  ))}
-
-                  <Button type="button" variant="outline" onClick={addSigner}>
-                    <Plus className="w-4 h-4 mr-2" /> Add Signer
-                  </Button>
-                </div>
-              </Card>
-
               <Button type="submit" disabled={uploading}>
                 {uploading ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin mr-2" /> Uploading...
+                    <Loader2 className="w-4 h-4 animate-spin mr-2" />{" "}
+                    Uploading...
                   </>
                 ) : (
                   <>
@@ -424,11 +375,13 @@ export default function UploadDocumentPage() {
           {/* Document + OCR Editor */}
           {documentData && (
             <div className="flex gap-4">
-
               {/* PDF Viewer */}
               <div className="w-2/3 border bg-white p-4 rounded shadow">
                 <DocumentViewer
-                  location={`/api/files/${documentData.cloudStoragePath.replace(/^\/?/, "")}`}
+                  location={`/api/files/${documentData.cloudStoragePath.replace(
+                    /^\/?/,
+                    ""
+                  )}`}
                   provider={documentData.cloudProvider}
                   documentId={documentData.id}
                 />
@@ -436,27 +389,33 @@ export default function UploadDocumentPage() {
 
               {/* Right Panel */}
               <div className="flex-1 flex flex-col gap-4">
+                {/* Summary */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Heuristic Summary</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <Textarea
+                      rows={6}
+                      value={documentData.aiSummary || ""}
+                      onChange={(e) =>
+                        setDocumentData({
+                          ...documentData,
+                          aiSummary: e.target.value,
+                        })
+                      }
+                      className="border p-2 rounded w-full"
+                    />
+                  </CardContent>
+                </Card>
 
-                {/* OCR Button */}
-                <Button
-                  onClick={() => runOCR(documentData.id)}
-                  disabled={ocrRunning}
-                  className="bg-blue-600 text-white"
-                >
-                  {ocrRunning ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                      Detecting Fields...
-                    </>
-                  ) : (
-                    <>
-                      <RefreshCw className="w-4 h-4 mr-2" />
-                      Run OCR Again
-                    </>
-                  )}
-                </Button>
+                {/* Signers */}
+                <SignersForm
+                  signers={signers}
+                  onSignersChange={handleSignersChange}
+                />
 
-                {/* OCR FIELD LIST */}
+                {/* Fields */}
                 <Card>
                   <CardHeader>
                     <CardTitle>Detected Fields</CardTitle>
@@ -467,11 +426,16 @@ export default function UploadDocumentPage() {
 
                   <div className="p-4 space-y-3 max-h-[50vh] overflow-y-auto">
                     {!documentData.fields?.length && (
-                      <p className="text-gray-500 text-sm">No fields detected.</p>
+                      <p className="text-gray-500 text-sm">
+                        No fields detected.
+                      </p>
                     )}
 
                     {documentData.fields?.map((f: any, i: number) => (
-                      <div key={i} className="p-2 border rounded flex items-center gap-3">
+                      <div
+                        key={i}
+                        className="p-2 border rounded flex items-center gap-3"
+                      >
                         <span className="bg-gray-200 text-xs px-2 py-1 rounded">
                           {f.fieldType}
                         </span>
@@ -481,7 +445,10 @@ export default function UploadDocumentPage() {
                           onChange={(e) => {
                             const updated = [...documentData.fields];
                             updated[i].label = e.target.value;
-                            setDocumentData({ ...documentData, fields: updated });
+                            setDocumentData({
+                              ...documentData,
+                              fields: updated,
+                            });
                           }}
                           className="flex-1"
                         />

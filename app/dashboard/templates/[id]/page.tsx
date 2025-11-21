@@ -5,6 +5,9 @@ import DocumentViewer from "@/components/document/viewer";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
+import SignersForm from "@/components/documents/SignersForm";
+import type { Signer } from "@/lib/types";
+import { useToast } from "@/hooks/use-toast";
 
 interface TemplateDetails {
 	id: string;
@@ -19,27 +22,54 @@ interface TemplateDetails {
 
 export default function TemplatePage({ params }: { params: { id: string } }) {
 	const [template, setTemplate] = useState<TemplateDetails | null>(null);
+	const [signers, setSigners] = useState<Signer[]>([{ email: "", name: "" }]);
+	const [loading, setLoading] = useState(true);
+	const { toast } = useToast();
 	const { id } = params;
 
 	useEffect(() => {
 		const fetchTemplate = async () => {
 			try {
+				setLoading(true);
 				const response = await fetch(`/api/templates/${id}`);
 				if (!response.ok) {
-					throw new Error("Failed to fetch template");
+					const errorData = await response.json().catch(() => ({}));
+					throw new Error(errorData.error || "Failed to fetch template");
 				}
 				const data = await response.json();
 				setTemplate(data);
 			} catch (error) {
-				console.error("Error fetching template:", error);
+				const errorMessage = error instanceof Error ? error.message : "Failed to load template";
+				toast({
+					title: "Error",
+					description: errorMessage,
+					variant: "destructive",
+				});
+			} finally {
+				setLoading(false);
 			}
 		};
 
 		fetchTemplate();
-	}, [id]);
+	}, [id, toast]);
+
+	if (loading) {
+		return (
+			<div className="flex items-center justify-center min-h-screen">
+				<div className="animate-spin h-12 w-12 border-b-2 border-blue-600 rounded-full" />
+			</div>
+		);
+	}
 
 	if (!template) {
-		return <div>Loading...</div>;
+		return (
+			<div className="p-6 text-center">
+				<h3 className="text-lg font-medium text-gray-900 mb-2">Template not found</h3>
+				<Link href="/dashboard/templates">
+					<Button variant="outline">Back to Templates</Button>
+				</Link>
+			</div>
+		);
 	}
 
 	const rawPath = template.cloudStoragePath || "";
@@ -49,9 +79,9 @@ export default function TemplatePage({ params }: { params: { id: string } }) {
 
 	return (
         <div className="p-6">
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center space-x-2 mb-4">
                 <Link href="/dashboard/templates">
-                    <Button variant="ghost" size="lg" className="mb-2">
+                    <Button variant="ghost" size="lg">
                         <ChevronLeft />
                     </Button>
                 </Link>
@@ -60,11 +90,25 @@ export default function TemplatePage({ params }: { params: { id: string } }) {
                     <p className="ms-1 text-sm text-gray-600">{template.description}</p>
                 </div>
             </div>
-            <div className="w-full h-full p-4">
-                <DocumentViewer
-                    location={pdfUrl}
-                    provider={template.cloudProvider}
+            <div className="flex flex-col lg:flex-row gap-6 h-[calc(100vh-180px)]">
+                {/* Left side - Document Viewer */}
+                <div className="flex-1 min-w-0">
+                    <div className="w-full h-full">
+                        <DocumentViewer
+                            location={pdfUrl}
+                            provider={template.cloudProvider}
+                        />
+                    </div>
+                </div>
+                {/* Right side - Signers Form */}
+                <div className="w-full lg:w-96 flex-shrink-0">
+                    <SignersForm
+                        signers={signers}
+                        onSignersChange={setSigners}
+                        title="Template Signers"
+                        description="People who will sign documents created from this template"
                     />
+                </div>
             </div>
         </div>
 	);
