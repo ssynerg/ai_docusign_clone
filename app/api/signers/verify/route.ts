@@ -21,6 +21,7 @@ export async function GET(req: Request) {
       include: {
         document: {
           select: {
+            id: true,
             title: true,
             cloudStoragePath: true,
             cloudProvider: true
@@ -40,9 +41,12 @@ export async function GET(req: Request) {
 
     // Prepare and return signer data
     const result = {
+      id: signer.id,
       name: signer.name,
       email: signer.email,
+      status: signer.status,
       document: signer.document ? {
+        id: signer.document.id,
         title: signer.document.title,
         cloudStoragePath: signer.document.cloudStoragePath,
         provider: signer.document.cloudProvider

@@ -32,25 +32,8 @@ import {
 
 import { NotificationType } from "@prisma/client";
 import { useToast } from "@/hooks/use-toast";
-
-// Dynamic imports for React-PDF
-const Document = dynamic(() => import("react-pdf").then((m) => m.Document), {
-  ssr: false,
-});
-const Page = dynamic(() => import("react-pdf").then((m) => m.Page), {
-  ssr: false,
-});
-
-// PDF Worker
-if (typeof window !== "undefined") {
-  import("react-pdf").then(({ pdfjs }) => {
-    pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.js";
-  });
-}
-
-// Viewer
-import DocumentViewer from "@/components/document/viewer";
-import { set } from "date-fns";
+import PdfFieldOverlay from "@/components/documents/PdfFieldOverlay";
+import FieldPalette from "@/components/documents/FieldPalette";
 
 export default function UploadDocumentPage() {
   const { data: session } = useSession();
@@ -69,6 +52,7 @@ export default function UploadDocumentPage() {
   const [selectedDoc, setSelectedDoc] = useState<any>(null);
 
   const [documentData, setDocumentData] = useState<any>(null);
+  const [selectedSignerId, setSelectedSignerId] = useState<string | null>(null);
 
   const topRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -206,6 +190,37 @@ export default function UploadDocumentPage() {
       });
 
       if (emailRes.ok) {
+        const { signers: createdSigners } = await emailRes.json();
+
+        // Update field assignments from temp IDs to real signer IDs
+        if (createdSigners && createdSigners.length > 0) {
+          const fieldsRes = await fetch(`/api/documents/${selectedDoc.id}/fields`);
+          const fieldsData = await fieldsRes.json();
+          const fields = fieldsData.fields || [];
+
+          // Map temp-X IDs to real signer IDs based on email
+          for (const field of fields) {
+            if (field.assignedToId && field.assignedToId.startsWith("temp-")) {
+              const tempIndex = parseInt(field.assignedToId.replace("temp-", ""));
+              const signerEmail = signers[tempIndex]?.email;
+
+              if (signerEmail) {
+                const matchingSigner = createdSigners.find(
+                  (s: any) => s.email === signerEmail
+                );
+
+                if (matchingSigner) {
+                  await fetch(`/api/documents/${selectedDoc.id}/fields/${field.id}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ assignedToId: matchingSigner.id }),
+                  });
+                }
+              }
+            }
+          }
+        }
+
         toast({ title: "Invites sent" });
 
         await fetch("/api/dashboard/notifications/create", {
@@ -358,6 +373,12 @@ export default function UploadDocumentPage() {
                 </div>
               </Card>
 
+              {/* Signers */}
+              <SignersForm
+                signers={signers}
+                onSignersChange={handleSignersChange}
+              />
+
               <Button type="submit" disabled={uploading}>
                 {uploading ? (
                   <>
@@ -373,23 +394,53 @@ export default function UploadDocumentPage() {
             </form>
           )}
 
-          {/* Document + OCR Editor */}
+          {/* Document + Field Editor */}
           {documentData && (
             <div className="flex gap-4">
-              {/* PDF Viewer */}
-              <div className="w-2/3 border bg-white p-4 rounded shadow">
-                <DocumentViewer
-                  location={`/api/files/${documentData.cloudStoragePath.replace(
-                    /^\/?/,
-                    ""
-                  )}`}
-                  provider={documentData.cloudProvider}
+              {/* Left: Field Palette */}
+              <div>
+                <FieldPalette
+                  signers={signers
+                    .filter((s) => s.email)
+                    .map((s, idx) => ({
+                      id: `temp-${idx}`,
+                      email: s.email,
+                      name: s.name || s.email,
+                    }))}
+                  selectedSignerId={selectedSignerId}
+                  onSignerChange={setSelectedSignerId}
+                />
+              </div>
+
+              {/* Center: PDF Viewer with Field Overlay */}
+              <div className="flex-1">
+                <PdfFieldOverlay
                   documentId={documentData.id}
+                  pdfUrl={`/api/files/${documentData.cloudStoragePath.replace(/^\/?/, "")}`}
+                  signers={signers
+                    .filter((s) => s.email)
+                    .map((s, idx) => ({
+                      id: `temp-${idx}`,
+                      email: s.email,
+                      name: s.name || s.email,
+                    }))}
+                  mode="edit"
+                  onFieldsUpdate={() => {
+                    // Reload fields
+                    fetch(`/api/documents/${documentData.id}/fields`)
+                      .then((res) => res.json())
+                      .then((data) =>
+                        setDocumentData((prev: any) => ({
+                          ...prev,
+                          fields: data.fields || [],
+                        }))
+                      );
+                  }}
                 />
               </div>
 
               {/* Right Panel */}
-              <div className="flex-1 flex flex-col gap-4">
+              <div className="w-80 flex flex-col gap-4">
                 {/* Summary */}
                 <Card>
                   <CardHeader>
@@ -416,68 +467,20 @@ export default function UploadDocumentPage() {
                   onSignersChange={handleSignersChange}
                 />
 
-                {/* Fields */}
+                {/* Fields Summary */}
                 <Card>
                   <CardHeader>
-                    <CardTitle>Detected Fields</CardTitle>
+                    <CardTitle>Fields</CardTitle>
                     <CardDescription>
-                      Automatically detected form fields
+                      {documentData.fields?.length || 0} fields added
                     </CardDescription>
                   </CardHeader>
 
-                  <div className="p-4 space-y-3 max-h-[50vh] overflow-y-auto">
-                    {!documentData.fields?.length && (
-                      <p className="text-gray-500 text-sm">
-                        No fields detected.
-                      </p>
-                    )}
-
-                    {documentData.fields?.map((f: any, i: number) => (
-                      <div
-                        key={i}
-                        className="p-2 border rounded flex items-center gap-3"
-                      >
-                        <span className="bg-gray-200 text-xs px-2 py-1 rounded">
-                          {f.fieldType}
-                        </span>
-
-                        <Input
-                          value={f.label}
-                          onChange={(e) => {
-                            const updated = [...documentData.fields];
-                            updated[i].label = e.target.value;
-                            setDocumentData({
-                              ...documentData,
-                              fields: updated,
-                            });
-                          }}
-                          className="flex-1"
-                        />
-
-                        <span className="text-xs text-gray-400">
-                          Pg {f.pageNumber}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-
-                {/* AI Summary */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle>AI Summary</CardTitle>
-                  </CardHeader>
-                  <div className="p-3">
-                    <Textarea
-                      rows={6}
-                      value={documentData.aiSummary || ""}
-                      onChange={(e) =>
-                        setDocumentData({
-                          ...documentData,
-                          aiSummary: e.target.value,
-                        })
-                      }
-                    />
+                  <div className="p-4">
+                    <p className="text-sm text-gray-600">
+                      Drag field types from the left palette onto the document to add fields.
+                      Click fields to assign them to signers.
+                    </p>
                   </div>
                 </Card>
 

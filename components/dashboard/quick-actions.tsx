@@ -44,14 +44,6 @@ export function QuickActions() {
       roles: ['ADMIN', 'SENDER']
     },
     {
-      title: 'AI Analysis',
-      description: 'Use AI to analyze documents',
-      icon: Zap,
-      href: '/dashboard/ai-analysis',
-      color: 'bg-indigo-600 hover:bg-indigo-700',
-      roles: ['ADMIN', 'SENDER']
-    },
-    {
       title: 'View All Documents',
       description: 'Browse your document library',
       icon: FileText,

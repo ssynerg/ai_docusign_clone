@@ -28,6 +28,8 @@ export async function POST(req: Request) {
     }
 
     let signerCount = 0;
+    const createdSigners: any[] = [];
+
     // Loop through signers and send emails
     for (const signer of signers) {
       if (!signer.email) continue;
@@ -81,6 +83,12 @@ export async function POST(req: Request) {
             }
           }
         });
+
+        createdSigners.push({
+          id: documentSigner.id,
+          email: documentSigner.email,
+          name: documentSigner.name,
+        });
       } catch (error: any) {
         // Handle unique constraint violation or other database errors
         if (error.code === 'P2002') {
@@ -125,6 +133,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       signersInvited: signerCount,
+      signers: createdSigners,
       success: true });
   } catch (error: any) {
     console.error("Error sending invites:", error);

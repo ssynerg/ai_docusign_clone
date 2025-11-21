@@ -121,7 +121,7 @@ export async function runOcrOnImage(imagePath: string): Promise<OCRBlock[]> {
 // ------------------------------
 export interface DetectedField {
   label: string;
-  fieldType: "SIGNATURE" | "DATE" | "TEXT";
+  fieldType: "SIGNATURE" | "INITIALS" | "DATE" | "TEXT" | "CHECKBOX";
   x: number;
   y: number;
   width: number;
@@ -131,37 +131,94 @@ export interface DetectedField {
 
 export function detectFieldsFromOcr(blocks: OCRBlock[]): DetectedField[] {
   const detected: DetectedField[] = [];
+  const processedAreas: { x: number; y: number }[] = [];
+  const MIN_DISTANCE = 50; // Minimum distance to avoid duplicates
 
   for (const block of blocks) {
     const text = block.text.toLowerCase();
-    if (/signature|signed by|sign here/.test(text)) {
-      detected.push({
-        label: "Signature",
-        fieldType: "SIGNATURE",
-        x: block.bbox.x0,
-        y: block.bbox.y0,
-        width: block.bbox.x1 - block.bbox.x0,
-        height: block.bbox.y1 - block.bbox.y0,
-      });
-    } else if (/date|day|month|year/.test(text)) {
-      detected.push({
-        label: "Date",
-        fieldType: "DATE",
-        x: block.bbox.x0,
-        y: block.bbox.y0,
-        width: block.bbox.x1 - block.bbox.x0,
-        height: block.bbox.y1 - block.bbox.y0,
-      });
-    } else if (/name|print|full name/.test(text)) {
-      detected.push({
-        label: "Name",
-        fieldType: "TEXT",
-        x: block.bbox.x0,
-        y: block.bbox.y0,
-        width: block.bbox.x1 - block.bbox.x0,
-        height: block.bbox.y1 - block.bbox.y0,
-      });
+    let fieldType: DetectedField["fieldType"] | null = null;
+    let label = "";
+    let required = false;
+
+    // SIGNATURE detection
+    if (/sign(ature)?|signed?\s*by|sign\s*here/i.test(text)) {
+      fieldType = "SIGNATURE";
+      label = /sign here/i.test(text) ? "Sign Here" : "Signature";
+      required = true;
     }
+    // INITIALS detection
+    else if (/initial(s)?|init\.|initials?\s*here/i.test(text)) {
+      fieldType = "INITIALS";
+      label = /initials here/i.test(text) ? "Initials Here" : "Initials";
+      required = true;
+    }
+    // CHECKBOX detection
+    else if (/\[\s*\]|☐|☑|checkbox|check\s*box/i.test(text)) {
+      fieldType = "CHECKBOX";
+      label = "Checkbox";
+    }
+    // DATE detection - regex for date patterns
+    else if (
+      /\bdate\b|\bdd\/mm\b|\bmm\/dd\b|\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{2}-\d{2}/i.test(text)
+    ) {
+      fieldType = "DATE";
+      label = "Date";
+    }
+    // TEXT detection for common form fields
+    else if (/name|print|full\s*name/i.test(text)) {
+      fieldType = "TEXT";
+      label = /full\s*name/i.test(text) ? "Full Name" : "Name";
+    }
+    else if (/address/i.test(text)) {
+      fieldType = "TEXT";
+      label = "Address";
+    }
+    else if (/email/i.test(text)) {
+      fieldType = "TEXT";
+      label = "Email";
+    }
+    else if (/phone|telephone/i.test(text)) {
+      fieldType = "TEXT";
+      label = "Phone";
+    }
+    else if (/title|position/i.test(text)) {
+      fieldType = "TEXT";
+      label = "Title";
+    }
+    else if (/company|organization/i.test(text)) {
+      fieldType = "TEXT";
+      label = "Company";
+    }
+
+    if (!fieldType) continue;
+
+    // Check for duplicates
+    const x = block.bbox.x0;
+    const y = block.bbox.y0;
+    const isDuplicate = processedAreas.some(
+      (area) => Math.abs(area.x - x) < MIN_DISTANCE && Math.abs(area.y - y) < MIN_DISTANCE
+    );
+
+    if (isDuplicate) continue;
+    processedAreas.push({ x, y });
+
+    // Calculate field dimensions based on type
+    const fieldWidth = fieldType === "SIGNATURE" ? 200 :
+                       fieldType === "INITIALS" ? 80 :
+                       fieldType === "CHECKBOX" ? 20 : 150;
+    const fieldHeight = fieldType === "SIGNATURE" ? 50 :
+                        fieldType === "INITIALS" ? 30 :
+                        fieldType === "CHECKBOX" ? 20 : 25;
+
+    detected.push({
+      label,
+      fieldType,
+      x: block.bbox.x0,
+      y: block.bbox.y0 + 15, // Position field below the label
+      width: fieldWidth,
+      height: fieldHeight,
+      required,
+    });
   }
 
   return detected;
