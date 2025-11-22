@@ -137,26 +137,68 @@ export default function UploadDocumentPage() {
   };
 
   // ==========================
-  // OCR Handler
+  // OCR Handler (Async with Polling)
   // ==========================
   const runOCR = async (docId: string) => {
     setOcrRunning(true);
     try {
-      await fetch(`/api/documents/${docId}/ocr`, {
+      // Start OCR processing
+      const startRes = await fetch(`/api/documents/${docId}/ocr`, {
         method: "POST",
       });
 
-      const fieldRes = await fetch(`/api/documents/${docId}/fields`);
-      const fieldData = await fieldRes.json();
+      if (!startRes.ok) {
+        throw new Error("Failed to start OCR processing");
+      }
 
-      setDocumentData((prev: any) => ({
-        ...prev,
-        fields: fieldData.fields || [],
-      }));
+      const startData = await startRes.json();
 
-      toast({ title: "OCR complete" });
+      if (startData.status === "processing") {
+        toast({
+          title: "OCR started",
+          description: "Processing document with OpenCV. This may take 30-60 seconds..."
+        });
+
+        // Poll for completion
+        let attempts = 0;
+        const maxAttempts = 30; // 30 attempts * 2 seconds = 60 seconds max
+
+        while (attempts < maxAttempts) {
+          await new Promise(resolve => setTimeout(resolve, 2000)); // Wait 2 seconds
+
+          const statusRes = await fetch(`/api/documents/${docId}/ocr`);
+          const statusData = await statusRes.json();
+
+          if (statusData.status === "completed") {
+            // OCR complete, fetch fields
+            const fieldRes = await fetch(`/api/documents/${docId}/fields`);
+            const fieldData = await fieldRes.json();
+
+            setDocumentData((prev: any) => ({
+              ...prev,
+              fields: fieldData.fields || [],
+            }));
+
+            toast({
+              title: "OCR complete",
+              description: `Detected ${statusData.fieldsDetected} fields`
+            });
+            break;
+          }
+
+          attempts++;
+        }
+
+        if (attempts >= maxAttempts) {
+          toast({
+            title: "OCR still processing",
+            description: "Taking longer than expected. Please refresh the page in a moment.",
+            variant: "destructive"
+          });
+        }
+      }
     } catch (err) {
-      toast({ title: "OCR failed", description: String(err) });
+      toast({ title: "OCR failed", description: String(err), variant: "destructive" });
     } finally {
       setOcrRunning(false);
     }

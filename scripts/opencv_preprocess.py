@@ -87,25 +87,33 @@ def preprocess_image(input_path, output_path, options=None):
 
 
 def detect_skew(image):
-    """Detect document skew angle using Hough line detection"""
+    """Detect document skew angle using Hough line detection (optimized)"""
     try:
-        # Edge detection
-        edges = cv2.Canny(image, 50, 150, apertureSize=3)
+        # Downsample image for faster processing (2x smaller = 4x faster)
+        h, w = image.shape
+        small = cv2.resize(image, (w // 2, h // 2))
 
-        # Hough line detection
-        lines = cv2.HoughLinesP(edges, 1, np.pi / 180, 100, minLineLength=100, maxLineGap=10)
+        # Edge detection
+        edges = cv2.Canny(small, 50, 150, apertureSize=3)
+
+        # Hough line detection with relaxed parameters for speed
+        lines = cv2.HoughLinesP(edges, 1, np.pi / 180, 50, minLineLength=50, maxLineGap=20)
 
         if lines is None or len(lines) == 0:
             return 0
 
+        # Sample max 20 lines for speed (instead of all)
+        sample_size = min(20, len(lines))
+        sampled_lines = lines[:sample_size] if len(lines) > sample_size else lines
+
         # Calculate angles
         angles = []
-        for line in lines:
+        for line in sampled_lines:
             x1, y1, x2, y2 = line[0]
             angle = np.arctan2(y2 - y1, x2 - x1) * 180.0 / np.pi
 
-            # Only consider nearly horizontal or vertical lines
-            if abs(angle) < 45:
+            # Only consider nearly horizontal lines
+            if abs(angle) < 10:  # Stricter threshold for speed
                 angles.append(angle)
 
         if not angles:
