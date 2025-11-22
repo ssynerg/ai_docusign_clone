@@ -32,6 +32,11 @@ interface SignatureField {
   y: number;
   width: number;
   height: number;
+  value?: string | null;
+  assignedToId?: string | null;
+  fieldType?: string;
+  label?: string;
+  required?: boolean;
 }
 
 export async function GET(
@@ -84,6 +89,11 @@ export async function GET(
       y: field.y,
       width: field.width,
       height: field.height,
+      value: field.value,
+      assignedToId: field.assignedToId,
+      fieldType: field.fieldType,
+      label: field.label,
+      required: field.required,
     }));
 
     const response: DocumentDetails = {

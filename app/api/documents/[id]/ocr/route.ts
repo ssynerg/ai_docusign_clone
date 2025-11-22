@@ -2,22 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { FieldType, Prisma } from "@prisma/client";
-import { execFile } from "child_process";
-import { promisify } from "util";
-import fs from "fs/promises";
+import { FieldType } from "@prisma/client";
+import { runOCRWithOpenCV } from "@/lib/ocr-utils-opencv";
 import path from "path";
-
-const exec = promisify(execFile);
+import fs from "fs/promises";
 
 export const dynamic = "force-dynamic";
-
-// ------------------------------
-// CONFIGURATION
-// ------------------------------
-const OCR_TEMP_DIR = "/tmp/ocr_pages";
-const OCR_LANG = "eng";
-const PDF_DPI = 200; // Higher DPI = better OCR accuracy
 
 // ------------------------------
 // Types

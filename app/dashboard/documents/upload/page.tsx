@@ -169,6 +169,42 @@ export default function UploadDocumentPage() {
     if (!selectedDoc) return;
 
     try {
+      // Validate field assignments before sending invites
+      const fieldsRes = await fetch(`/api/documents/${selectedDoc.id}/fields`);
+      const fieldsData = await fieldsRes.json();
+      const fields = fieldsData.fields || [];
+
+      const unassignedFields = fields.filter((f: any) => !f.assignedToId);
+      const tempAssignedFields = fields.filter((f: any) =>
+        f.assignedToId && f.assignedToId.startsWith("temp-")
+      );
+
+      if (unassignedFields.length > 0) {
+        toast({
+          title: "Unassigned fields detected",
+          description: `${unassignedFields.length} field(s) are not assigned to any signer. Please assign all fields before sending.`,
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // Validate temp IDs match signers array
+      if (tempAssignedFields.length > 0) {
+        const invalidTempFields = tempAssignedFields.filter((f: any) => {
+          const tempIndex = parseInt(f.assignedToId.replace("temp-", ""));
+          return !signers[tempIndex]?.email;
+        });
+
+        if (invalidTempFields.length > 0) {
+          toast({
+            title: "Invalid field assignments",
+            description: `${invalidTempFields.length} field(s) are assigned to signers that no longer exist. Please reassign these fields.`,
+            variant: "destructive",
+          });
+          return;
+        }
+      }
+
       // Save summary and fields locally
       await fetch(`/api/documents/${selectedDoc.id}/save`, {
         method: "PATCH",
@@ -198,30 +234,80 @@ export default function UploadDocumentPage() {
           const fieldsData = await fieldsRes.json();
           const fields = fieldsData.fields || [];
 
+          console.log(`[Field Remapping] Starting remapping for ${fields.length} fields`);
+          console.log(`[Field Remapping] Created signers:`, createdSigners);
+
+          let remappedCount = 0;
+          let failedCount = 0;
+          const remappingErrors: string[] = [];
+
           // Map temp-X IDs to real signer IDs based on email
           for (const field of fields) {
             if (field.assignedToId && field.assignedToId.startsWith("temp-")) {
               const tempIndex = parseInt(field.assignedToId.replace("temp-", ""));
               const signerEmail = signers[tempIndex]?.email;
 
+              console.log(`[Field Remapping] Field ${field.id}: temp-${tempIndex} → signerEmail: ${signerEmail}`);
+
               if (signerEmail) {
+                // Case-insensitive email matching
                 const matchingSigner = createdSigners.find(
-                  (s: any) => s.email === signerEmail
+                  (s: any) => s.email.toLowerCase() === signerEmail.toLowerCase()
                 );
 
                 if (matchingSigner) {
-                  await fetch(`/api/documents/${selectedDoc.id}/fields/${field.id}`, {
+                  console.log(`[Field Remapping] Found matching signer: ${matchingSigner.id} (${matchingSigner.email})`);
+
+                  const patchRes = await fetch(`/api/documents/${selectedDoc.id}/fields/${field.id}`, {
                     method: "PATCH",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ assignedToId: matchingSigner.id }),
                   });
+
+                  if (patchRes.ok) {
+                    remappedCount++;
+                    console.log(`[Field Remapping] ✓ Successfully remapped field ${field.id} to signer ${matchingSigner.id}`);
+                  } else {
+                    failedCount++;
+                    const errorText = await patchRes.text();
+                    const errorMsg = `Field ${field.id} (${field.label || field.fieldType}): ${errorText}`;
+                    remappingErrors.push(errorMsg);
+                    console.error(`[Field Remapping] ✗ Failed to remap field ${field.id}:`, errorText);
+                  }
+                } else {
+                  failedCount++;
+                  const errorMsg = `Field ${field.id}: No signer found for email ${signerEmail}`;
+                  remappingErrors.push(errorMsg);
+                  console.error(`[Field Remapping] ✗ ${errorMsg}`);
                 }
+              } else {
+                failedCount++;
+                const errorMsg = `Field ${field.id}: Invalid temp index ${tempIndex}`;
+                remappingErrors.push(errorMsg);
+                console.error(`[Field Remapping] ✗ ${errorMsg}`);
               }
             }
           }
-        }
 
-        toast({ title: "Invites sent" });
+          console.log(`[Field Remapping] Complete: ${remappedCount} remapped, ${failedCount} failed`);
+
+          if (failedCount > 0) {
+            toast({
+              title: "Warning: Field Assignment Issues",
+              description: `Invites sent, but ${failedCount} field(s) could not be assigned. Check console for details.`,
+              variant: "destructive",
+            });
+          } else if (remappedCount > 0) {
+            toast({
+              title: "Invites sent successfully",
+              description: `${remappedCount} field(s) assigned to signers.`
+            });
+          } else {
+            toast({ title: "Invites sent" });
+          }
+        } else {
+          toast({ title: "Invites sent" });
+        }
 
         await fetch("/api/dashboard/notifications/create", {
           method: "POST",

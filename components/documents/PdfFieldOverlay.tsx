@@ -50,9 +50,10 @@ interface PdfFieldOverlayProps {
   documentId: string;
   pdfUrl: string;
   signers: Signer[];
-  mode?: 'edit' | 'sign';
+  mode?: 'edit' | 'sign' | 'view';
   currentSignerId?: string;
   onFieldsUpdate?: () => void;
+  fields?: DocumentField[];
 }
 
 // Field type colors
@@ -81,6 +82,7 @@ export default function PdfFieldOverlay({
   mode = 'edit',
   currentSignerId,
   onFieldsUpdate,
+  fields: initialFields,
 }: PdfFieldOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -205,6 +207,13 @@ export default function PdfFieldOverlay({
   // Load Fields from API
   // ======================================================
   const loadFields = useCallback(async () => {
+    // If initial fields are provided (view mode), use them
+    if (initialFields) {
+      setFields(initialFields as Field[]);
+      return;
+    }
+
+    // Otherwise fetch from API
     try {
       const res = await fetch(`/api/documents/${documentId}/fields`);
       const data = await res.json();
@@ -212,7 +221,7 @@ export default function PdfFieldOverlay({
     } catch (e) {
       console.error('Field load error:', e);
     }
-  }, [documentId]);
+  }, [documentId, initialFields]);
 
   useEffect(() => {
     loadFields();
@@ -253,12 +262,21 @@ export default function PdfFieldOverlay({
   // ======================================================
   const handleAssignSigner = async (fieldId: string, signerId: string) => {
     try {
-      await fetch(`/api/documents/${documentId}/fields/${fieldId}`, {
+      // Save assignment (including temp IDs like temp-0, temp-1) to database
+      const response = await fetch(`/api/documents/${documentId}/fields/${fieldId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ assignedToId: signerId || null }),
       });
 
+      if (!response.ok) {
+        const error = await response.json();
+        console.error('Failed to assign signer:', error);
+        alert(`Failed to assign signer: ${error.error || 'Unknown error'}`);
+        return;
+      }
+
+      // Update local state
       setFields((prev) =>
         prev.map((f) =>
           f.id === fieldId ? { ...f, assignedToId: signerId || null } : f
@@ -266,6 +284,7 @@ export default function PdfFieldOverlay({
       );
     } catch (err) {
       console.error('Assign signer error:', err);
+      alert(`Error assigning signer: ${err instanceof Error ? err.message : 'Unknown error'}`);
     }
   };
 
@@ -274,6 +293,11 @@ export default function PdfFieldOverlay({
   // ======================================================
   const handleFieldClick = (e: React.MouseEvent, field: Field) => {
     e.stopPropagation();
+
+    // In view mode, clicking does nothing
+    if (mode === 'view') {
+      return;
+    }
 
     if (mode === 'edit') {
       setSelectedField(field);
@@ -301,39 +325,63 @@ export default function PdfFieldOverlay({
   // ======================================================
   // Signature Pad Drawing
   // ======================================================
-  const startDrawing = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const getCoordinates = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
     const canvas = signatureCanvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return null;
 
     const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+
+    // Handle touch events
+    if ('touches' in e) {
+      if (e.touches.length > 0) {
+        return {
+          x: e.touches[0].clientX - rect.left,
+          y: e.touches[0].clientY - rect.top,
+        };
+      }
+      return null;
+    }
+
+    // Handle mouse events
+    return {
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    };
+  };
+
+  const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    const coords = getCoordinates(e);
+    if (!coords) return;
+
+    const canvas = signatureCanvasRef.current;
+    if (!canvas) return;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     ctx.beginPath();
-    ctx.moveTo(x, y);
+    ctx.moveTo(coords.x, coords.y);
     ctx.lineWidth = 2;
     ctx.lineCap = 'round';
     ctx.strokeStyle = '#000';
     setIsDrawing(true);
   };
 
-  const draw = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const draw = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
     if (!isDrawing) return;
+    e.preventDefault();
+
+    const coords = getCoordinates(e);
+    if (!coords) return;
 
     const canvas = signatureCanvasRef.current;
     if (!canvas) return;
 
-    const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.lineTo(x, y);
+    ctx.lineTo(coords.x, coords.y);
     ctx.stroke();
   };
 
@@ -752,7 +800,8 @@ export default function PdfFieldOverlay({
                   } ${
                     isFilled ? 'opacity-90' : 'opacity-70 hover:opacity-100'
                   } ${
-                    mode === 'edit' && !isDragging && !isResizing ? 'cursor-move' : 'cursor-pointer'
+                    mode === 'edit' && !isDragging && !isResizing ? 'cursor-move' :
+                    mode === 'view' ? 'cursor-default' : 'cursor-pointer'
                   } ${
                     isDragging || isResizing ? 'opacity-60 shadow-lg' : ''
                   }`}
@@ -1014,11 +1063,14 @@ export default function PdfFieldOverlay({
                   ref={signatureCanvasRef}
                   width={400}
                   height={signingField.fieldType === 'SIGNATURE' ? 150 : 80}
-                  className="border rounded bg-white cursor-crosshair w-full"
+                  className="border-2 border-gray-300 rounded bg-white cursor-crosshair w-full touch-none"
                   onMouseDown={startDrawing}
                   onMouseMove={draw}
                   onMouseUp={stopDrawing}
                   onMouseLeave={stopDrawing}
+                  onTouchStart={startDrawing}
+                  onTouchMove={draw}
+                  onTouchEnd={stopDrawing}
                 />
                 <Button variant="outline" size="sm" onClick={clearSignature}>
                   Clear

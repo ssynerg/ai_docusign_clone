@@ -155,56 +155,59 @@ model Document {
   aiAnalyzedAt     DateTime?
   aiFullAnalysis   String?
   aiDetectedAt     DateTime?
+  signedDocumentPath String?
+  documentHash     String?
+  signedAt         DateTime?
 
   @@map("documents")
 }
 
 model DocumentSigner {
-  id              String          @id @default(cuid())
-  documentId      String
-  userId          String?
-  email           String
-  name            String
-  token           String?         @unique //new line
-  order           Int             @default(0)
-  status          SignerStatus    @default(PENDING)
-  signedAt        DateTime?
-  declinedAt      DateTime?
-  reminderCount   Int             @default(0)
-  lastReminder    DateTime?
-  signatureData   Json?
-  ipAddress       String?
-  userAgent       String?
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
-  auditLogs       AuditLog[]
-  document_fields DocumentField[]
-  document        Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  user            User?           @relation(fields: [userId], references: [id])
+  id            String       @id @default(cuid())
+  documentId    String
+  userId        String?
+  email         String
+  name          String
+  token         String?      @unique //new line
+  order         Int          @default(0)
+  status        SignerStatus @default(PENDING)
+  signedAt      DateTime?
+  declinedAt    DateTime?
+  reminderCount Int          @default(0)
+  lastReminder  DateTime?
+  signatureData Json?
+  ipAddress     String?
+  userAgent     String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  auditLogs     AuditLog[]
+  document      Document     @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user          User?        @relation(fields: [userId], references: [id])
 
   @@unique([documentId, email])
   @@map("document_signers")
 }
 
 model DocumentField {
-  id               String          @id @default(cuid())
-  documentId       String
-  signerId         String?
-  fieldType        FieldType
-  label            String
-  required         Boolean         @default(true)
-  pageNumber       Int?
-  x                Float
-  y                Float
-  width            Float
-  height           Float
-  value            String?
-  options          Json?
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
-  assignedToId     String?
-  document_signers DocumentSigner? @relation(fields: [assignedToId], references: [id])
-  document         Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  id           String    @id @default(cuid())
+  documentId   String
+  signerId     String?
+  fieldType    FieldType
+  label        String
+  required     Boolean   @default(true)
+  pageNumber   Int?
+  x            Float
+  y            Float
+  width        Float
+  height       Float
+  value        String?
+  options      Json?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  assignedToId String?
+  // Removed foreign key constraint to allow temp IDs (temp-0, temp-1, etc.)
+  // These will be replaced with real DocumentSigner IDs when invites are sent
+  document     Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
 
   @@map("document_fields")
 }

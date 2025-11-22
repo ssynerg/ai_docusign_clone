@@ -19,8 +19,22 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import DocumentViewer from "@/components/document/viewer";
+import PdfFieldOverlay from "@/components/documents/PdfFieldOverlay";
 import { CloudProvider } from "@prisma/client";
+
+interface DocumentField {
+  id: string;
+  fieldType: string;
+  label: string;
+  required: boolean;
+  pageNumber: number | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  value: string | null;
+  assignedToId: string | null;
+}
 
 interface DocumentDetails {
   id: string;
@@ -39,6 +53,7 @@ interface DocumentDetails {
     status: string;
     signedAt: string | null;
   }>;
+  fields?: DocumentField[];
 }
 
 export default function DocumentDetailPage() {
@@ -131,19 +146,22 @@ export default function DocumentDetailPage() {
 
       <div className="w-full h-full p-4">
         {(() => {
-			const rawPath = document.cloudStoragePath || "";
-			// ✅ Normalize the path
-			const pdfUrl = rawPath.startsWith("/api/files/")
-				? rawPath
-				: `/api/files/${rawPath.replace(/^\/?/, "")}`;
+          const rawPath = document.cloudStoragePath || "";
+          // ✅ Normalize the path
+          const pdfUrl = rawPath.startsWith("/api/files/")
+            ? rawPath
+            : `/api/files/${rawPath.replace(/^\/?/, "")}`;
 
-			return (
-				<DocumentViewer
-				location={pdfUrl}
-				provider={document.cloudProvider}
-				/>
-			);
-		})()}
+          return (
+            <PdfFieldOverlay
+              pdfUrl={pdfUrl}
+              documentId={document.id}
+              mode={document.status === 'COMPLETED' ? 'view' : 'edit'}
+              fields={document.fields || []}
+              signers={document.signers}
+            />
+          );
+        })()}
       </div>
     </>
   );
