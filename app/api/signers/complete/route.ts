@@ -75,11 +75,49 @@ export async function POST(req: Request) {
 
     console.log('[Complete] Signer marked as completed:', updatedSigner.id);
 
+    // Check signing order
+    const document = signer.document;
+    const isSequential = document.signingOrder === 'SEQUENTIAL';
+
     // Check if all signers have completed
     const allSigners = signer.document.signers;
     const allCompleted = allSigners.every(
       (s: any) => s.id === signer.id || s.status === 'COMPLETED'
     );
+
+    // If sequential signing, notify next signer
+    if (isSequential && !allCompleted) {
+      console.log('[Complete] Sequential signing - checking for next signer...');
+
+      // Find the next signer in sequence
+      const sortedSigners = allSigners.sort((a: any, b: any) => a.order - b.order);
+      const currentSignerOrder = signer.order;
+      const nextSigner = sortedSigners.find(
+        (s: any) => s.order > currentSignerOrder && s.status === 'PENDING'
+      );
+
+      if (nextSigner) {
+        console.log(`[Complete] Sending invitation to next signer: ${nextSigner.email} (order ${nextSigner.order})`);
+
+        // Send email to next signer
+        try {
+          const signLink = `${process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000"}/sign/${nextSigner.token}`;
+          await sendEmail(
+            nextSigner.email,
+            `Signature Request – ${document.title}`,
+            `
+              <p>Hi ${nextSigner.name || "there"},</p>
+              <p>The previous signer has completed their signature. It's now your turn to sign the document "<strong>${document.title}</strong>" on <b>SynergySign</b>.</p>
+              <p><a href="${signLink}" target="_blank">Click here to review and sign the document</a>.</p>
+              <p>Thank you,<br/>SynergySign Team</p>
+            `
+          );
+          console.log(`[Complete] ✓ Email sent to next signer: ${nextSigner.email}`);
+        } catch (emailErr) {
+          console.error(`[Complete] Failed to send email to next signer ${nextSigner.email}:`, emailErr);
+        }
+      }
+    }
 
     // If all signers completed, finalize the document
     if (allCompleted) {
@@ -94,23 +132,29 @@ export async function POST(req: Request) {
           path.basename(signer.document.cloudStoragePath)
         );
 
-        // Collect all signatures from field values
+        // Collect all filled fields from all signers
         const signatures = [];
         for (const s of allSigners) {
-          // Find signature field for this signer
-          const signatureField = signer.document.fields.find(
-            (f: any) => f.assignedToId === s.id && (f.fieldType === 'SIGNATURE' || f.fieldType === 'INITIALS')
+          // Find all fields for this signer that have values
+          const signerFields = signer.document.fields.filter(
+            (f: any) => f.assignedToId === s.id && f.value
           );
 
-          // Check if the field has a signature value (base64 image data)
-          if (signatureField && signatureField.value) {
+          // Add each filled field to the signatures array
+          for (const field of signerFields) {
             signatures.push({
-              page: signatureField.pageNumber ? signatureField.pageNumber - 1 : 0,
-              x: signatureField.x,
-              y: signatureField.y,
-              width: signatureField.width,
-              height: signatureField.height,
-              imageData: signatureField.value, // This is the base64 data URL from canvas
+              page: field.pageNumber ? field.pageNumber - 1 : 0,
+              x: field.x,
+              y: field.y,
+              width: field.width,
+              height: field.height,
+              fieldType: field.fieldType,
+              imageData: (field.fieldType === 'SIGNATURE' || field.fieldType === 'INITIALS')
+                ? field.value
+                : undefined,
+              value: (field.fieldType !== 'SIGNATURE' && field.fieldType !== 'INITIALS')
+                ? field.value
+                : undefined,
               signerName: s.name,
               signedAt: s.signedAt || new Date(),
             });

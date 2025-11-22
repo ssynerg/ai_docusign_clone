@@ -10,6 +10,9 @@ import {
   Download,
   Save,
   FileText,
+  CheckCircle,
+  Clock,
+  ArrowRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,6 +44,7 @@ interface DocumentDetails {
   title: string;
   description: string;
   status: string;
+  signingOrder: string;
   createdAt: string;
   updatedAt: string;
   cloudStoragePath: string;
@@ -52,6 +56,7 @@ interface DocumentDetails {
     name: string | null;
     status: string;
     signedAt: string | null;
+    order: number;
   }>;
   fields?: DocumentField[];
 }
@@ -87,11 +92,33 @@ export default function DocumentDetailPage() {
     try {
       const res = await fetch(`/api/documents/${documentId}/download`, { credentials: "include" });
       if (res.ok) {
-        const { downloadUrl } = await res.json();
-        window.open(downloadUrl, "_blank");
+        // Get the blob from the response
+        const blob = await res.blob();
+
+        // Get filename from Content-Disposition header or use default
+        const contentDisposition = res.headers.get('Content-Disposition');
+        let filename = 'document.pdf';
+        if (contentDisposition) {
+          const match = contentDisposition.match(/filename="(.+)"/);
+          if (match) filename = match[1];
+        }
+
+        // Create download link
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+      } else {
+        const error = await res.json();
+        alert(`Download failed: ${error.error || 'Unknown error'}`);
       }
     } catch (err) {
       console.error(err);
+      alert(`Download failed: ${err}`);
     } finally {
       setDownloading(false);
     }
@@ -143,6 +170,68 @@ export default function DocumentDetailPage() {
           </Button>
         </div>
       </div>
+
+      {/* Signing Order Display */}
+      {document.signers.length > 0 && (
+        <Card className="my-4">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              {document.signingOrder === "SEQUENTIAL" ? (
+                <>
+                  <ArrowRight className="w-5 h-5" />
+                  Sequential Signing Order
+                </>
+              ) : (
+                <>Parallel Signing - All at once</>
+              )}
+            </CardTitle>
+            <CardDescription>
+              {document.signingOrder === "SEQUENTIAL"
+                ? "Signers must sign in order. Each signer will be notified after the previous one completes."
+                : "All signers can sign at the same time in any order."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {document.signers
+                .sort((a, b) => a.order - b.order)
+                .map((signer, index) => (
+                  <div
+                    key={signer.id}
+                    className="flex items-center gap-3 p-3 border rounded-lg"
+                  >
+                    {document.signingOrder === "SEQUENTIAL" && (
+                      <div className="flex items-center justify-center w-8 h-8 rounded-full bg-blue-100 text-blue-600 font-semibold">
+                        {signer.order}
+                      </div>
+                    )}
+                    <div className="flex-1">
+                      <p className="font-medium">{signer.name || signer.email}</p>
+                      <p className="text-sm text-gray-500">{signer.email}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {signer.status === "COMPLETED" ? (
+                        <>
+                          <CheckCircle className="w-5 h-5 text-green-600" />
+                          <span className="text-sm font-medium text-green-600">
+                            Signed
+                            {signer.signedAt &&
+                              ` ${formatDistanceToNow(new Date(signer.signedAt), { addSuffix: true })}`}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="w-5 h-5 text-gray-400" />
+                          <span className="text-sm text-gray-600">Pending</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="w-full h-full p-4">
         {(() => {

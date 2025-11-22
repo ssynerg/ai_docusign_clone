@@ -97,6 +97,8 @@ export interface Signer {
 export interface SignersFormProps {
   signers: Signer[];
   onSignersChange: (signers: Signer[]) => void;
+  signingOrder?: "PARALLEL" | "SEQUENTIAL";
+  onSigningOrderChange?: (order: "PARALLEL" | "SEQUENTIAL") => void;
   title?: string;
   description?: string;
 }

@@ -30,6 +30,20 @@ export async function GET(req: Request) {
       }
     });
 
+    // Fetch all signers for the document
+    let allSigners: any[] = [];
+    if (signer && signer.document) {
+      allSigners = await prisma.documentSigner.findMany({
+        where: { documentId: signer.document.id },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          status: true,
+        },
+      });
+    }
+
     // If no signer found, return error
     if (!signer) {
       return NextResponse.json({ error: 'Invalid or expired token' }, { status: 404 });
@@ -50,7 +64,8 @@ export async function GET(req: Request) {
         title: signer.document.title,
         cloudStoragePath: signer.document.cloudStoragePath,
         provider: signer.document.cloudProvider
-      } : undefined
+      } : undefined,
+      allSigners
     };
 
     return NextResponse.json(result);

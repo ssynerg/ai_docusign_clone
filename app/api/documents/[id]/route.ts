@@ -7,6 +7,7 @@ interface DocumentDetails {
   title: string;
   description: string;
   status: string;
+  signingOrder: string;
   createdAt: string;
   updatedAt: string;
   deadline: string | null;
@@ -20,6 +21,7 @@ interface DocumentDetails {
     userId: string | null;
     status: string;
     signedAt: string | null;
+    order: number;
   }>;
   fields?: SignatureField[];
 }
@@ -72,6 +74,7 @@ export async function GET(
       userId: signer.userId || null,
       status: signer.status,
       signedAt: signer.signedAt ? signer.signedAt.toISOString() : null,
+      order: signer.order,
     }));
 
     // ✅ Map fields
@@ -101,6 +104,7 @@ export async function GET(
       title: document.title,
       description: document.description ?? "",
       status: document.status,
+      signingOrder: document.signingOrder,
       createdAt: document.createdAt.toISOString(),
       updatedAt: document.updatedAt.toISOString(),
       deadline: document.deadline ? document.deadline.toISOString() : null,

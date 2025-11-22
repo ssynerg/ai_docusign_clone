@@ -234,21 +234,46 @@ export default function PdfFieldOverlay({
     try {
       setOcrLoading(true);
 
-      const res = await fetch(`/api/documents/${documentId}/ocr`, {
+      // Start OCR processing
+      const startRes = await fetch(`/api/documents/${documentId}/ocr`, {
         method: 'POST',
       });
 
-      if (!res.ok) {
-        const error = await res.json();
+      if (!startRes.ok) {
+        const error = await startRes.json();
         throw new Error(error.error || 'OCR request failed');
       }
 
-      const result = await res.json();
-      console.log('OCR Result:', result);
+      const startResult = await startRes.json();
+      console.log('OCR started:', startResult);
 
-      // Refresh fields
-      await loadFields();
-      onFieldsUpdate?.();
+      if (startResult.status === 'processing') {
+        // Poll for completion
+        let attempts = 0;
+        const maxAttempts = 30; // 30 attempts * 2 seconds = 60 seconds max
+
+        while (attempts < maxAttempts) {
+          await new Promise(resolve => setTimeout(resolve, 2000)); // Wait 2 seconds
+
+          const statusRes = await fetch(`/api/documents/${documentId}/ocr`);
+          const statusData = await statusRes.json();
+
+          if (statusData.status === 'completed') {
+            console.log('OCR complete:', statusData);
+            // Refresh fields
+            await loadFields();
+            onFieldsUpdate?.();
+            alert(`OCR complete! Detected ${statusData.fieldsDetected} fields.`);
+            return;
+          }
+
+          attempts++;
+        }
+
+        if (attempts >= maxAttempts) {
+          alert('OCR is still processing. This may take longer than expected. Please refresh the page in a moment.');
+        }
+      }
     } catch (err) {
       console.error('OCR failed:', err);
       alert(`OCR failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
@@ -793,12 +818,12 @@ export default function PdfFieldOverlay({
               return (
                 <div
                   key={field.id}
-                  className={`absolute border-2 rounded transition-all pointer-events-auto ${
-                    colors.bg
-                  } ${colors.border} ${
+                  className={`absolute transition-all pointer-events-auto ${
+                    mode === 'view' ? 'border-0 bg-transparent' : `border-2 rounded ${colors.bg} ${colors.border}`
+                  } ${
                     isSelected ? 'ring-2 ring-blue-400 ring-offset-2' : ''
                   } ${
-                    isFilled ? 'opacity-90' : 'opacity-70 hover:opacity-100'
+                    mode === 'view' ? '' : isFilled ? 'opacity-90' : 'opacity-70 hover:opacity-100'
                   } ${
                     mode === 'edit' && !isDragging && !isResizing ? 'cursor-move' :
                     mode === 'view' ? 'cursor-default' : 'cursor-pointer'
@@ -817,13 +842,15 @@ export default function PdfFieldOverlay({
                   onMouseDown={mode === 'edit' ? (e) => handleFieldDragStart(e, field.id) : undefined}
                 >
                   {/* Field Type Badge */}
-                  <div
-                    className={`absolute -top-5 left-0 ${colors.bg} ${colors.text} text-[10px] px-1.5 py-0.5 rounded-t flex items-center gap-1 whitespace-nowrap`}
-                  >
-                    {FIELD_ICONS[field.fieldType]}
-                    {field.label}
-                    {field.required && <span className="text-red-500">*</span>}
-                  </div>
+                  {mode !== 'view' && (
+                    <div
+                      className={`absolute -top-5 left-0 ${colors.bg} ${colors.text} text-[10px] px-1.5 py-0.5 rounded-t flex items-center gap-1 whitespace-nowrap`}
+                    >
+                      {FIELD_ICONS[field.fieldType]}
+                      {field.label}
+                      {field.required && <span className="text-red-500">*</span>}
+                    </div>
+                  )}
 
                   {/* Assigned Signer Badge (Edit Mode) */}
                   {mode === 'edit' && assignedSigner && (

@@ -7,7 +7,7 @@ import { sendEmail } from "@/lib/email";
 
 export async function POST(req: Request) {
   try {
-    const { documentId, signers } = await req.json();
+    const { documentId, signers, signingOrder = "PARALLEL" } = await req.json();
 
     // Validate request body
     if (!documentId || !Array.isArray(signers) || signers.length === 0) {
@@ -16,6 +16,24 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
+
+    // Get the document and update its signing order
+    const document = await prisma.document.findUnique({
+      where: { id: documentId },
+    });
+
+    if (!document) {
+      return NextResponse.json(
+        { success: false, error: "Document not found" },
+        { status: 404 }
+      );
+    }
+
+    // Update document with signing order
+    await prisma.document.update({
+      where: { id: documentId },
+      data: { signingOrder: signingOrder as "PARALLEL" | "SEQUENTIAL" },
+    });
 
     // Check environment variables
     if (!process.env.GOOGLE_USER_EMAIL || !process.env.GOOGLE_CLIENT_ID ||
@@ -30,8 +48,9 @@ export async function POST(req: Request) {
     let signerCount = 0;
     const createdSigners: any[] = [];
 
-    // Loop through signers and send emails
-    for (const signer of signers) {
+    // Loop through signers and create database records for all
+    for (let i = 0; i < signers.length; i++) {
+      const signer = signers[i];
       if (!signer.email) continue;
 
       // Generate a unique secure token for each signer
@@ -49,6 +68,11 @@ export async function POST(req: Request) {
 
       if (existingSigner) {
         console.log(`Signer ${signer.email} already invited to document ${documentId}`);
+        createdSigners.push({
+          id: existingSigner.id,
+          email: existingSigner.email,
+          name: existingSigner.name,
+        });
         continue; // Skip this signer and move to next
       }
 
@@ -60,7 +84,6 @@ export async function POST(req: Request) {
 
       try {
         // Create signer entry in database with all required fields
-        // TODO: Where there is no existing user, will need to update record once they sign up
         const documentSigner = await prisma.documentSigner.create({
           data: {
             documentId: documentId,
@@ -69,7 +92,7 @@ export async function POST(req: Request) {
             email: signer.email,
             token,
             status: "PENDING",
-            order: 0, // Default to 0 for parallel signing
+            order: i + 1, // Set order based on position in array (1-indexed)
             createdAt: new Date(),
             updatedAt: new Date()
           },
@@ -89,6 +112,44 @@ export async function POST(req: Request) {
           email: documentSigner.email,
           name: documentSigner.name,
         });
+
+        // Send email invitation based on signing order
+        const shouldSendEmail = signingOrder === "PARALLEL" || i === 0; // Send to all if parallel, only first if sequential
+
+        if (shouldSendEmail) {
+          const signLink = `${process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000"}/sign/${token}`;
+          console.log(`Sending email to ${signer.email} → ${signLink}`);
+
+          // Send the invite email
+          const emailRes = await sendEmail(
+            signer.email,
+            `Signature Request – ${document.title}`,
+            `
+              <p>Hi ${signer.name || "there"},</p>
+              <p>You've been invited to sign a document on <b>SynergySign</b>.</p>
+              ${signingOrder === "SEQUENTIAL" && i === 0 ? `<p><strong>You are the first signer.</strong> The next signer will be notified once you complete your signature.</p>` : ""}
+              <p><a href="${signLink}" target="_blank">Click here to review and sign the document</a>.</p>
+              <p>Thank you,<br/>SynergySign Team</p>
+            `,
+          );
+
+          if (!emailRes.success) {
+            console.error(`Failed to send email to ${signer.email}:`, emailRes.messageId);
+          } else {
+            signerCount++;
+            createNotification(
+              signer.email,
+              "Signature requested",
+              "You have been invited to sign a document.",
+              NotificationType.SIGNATURE_REQUESTED,
+              existingUser?.id ?? undefined,
+              documentId,
+              signLink
+            );
+          }
+        } else {
+          console.log(`Skipping email for ${signer.email} (sequential signing, not first signer)`);
+        }
       } catch (error: any) {
         // Handle unique constraint violation or other database errors
         if (error.code === 'P2002') {
@@ -97,39 +158,13 @@ export async function POST(req: Request) {
         }
         throw error; // Re-throw other errors
       }
-
-      const signLink = `${process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000"}/sign/${token}`;
-      console.log(`Sending email to ${signer.email} → ${signLink}`);
-
-      // Send the invite email
-      const emailRes = await sendEmail(
-        signer.email,
-        `Signature Request – ${signer.name || "Document Signer"}`,
-        `
-          <p>Hi ${signer.name || "there"},</p>
-          <p>You’ve been invited to sign a document on <b>SynergySign</b>.</p>
-          <p><a href="${signLink}" target="_blank">Click here to review and sign the document</a>.</p>
-          <p>Thank you,<br/>SynergySign Team</p>
-        `,
-      );
-
-      if (!emailRes.success) {
-        console.error(`Failed to send email to ${signer.email}:`, emailRes.messageId);
-        continue;
-      }
-
-      signerCount++;
-
-      createNotification(
-        signer.email,
-        "Signature requested",
-        "You have been invited to sign a document.",
-        NotificationType.SIGNATURE_REQUESTED,
-        existingUser?.id ?? undefined,
-        documentId,
-        signLink
-      );
     }
+
+    // Update document status to SENT
+    await prisma.document.update({
+      where: { id: documentId },
+      data: { status: "SENT" },
+    });
 
     return NextResponse.json({
       signersInvited: signerCount,

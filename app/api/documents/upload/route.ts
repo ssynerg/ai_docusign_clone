@@ -69,6 +69,7 @@ export async function POST(request: NextRequest) {
     const file = formData.get("file") as File;
     const title = formData.get("title") as string;
     const description = (formData.get("description") as string) || undefined;
+    const signingOrder = (formData.get("signingOrder") as string) || "PARALLEL";
 
     if (!file || !title)
       return NextResponse.json(
@@ -170,6 +171,7 @@ export async function POST(request: NextRequest) {
         senderId: userId,
         status: "DRAFT",
         cloudProvider: "LOCAL",
+        signingOrder: signingOrder as "PARALLEL" | "SEQUENTIAL",
       },
     });
 

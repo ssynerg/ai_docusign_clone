@@ -47,6 +47,7 @@ export default function UploadDocumentPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [signers, setSigners] = useState<Signer[]>([{ email: "", name: "" }]);
+  const [signingOrder, setSigningOrder] = useState<"PARALLEL" | "SEQUENTIAL">("PARALLEL");
 
   const [documents, setDocuments] = useState<any[]>([]);
   const [selectedDoc, setSelectedDoc] = useState<any>(null);
@@ -107,6 +108,7 @@ export default function UploadDocumentPage() {
       formData.append("title", title);
       formData.append("description", description);
       formData.append("signers", JSON.stringify(signers));
+      formData.append("signingOrder", signingOrder);
 
       const res = await fetch("/api/documents/upload", {
         method: "POST",
@@ -264,6 +266,7 @@ export default function UploadDocumentPage() {
         body: JSON.stringify({
           documentId: selectedDoc.id,
           signers,
+          signingOrder,
         }),
       });
 
@@ -405,11 +408,11 @@ export default function UploadDocumentPage() {
                 setTitle("");
                 setDescription("");
                 setSigners([{ email: "", name: "" }]);
+                setSigningOrder("PARALLEL");
               }}
             >
               <Upload className="w-4 h-4 mr-1" /> New
-            </Button>
-          </div>
+            </Button>          </div>
 
           {documents.map((doc) => (
             <div
@@ -505,6 +508,8 @@ export default function UploadDocumentPage() {
               <SignersForm
                 signers={signers}
                 onSignersChange={handleSignersChange}
+                signingOrder={signingOrder}
+                onSigningOrderChange={setSigningOrder}
               />
 
               <Button type="submit" disabled={uploading}>

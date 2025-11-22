@@ -16,6 +16,14 @@ interface Signer {
     title: string;
     cloudStoragePath: string;
   };
+  allSigners?: SimpleSigner[];
+}
+
+interface SimpleSigner {
+  id: string;
+  name: string;
+  email: string;
+  status: string;
 }
 
 interface Field {
@@ -32,6 +40,7 @@ export default function SignPage() {
 
   const [loading, setLoading] = useState(true);
   const [signer, setSigner] = useState<Signer | null>(null);
+  const [allSigners, setAllSigners] = useState<SimpleSigner[]>([]);
   const [fields, setFields] = useState<Field[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -49,6 +58,11 @@ export default function SignPage() {
         }
         const data = await res.json();
         setSigner(data);
+
+        // Set all signers if available
+        if (data.allSigners) {
+          setAllSigners(data.allSigners);
+        }
 
         // Check if already signed
         if (data.status === "COMPLETED") {
@@ -109,6 +123,8 @@ export default function SignPage() {
       }
 
       setCompleted(true);
+      // Reload fields to show all completed fields
+      await loadFields();
     } catch (err: any) {
       alert(`Error: ${err.message}`);
     } finally {
@@ -147,22 +163,6 @@ export default function SignPage() {
     );
   }
 
-  // Completed state
-  if (completed) {
-    return (
-      <div className="flex flex-col items-center justify-center h-screen bg-gray-50 p-4">
-        <CheckCircle className="h-16 w-16 text-green-500 mb-4" />
-        <h1 className="text-2xl font-semibold text-gray-900 mb-2">Thank You!</h1>
-        <p className="text-gray-600 text-center max-w-md mb-4">
-          You have successfully signed the document.
-        </p>
-        <p className="text-sm text-gray-500">
-          Document: <strong>{signer.document.title}</strong>
-        </p>
-      </div>
-    );
-  }
-
   // Build PDF URL
   const pdfUrl = signer.document.cloudStoragePath.startsWith("http")
     ? signer.document.cloudStoragePath
@@ -173,51 +173,68 @@ export default function SignPage() {
       {/* Header */}
       <header className="bg-white border-b shadow-sm sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-xl font-semibold text-gray-900">
-                Sign Document
-              </h1>
-              <p className="text-sm text-gray-600">
-                Hello, {signer.name}! Please sign: <strong>{signer.document.title}</strong>
-              </p>
+          {completed ? (
+            // Completed header
+            <div className="flex items-center justify-center gap-3">
+              <CheckCircle className="h-6 w-6 text-green-500" />
+              <div className="text-center">
+                <h1 className="text-xl font-semibold text-gray-900">
+                  Thank You for Signing!
+                </h1>
+                <p className="text-sm text-gray-600">
+                  You have successfully signed <strong>{signer.document.title}</strong>
+                </p>
+              </div>
             </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between">
+                <div>
+                  <h1 className="text-xl font-semibold text-gray-900">
+                    Sign Document
+                  </h1>
+                  <p className="text-sm text-gray-600">
+                    Hello, {signer.name}! Please sign: <strong>{signer.document.title}</strong>
+                  </p>
+                </div>
 
-            {/* Progress */}
-            <div className="flex items-center gap-4">
-              <div className="text-sm text-gray-600">
-                {completedFields.length}/{myFields.length} fields completed
+                {/* Progress */}
+                <div className="flex items-center gap-4">
+                  <div className="text-sm text-gray-600">
+                    {completedFields.length}/{myFields.length} fields completed
+                  </div>
+
+                  <Button
+                    onClick={handleSubmit}
+                    disabled={submitting || !allRequiredComplete}
+                    className="bg-green-600 hover:bg-green-700"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                        Submitting...
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle className="h-4 w-4 mr-2" />
+                        Submit Signature
+                      </>
+                    )}
+                  </Button>
+                </div>
               </div>
 
-              <Button
-                onClick={handleSubmit}
-                disabled={submitting || !allRequiredComplete}
-                className="bg-green-600 hover:bg-green-700"
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                    Submitting...
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle className="h-4 w-4 mr-2" />
-                    Submit Signature
-                  </>
-                )}
-              </Button>
-            </div>
-          </div>
-
-          {/* Progress bar */}
-          <div className="mt-3 h-2 bg-gray-200 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-green-500 transition-all duration-300"
-              style={{
-                width: `${myFields.length > 0 ? (completedFields.length / myFields.length) * 100 : 0}%`,
-              }}
-            />
-          </div>
+              {/* Progress bar */}
+              <div className="mt-3 h-2 bg-gray-200 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-green-500 transition-all duration-300"
+                  style={{
+                    width: `${myFields.length > 0 ? (completedFields.length / myFields.length) * 100 : 0}%`,
+                  }}
+                />
+              </div>
+            </>
+          )}
         </div>
       </header>
 
@@ -238,8 +255,8 @@ export default function SignPage() {
           <PdfFieldOverlay
             documentId={signer.document.id}
             pdfUrl={pdfUrl}
-            signers={[{ id: signer.id, name: signer.name, email: signer.email }]}
-            mode="sign"
+            signers={allSigners.length > 0 ? allSigners : [{ id: signer.id, name: signer.name, email: signer.email }]}
+            mode={completed ? "view" : "sign"}
             currentSignerId={signer.id}
             onFieldsUpdate={loadFields}
           />
@@ -247,13 +264,15 @@ export default function SignPage() {
       </main>
 
       {/* Footer */}
-      <footer className="bg-white border-t py-4 mt-8">
-        <div className="max-w-7xl mx-auto px-4 text-center text-sm text-gray-500">
-          Click on each highlighted field to add your signature, initials, or text.
-          <br />
-          Fields marked with <span className="text-red-500">*</span> are required.
-        </div>
-      </footer>
+      {!completed && (
+        <footer className="bg-white border-t py-4 mt-8">
+          <div className="max-w-7xl mx-auto px-4 text-center text-sm text-gray-500">
+            Click on each highlighted field to add your signature, initials, or text.
+            <br />
+            Fields marked with <span className="text-red-500">*</span> are required.
+          </div>
+        </footer>
+      )}
     </div>
   );
 }
