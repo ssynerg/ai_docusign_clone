@@ -40,6 +40,21 @@ interface Field {
   required: boolean;
 }
 
+// DocumentField type for initial props
+interface DocumentField {
+  id: string;
+  fieldType: string;
+  label: string;
+  required: boolean;
+  pageNumber: number | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  value: string | null;
+  assignedToId: string | null;
+}
+
 interface Signer {
   id: string;
   name: string;
@@ -78,12 +93,31 @@ const FIELD_ICONS: Record<string, React.ReactNode> = {
 export default function PdfFieldOverlay({
   documentId,
   pdfUrl,
-  signers,
+  signers = [],
   mode = 'edit',
   currentSignerId,
   onFieldsUpdate,
   fields: initialFields,
 }: PdfFieldOverlayProps) {
+  // Defensive checks for required props
+  if (!documentId) {
+    console.error('PdfFieldOverlay: documentId is required');
+    return (
+      <div className="p-8 text-center text-red-600">
+        Error: Document ID is missing
+      </div>
+    );
+  }
+
+  if (!pdfUrl) {
+    console.error('PdfFieldOverlay: pdfUrl is required');
+    return (
+      <div className="p-8 text-center text-red-600">
+        Error: PDF URL is missing
+      </div>
+    );
+  }
+
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -444,11 +478,21 @@ export default function PdfFieldOverlay({
     }
 
     try {
-      await fetch(`/api/documents/${documentId}/fields/${signingField.id}`, {
+      const response = await fetch(`/api/documents/${documentId}/fields/${signingField.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ value }),
       });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+        console.error('Failed to save field:', errorData);
+        alert(`Failed to save field: ${errorData.error || 'Unknown error'}`);
+        return;
+      }
+
+      const result = await response.json();
+      console.log('Field saved successfully:', result);
 
       setFields((prev) =>
         prev.map((f) =>
@@ -462,6 +506,7 @@ export default function PdfFieldOverlay({
       onFieldsUpdate?.();
     } catch (err) {
       console.error('Save field error:', err);
+      alert(`Error saving field: ${err instanceof Error ? err.message : 'Network error'}`);
     }
   };
 
@@ -585,18 +630,32 @@ export default function PdfFieldOverlay({
 
     // Update field position in database
     try {
-      await fetch(`/api/documents/${documentId}/fields/${draggedFieldId}`, {
+      const response = await fetch(`/api/documents/${documentId}/fields/${draggedFieldId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ x: field.x, y: field.y }),
+        body: JSON.stringify({
+          x: field.x,
+          y: field.y
+        }),
       });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+        console.error('Failed to save field position:', errorData);
+        alert(`Failed to save field position: ${errorData.error || 'Unknown error'}`);
+        // Optionally reload fields to restore previous position
+        await loadFields();
+      }
     } catch (err) {
       console.error('Update field position error:', err);
+      alert(`Failed to save field position: ${err instanceof Error ? err.message : 'Network error'}`);
+      // Optionally reload fields to restore previous position
+      await loadFields();
     }
 
     setDraggedFieldId(null);
     setDragStartPos(null);
-  }, [draggedFieldId, fields, documentId]);
+  }, [draggedFieldId, fields, documentId, loadFields]);
 
   // ======================================================
   // Field Resizing
@@ -644,18 +703,32 @@ export default function PdfFieldOverlay({
 
     // Update field size in database
     try {
-      await fetch(`/api/documents/${documentId}/fields/${resizingField}`, {
+      const response = await fetch(`/api/documents/${documentId}/fields/${resizingField}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ width: field.width, height: field.height }),
+        body: JSON.stringify({
+          width: field.width,
+          height: field.height
+        }),
       });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+        console.error('Failed to save field size:', errorData);
+        alert(`Failed to save field size: ${errorData.error || 'Unknown error'}`);
+        // Optionally reload fields to restore previous size
+        await loadFields();
+      }
     } catch (err) {
       console.error('Update field size error:', err);
+      alert(`Failed to save field size: ${err instanceof Error ? err.message : 'Network error'}`);
+      // Optionally reload fields to restore previous size
+      await loadFields();
     }
 
     setResizingField(null);
     setResizeStartPos(null);
-  }, [resizingField, fields, documentId]);
+  }, [resizingField, fields, documentId, loadFields]);
 
   // ======================================================
   // Mouse Event Listeners for Dragging/Resizing

@@ -1,10 +1,46 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, Component, ReactNode } from "react";
 import { useParams, useRouter } from "next/navigation";
 import PdfFieldOverlay from "@/components/documents/PdfFieldOverlay";
 import { Button } from "@/components/ui/button";
 import { Loader2, CheckCircle, AlertCircle } from "lucide-react";
+
+// Error Boundary Component
+class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; error: Error | null }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, errorInfo: any) {
+    console.error("Error boundary caught error:", error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex flex-col items-center justify-center h-screen bg-gray-50 p-4">
+          <AlertCircle className="h-16 w-16 text-red-500 mb-4" />
+          <h1 className="text-2xl font-semibold text-gray-900 mb-2">Something Went Wrong</h1>
+          <p className="text-gray-600 text-center max-w-md mb-4">
+            {this.state.error?.message || "An unexpected error occurred"}
+          </p>
+          <Button onClick={() => window.location.reload()}>Reload Page</Button>
+        </div>
+      );
+    }
+
+    return this.props.children;
+  }
+}
 
 interface Signer {
   id: string;
@@ -34,9 +70,13 @@ interface Field {
   required: boolean;
 }
 
-export default function SignPage() {
-  const { token } = useParams();
+function SignPageContent() {
+  const params = useParams();
   const router = useRouter();
+
+  // Handle token - it might be an array in some cases
+  const tokenParam = params?.token;
+  const token = Array.isArray(tokenParam) ? tokenParam[0] : tokenParam;
 
   const [loading, setLoading] = useState(true);
   const [signer, setSigner] = useState<Signer | null>(null);
@@ -49,18 +89,31 @@ export default function SignPage() {
   // Fetch signer info
   useEffect(() => {
     const fetchSigner = async () => {
+      // Guard against missing token
+      if (!token) {
+        setError("No token provided");
+        setLoading(false);
+        return;
+      }
+
       try {
         setLoading(true);
         const res = await fetch(`/api/signers/verify?token=${token}`);
         if (!res.ok) {
-          const errorData = await res.json();
+          const errorData = await res.json().catch(() => ({ error: "Invalid response" }));
           throw new Error(errorData.error || "Invalid or expired link");
         }
         const data = await res.json();
+
+        // Validate response data
+        if (!data || !data.id) {
+          throw new Error("Invalid response from server");
+        }
+
         setSigner(data);
 
         // Set all signers if available
-        if (data.allSigners) {
+        if (data.allSigners && Array.isArray(data.allSigners)) {
           setAllSigners(data.allSigners);
         }
 
@@ -69,7 +122,8 @@ export default function SignPage() {
           setCompleted(true);
         }
       } catch (err: any) {
-        setError(err.message);
+        console.error("Error fetching signer:", err);
+        setError(err.message || "Failed to load signing information");
       } finally {
         setLoading(false);
       }
@@ -83,10 +137,15 @@ export default function SignPage() {
 
     try {
       const res = await fetch(`/api/documents/${signer.document.id}/fields`);
+      if (!res.ok) {
+        console.error("Failed to load fields: HTTP", res.status);
+        return;
+      }
       const data = await res.json();
-      setFields(data.fields || []);
+      setFields(Array.isArray(data.fields) ? data.fields : []);
     } catch (e) {
       console.error("Failed to load fields:", e);
+      setFields([]); // Set empty array on error to prevent crashes
     }
   }, [signer?.document?.id]);
 
@@ -255,7 +314,7 @@ export default function SignPage() {
           <PdfFieldOverlay
             documentId={signer.document.id}
             pdfUrl={pdfUrl}
-            signers={allSigners.length > 0 ? allSigners : [{ id: signer.id, name: signer.name, email: signer.email }]}
+            signers={allSigners.length > 0 ? allSigners : [{ id: signer.id, name: signer.name, email: signer.email, status: signer.status }]}
             mode={completed ? "view" : "sign"}
             currentSignerId={signer.id}
             onFieldsUpdate={loadFields}
@@ -274,5 +333,14 @@ export default function SignPage() {
         </footer>
       )}
     </div>
+  );
+}
+
+// Wrap with Error Boundary
+export default function SignPage() {
+  return (
+    <ErrorBoundary>
+      <SignPageContent />
+    </ErrorBoundary>
   );
 }

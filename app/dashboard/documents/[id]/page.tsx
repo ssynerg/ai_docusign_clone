@@ -105,20 +105,33 @@ export default function DocumentDetailPage() {
 
         // Create download link
         const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
+        const link = window.document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        window.document.body.appendChild(link);
+        link.click();
         window.URL.revokeObjectURL(url);
-        document.body.removeChild(a);
+        window.document.body.removeChild(link);
       } else {
-        const error = await res.json();
-        alert(`Download failed: ${error.error || 'Unknown error'}`);
+        // Try to parse error response as JSON
+        let errorMessage = 'Unknown error';
+        try {
+          const contentType = res.headers.get('content-type');
+          if (contentType && contentType.includes('application/json')) {
+            const error = await res.json();
+            errorMessage = error.error || error.message || 'Unknown error';
+          } else {
+            errorMessage = await res.text();
+          }
+        } catch (parseErr) {
+          console.error('Failed to parse error response:', parseErr);
+          errorMessage = `Server error (${res.status})`;
+        }
+        alert(`Download failed: ${errorMessage}`);
       }
     } catch (err) {
-      console.error(err);
-      alert(`Download failed: ${err}`);
+      console.error('Download error:', err);
+      alert(`Download failed: ${err instanceof Error ? err.message : 'An unexpected error occurred'}`);
     } finally {
       setDownloading(false);
     }
