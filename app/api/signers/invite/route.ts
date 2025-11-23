@@ -35,15 +35,21 @@ export async function POST(req: Request) {
       data: { signingOrder: signingOrder as "PARALLEL" | "SEQUENTIAL" },
     });
 
-    // Check environment variables
-    if (!process.env.GOOGLE_USER_EMAIL || !process.env.GOOGLE_CLIENT_ID ||
-        !process.env.GOOGLE_CLIENT_SECRET || !process.env.GOOGLE_REFRESH_TOKEN) {
-      console.error("Missing Google email or OAuth credentials in environment variables.");
+    // Check if we have ANY email configuration (OAuth OR simple SMTP)
+    const hasOAuth = process.env.GOOGLE_CLIENT_ID && 
+                     process.env.GOOGLE_CLIENT_SECRET && 
+                     process.env.GOOGLE_REFRESH_TOKEN;
+    const hasSimpleSMTP = process.env.EMAIL_USER && process.env.EMAIL_PASS;
+
+    if (!hasOAuth && !hasSimpleSMTP) {
+      console.error("Missing email credentials (need OAuth OR simple SMTP)");
       return NextResponse.json(
         { success: false, error: "Email credentials not configured" },
         { status: 500 }
       );
     }
+    
+    console.log(`Email config: ${hasOAuth ? 'OAuth2' : 'Simple SMTP'} mode enabled`);
 
     let signerCount = 0;
     const createdSigners: any[] = [];
@@ -55,6 +61,10 @@ export async function POST(req: Request) {
 
       // Generate a unique secure token for each signer
       const token = crypto.randomBytes(20).toString("hex");
+      
+      // Set token expiry (30 days from now)
+      const tokenExpiresAt = new Date();
+      tokenExpiresAt.setDate(tokenExpiresAt.getDate() + 30);
 
       // Check if this signer is already invited to this document
       const existingSigner = await prisma.documentSigner.findUnique({
@@ -91,6 +101,7 @@ export async function POST(req: Request) {
             name: signer.name || "",
             email: signer.email,
             token,
+            tokenExpiresAt, // Set token expiry
             status: "PENDING",
             order: i + 1, // Set order based on position in array (1-indexed)
             createdAt: new Date(),
