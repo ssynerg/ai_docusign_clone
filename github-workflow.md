@@ -619,23 +619,14 @@ gh pr merge <number> --squash
 | 1-100 | Ideal | Easy to review, quick feedback |
 | 100-300 | Good | Manageable review time |
 | 300-500 | Large | Consider splitting if possible |
-| 500+ | ❌ Too Large | **Must split** into multiple PRs |
+| 500+ | Too Large | **Must split** into multiple PRs |
 
 **Exception:** Auto-generated code, migrations, or lock files don't count toward limit.
 
 ---
-
-## Getting Help
-
-### Before Asking:
-
-1. Check this document
-2. Check `GIT_OPERATIONS_MANUAL.md` (personal reference)
-3. Search Git documentation: https://git-scm.com/docs
-
 ### Team Support:
 
-- **Git issues:** Ask in #dev-support Slack channel
+- **Git issues:** Ask in #Slack channel/Chat
 - **PR reviews:** Tag reviewer directly in PR
 - **Urgent production issues:** Contact DevOps lead immediately
 
