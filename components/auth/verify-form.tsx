@@ -20,7 +20,7 @@ export function VerifyForm() {
 	const [isSending, setIsSending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [resendCooldown, setResendCooldown] = useState(0);
-	const [codeSent, setCodeSent] = useState(false);
+	const [codeSent, setCodeSent] = useState(true); // Default to true since email is auto-sent on signup
 
 	useEffect(() => {
 		let timer: NodeJS.Timeout | null = null;
@@ -126,8 +126,7 @@ export function VerifyForm() {
 			<Alert className="bg-blue-50 border-blue-200">
 				<MailCheck className="h-4 w-4 text-blue-600" />
 				<AlertDescription className="text-blue-800">
-					You must verify your email before you can use SynergySign
-					services. Click below to receive a 6-digit verification code.
+					We've sent a 6-digit verification code to your email. Please check your inbox (and spam folder) and enter the code below to verify your account.
 				</AlertDescription>
 			</Alert>
 
