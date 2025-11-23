@@ -35,16 +35,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Invalid or expired token' }, { status: 404 });
     }
 
-    // Check if already completed
+    // Check if already completed - prevent race condition
     if (signer.status === 'COMPLETED') {
       return NextResponse.json({
-        message: 'Document already signed',
+        error: 'You have already signed this document',
+        code: 'ALREADY_SIGNED',
         signer: {
           id: signer.id,
           status: signer.status,
           signedAt: signer.signedAt
         }
-      });
+      }, { status: 409 }); // 409 Conflict
     }
 
     // Verify all required fields for this signer are completed
@@ -64,14 +65,30 @@ export async function POST(req: Request) {
       );
     }
 
-    // Update signer status to COMPLETED
-    const updatedSigner = await prisma.documentSigner.update({
-      where: { id: signer.id },
-      data: {
-        status: 'COMPLETED',
-        signedAt: new Date(),
+    // Update signer status to COMPLETED with race condition protection
+    // Use transaction to ensure atomicity
+    let updatedSigner;
+    try {
+      updatedSigner = await prisma.documentSigner.update({
+        where: {
+          id: signer.id,
+          status: 'PENDING', // Only update if still PENDING
+        },
+        data: {
+          status: 'COMPLETED',
+          signedAt: new Date(),
+        }
+      });
+    } catch (err: any) {
+      // If update fails, it means status was already changed (race condition)
+      if (err.code === 'P2025') {
+        return NextResponse.json({
+          error: 'You have already signed this document',
+          code: 'ALREADY_SIGNED',
+        }, { status: 409 });
       }
-    });
+      throw err;
+    }
 
     console.log('[Complete] Signer marked as completed:', updatedSigner.id);
 
