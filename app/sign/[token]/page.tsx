@@ -29,7 +29,9 @@ class ErrorBoundary extends Component<
       return (
         <div className="flex flex-col items-center justify-center h-screen bg-gray-50 p-4">
           <AlertCircle className="h-16 w-16 text-red-500 mb-4" />
-          <h1 className="text-2xl font-semibold text-gray-900 mb-2">Something Went Wrong</h1>
+          <h1 className="text-2xl font-semibold text-gray-900 mb-2">
+            Something Went Wrong
+          </h1>
           <p className="text-gray-600 text-center max-w-md mb-4">
             {this.state.error?.message || "An unexpected error occurred"}
           </p>
@@ -86,7 +88,7 @@ function SignPageContent() {
   const [submitting, setSubmitting] = useState(false);
   const [completed, setCompleted] = useState(false);
 
-  // Fetch signer info
+  // Fetch signer info using the secure access route
   useEffect(() => {
     const fetchSigner = async () => {
       // Guard against missing token
@@ -98,19 +100,59 @@ function SignPageContent() {
 
       try {
         setLoading(true);
-        const res = await fetch(`/api/signers/verify?token=${token}`);
+        const res = await fetch(`/api/signers/access?token=${token}`);
+
         if (!res.ok) {
-          const errorData = await res.json().catch(() => ({ error: "Invalid response" }));
-          throw new Error(errorData.error || "Invalid or expired link");
+          const errorData = await res
+            .json()
+            .catch(() => ({ error: "Invalid response" }));
+
+          // Handle specific error codes
+          if (errorData.code === "TOKEN_EXPIRED") {
+            throw new Error(
+              "This invitation link has expired. Please contact the document sender for a new link.",
+            );
+          } else if (errorData.code === "INVALID_TOKEN") {
+            throw new Error(
+              "This invitation link is invalid. Please check your link or contact the document sender.",
+            );
+          } else if (errorData.code === "DOCUMENT_DECLINED") {
+            throw new Error("You have already declined to sign this document.");
+          } else if (errorData.code === "DOCUMENT_EXPIRED") {
+            throw new Error("This document has passed its signing deadline.");
+          } else if (errorData.code === "SEQUENTIAL_ORDER_NOT_MET") {
+            throw new Error(
+              errorData.message ||
+                "Please wait for the previous signer to complete.",
+            );
+          }
+
+          throw new Error(
+            errorData.message || errorData.error || "Invalid or expired link",
+          );
         }
+
         const data = await res.json();
 
         // Validate response data
-        if (!data || !data.id) {
+        if (!data || !data.signer || !data.document) {
           throw new Error("Invalid response from server");
         }
 
-        setSigner(data);
+        // Map the response to expected format
+        const signerData = {
+          id: data.signer.id,
+          name: data.signer.name,
+          email: data.signer.email,
+          status: data.signer.status,
+          document: {
+            id: data.document.id,
+            title: data.document.title,
+            cloudStoragePath: data.document.cloudStoragePath,
+          },
+        };
+
+        setSigner(signerData);
 
         // Set all signers if available
         if (data.allSigners && Array.isArray(data.allSigners)) {
@@ -118,7 +160,7 @@ function SignPageContent() {
         }
 
         // Check if already signed
-        if (data.status === "COMPLETED") {
+        if (data.signer.status === "COMPLETED") {
           setCompleted(true);
         }
       } catch (err: any) {
@@ -178,6 +220,13 @@ function SignPageContent() {
 
       if (!res.ok) {
         const error = await res.json();
+
+        // Handle already signed error
+        if (error.code === "ALREADY_SIGNED") {
+          setCompleted(true);
+          return;
+        }
+
         throw new Error(error.error || "Failed to submit signature");
       }
 
@@ -205,7 +254,9 @@ function SignPageContent() {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-gray-50 p-4">
         <AlertCircle className="h-16 w-16 text-red-500 mb-4" />
-        <h1 className="text-2xl font-semibold text-gray-900 mb-2">Unable to Load Document</h1>
+        <h1 className="text-2xl font-semibold text-gray-900 mb-2">
+          Unable to Load Document
+        </h1>
         <p className="text-gray-600 text-center max-w-md">{error}</p>
       </div>
     );
@@ -216,8 +267,12 @@ function SignPageContent() {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-gray-50 p-4">
         <AlertCircle className="h-16 w-16 text-yellow-500 mb-4" />
-        <h1 className="text-2xl font-semibold text-gray-900 mb-2">Document Not Found</h1>
-        <p className="text-gray-600">This signing link may be invalid or expired.</p>
+        <h1 className="text-2xl font-semibold text-gray-900 mb-2">
+          Document Not Found
+        </h1>
+        <p className="text-gray-600">
+          This signing link may be invalid or expired.
+        </p>
       </div>
     );
   }
@@ -241,7 +296,8 @@ function SignPageContent() {
                   Thank You for Signing!
                 </h1>
                 <p className="text-sm text-gray-600">
-                  You have successfully signed <strong>{signer.document.title}</strong>
+                  You have successfully signed{" "}
+                  <strong>{signer.document.title}</strong>
                 </p>
               </div>
             </div>
@@ -253,7 +309,8 @@ function SignPageContent() {
                     Sign Document
                   </h1>
                   <p className="text-sm text-gray-600">
-                    Hello, {signer.name}! Please sign: <strong>{signer.document.title}</strong>
+                    Hello, {signer.name}! Please sign:{" "}
+                    <strong>{signer.document.title}</strong>
                   </p>
                 </div>
 
@@ -306,15 +363,26 @@ function SignPageContent() {
               No Fields Assigned
             </h2>
             <p className="text-gray-600">
-              There are no fields assigned to you in this document.
-              Please contact the sender.
+              There are no fields assigned to you in this document. Please
+              contact the sender.
             </p>
           </div>
         ) : (
           <PdfFieldOverlay
             documentId={signer.document.id}
             pdfUrl={pdfUrl}
-            signers={allSigners.length > 0 ? allSigners : [{ id: signer.id, name: signer.name, email: signer.email, status: signer.status }]}
+            signers={
+              allSigners.length > 0
+                ? allSigners
+                : [
+                    {
+                      id: signer.id,
+                      name: signer.name,
+                      email: signer.email,
+                      status: signer.status,
+                    },
+                  ]
+            }
             mode={completed ? "view" : "sign"}
             currentSignerId={signer.id}
             onFieldsUpdate={loadFields}
@@ -326,9 +394,11 @@ function SignPageContent() {
       {!completed && (
         <footer className="bg-white border-t py-4 mt-8">
           <div className="max-w-7xl mx-auto px-4 text-center text-sm text-gray-500">
-            Click on each highlighted field to add your signature, initials, or text.
+            Click on each highlighted field to add your signature, initials, or
+            text.
             <br />
-            Fields marked with <span className="text-red-500">*</span> are required.
+            Fields marked with <span className="text-red-500">*</span> are
+            required.
           </div>
         </footer>
       )}
