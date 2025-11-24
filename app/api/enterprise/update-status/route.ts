@@ -117,7 +117,7 @@ export async function PATCH(request: NextRequest) {
 
         if (statusKey === EnterpriseStatus.APPROVED) {
           const emailDomain = existingRequest.contactEmail.split("@")[1];
-          let enterpriseAccount = await prisma.enterpriseAccount.findUnique({
+          let enterpriseAccount = await prisma.enterpriseAccount.findFirst({
             where: { domain: emailDomain },
           });
 

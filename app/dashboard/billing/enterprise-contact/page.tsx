@@ -51,7 +51,7 @@ export default function EnterpriseContactPage() {
         companyName: "",
         contactName: "",
         email: "",
-        licenses: 0,
+        licenses: 25,
         subscription: "YEARLY",
         message: "",
     });
@@ -100,18 +100,13 @@ export default function EnterpriseContactPage() {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 
-                // ✔ BACKWARD COMPATIBLE PAYLOAD
                 body: JSON.stringify({
                     companyName: form.companyName,
                     contactName: form.contactName,
                     email: form.email,
                     message: form.message,
                     subscription: "YEARLY",
-
-                    // NEW FIELD
                     licenses: form.licenses,
-
-                    // OLD FIELD FOR BACKEND COMPATIBILITY
                     teamSizeRange: `${form.licenses}+`,
                 }),
             });
@@ -119,27 +114,36 @@ export default function EnterpriseContactPage() {
             if (res.ok) {
                 const data = await res.json().catch(() => ({}));
 
-                toast({
-                    title: "Request submitted",
-                    description: (
-                        <>
-                            <div><strong>Request ID:</strong> {data?.requestId || "N/A"}</div>
-                            <div>Our team will reach out shortly.</div>
-                        </>
-                    ),
-                });
-                
+                // Redirect to Stripe Checkout to add payment method
+                if (data.checkoutUrl) {
+                    toast({
+                        title: "Request submitted!",
+                        description: "Redirecting to secure payment setup...",
+                    });
+                    window.location.href = data.checkoutUrl;
+                } else {
+                    // Fallback if no checkout URL
+                    toast({
+                        title: "Request submitted",
+                        description: (
+                            <>
+                                <div><strong>Request ID:</strong> {data?.requestId || "N/A"}</div>
+                                <div>Our team will reach out shortly.</div>
+                            </>
+                        ),
+                    });
 
-                setForm({
-                    companyName: "",
-                    contactName: "",
-                    email: "",
-                    licenses: 0,
-                    subscription: "YEARLY",
-                    message: "",
-                });
+                    setForm({
+                        companyName: "",
+                        contactName: "",
+                        email: "",
+                        licenses: 25,
+                        subscription: "YEARLY",
+                        message: "",
+                    });
 
-                router.replace("/dashboard/billing");
+                    router.replace("/dashboard/billing");
+                }
             } else {
                 const data = await res.json().catch(() => ({}));
                 toast({
@@ -210,6 +214,19 @@ export default function EnterpriseContactPage() {
 
                     <form onSubmit={onSubmit}>
                         <CardContent className="space-y-6">
+                            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                                <div className="flex gap-2 items-start">
+                                    <Lock className="w-5 h-5 text-blue-600 mt-0.5" />
+                                    <div className="text-sm text-blue-800">
+                                        <strong>Next Step: Secure Payment Setup</strong>
+                                        <p className="mt-1 text-blue-700">
+                                            After submitting this form, you'll be redirected to Stripe's secure payment page to add your payment method. 
+                                            You won't be charged until our team reviews and activates your enterprise account.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
                             <div className="grid md:grid-cols-2 gap-4">
                                 <div className="space-y-2">
                                     <Label>Company Name *</Label>

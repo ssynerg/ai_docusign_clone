@@ -118,7 +118,7 @@ export async function POST(request: NextRequest) {
     // Check if email domain matches any enterprise account (if no invitation)
     let enterpriseAccount = invitation?.enterprise || null;
     if (!enterpriseAccount) {
-      enterpriseAccount = await prisma.enterpriseAccount.findUnique({
+      enterpriseAccount = await prisma.enterpriseAccount.findFirst({
         where: { domain: emailDomain, isActive: true },
       });
     }

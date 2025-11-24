@@ -321,6 +321,95 @@ export async function POST(req: Request) {
 				break;
 			}
 
+			case "invoice.payment_failed": {
+				const invoice = event.data.object as any; // Cast to any to access all invoice properties
+
+				// Get the Stripe customer ID
+				const customerId =
+					typeof invoice.customer === "string"
+						? invoice.customer
+						: invoice.customer?.id;
+
+				if (!customerId) {
+					console.error("❌ No customer ID in failed invoice");
+					break;
+				}
+
+				// Find the user by Stripe customer ID
+				const user = await prisma.user.findFirst({
+					where: { stripeAccountId: customerId } as any,
+					include: { subscription: true },
+				}) as any;
+
+				if (!user) {
+					console.error(
+						"❌ User not found for customer:",
+						customerId
+					);
+					break;
+				}
+
+				// Get the subscription ID from the invoice
+				const subscriptionId =
+					typeof invoice.subscription === "string"
+						? invoice.subscription
+						: invoice.subscription?.id;
+
+				if (!subscriptionId) {
+					console.error("❌ No subscription ID in failed invoice");
+					break;
+				}
+
+				try {
+					// Cancel the subscription on Stripe's side
+					await stripe.subscriptions.cancel(subscriptionId);
+
+					// Update the subscription status in the database
+					await prisma.subscription.updateMany({
+						where: {
+							userId: user.id,
+							stripeSubscriptionId: subscriptionId,
+						},
+						data: {
+							status: "CANCELLED" as SubscriptionStatus,
+							cancelAtPeriodEnd: false,
+						},
+					});
+
+					// Notify the user via email
+					await sendEmail(
+						user.email,
+						"Payment Failed - Subscription Cancelled",
+						`
+						<p>We were unable to process your recent payment for SynergySign.</p>
+						<p>As a result, your subscription has been cancelled and you will no longer have access to premium features.</p>
+						<p>If you would like to reactivate your subscription, please update your payment method and subscribe again from your dashboard.</p>
+						<p>If you believe this is an error, please contact our support team immediately.</p>
+						`
+					);
+
+					// Create an in-app notification
+					await createNotification(
+						user.email,
+						"Payment Failed - Subscription Cancelled",
+						"Your payment failed and your subscription has been cancelled. Please update your payment method to continue using premium features.",
+						NotificationType.OTHER,
+						user.id
+					);
+
+					console.log(
+						"✅ Subscription cancelled due to payment failure for user:",
+						user.id
+					);
+				} catch (error) {
+					console.error(
+						"❌ Error cancelling subscription after payment failure:",
+						error
+					);
+				}
+				break;
+			}
+
 			default:
 				// console.warn(`Unhandled event type: ${event.type}`);
 				break;

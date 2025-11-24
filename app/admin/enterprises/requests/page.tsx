@@ -94,7 +94,22 @@ function RequestTile({ request, onStatusChange }: { request: EnterpriseRequest; 
 		if (status === request.status) return;
 		
 		setIsUpdating(true);
+		console.log("Updating status to", status);
 		try {
+			if (status === "APPROVED") {
+				console.log("Activating enterprise for request ID:", request.id);
+				const response = await fetch('/api/admin/enterprises/activate', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ requestId: request.id }),
+				});
+
+				if (!response.ok) {
+					console.error("Failed to activate enterprise");
+					return;
+				}
+			}
+
 			const res = await fetch("/api/enterprise/update-status/", {
 				method: "PATCH",
 				headers: {
