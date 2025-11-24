@@ -9,6 +9,7 @@ import {
   renderEnterpriseRequestApproved,
   renderEnterpriseRequestRejected,
 } from "@/lib/email-templates";
+import { generateInvitationToken } from "@/lib/invitation-tokens";
 
 export async function PATCH(request: NextRequest) {
   try {
@@ -115,12 +116,83 @@ export async function PATCH(request: NextRequest) {
         const emailSubject = "Update on Your Enterprise Plan Request"; // Consistent subject for both
 
         if (statusKey === EnterpriseStatus.APPROVED) {
+          const emailDomain = existingRequest.contactEmail.split("@")[1];
+          let enterpriseAccount = await prisma.enterpriseAccount.findUnique({
+            where: { domain: emailDomain },
+          });
+
+          if (!enterpriseAccount) {
+            const teamSizeStr = existingRequest.teamSize.toString();
+            const userLimit = parseInt(teamSizeStr) || 25;
+
+            enterpriseAccount = await prisma.enterpriseAccount.create({
+              data: {
+                name: existingRequest.companyName,
+                domain: emailDomain,
+                contactEmail: existingRequest.contactEmail,
+                contactName: existingRequest.contactName,
+                userLimit: userLimit,
+                isActive: true,
+              },
+            });
+          }
+
+          const existingUser = await prisma.user.findUnique({
+            where: { email: existingRequest.contactEmail.toLowerCase() },
+          });
+
+          let passwordSetupToken: string | undefined;
+          const expiresAt = new Date();
+          expiresAt.setDate(expiresAt.getDate() + 7);
+
+          if (!existingUser) {
+            const existingInvitation = await prisma.enterpriseInvitation.findFirst({
+              where: {
+                email: existingRequest.contactEmail.toLowerCase(),
+                enterpriseId: enterpriseAccount.id,
+              },
+              orderBy: {
+                createdAt: 'desc',
+              },
+            });
+
+            if (existingInvitation) {
+              passwordSetupToken = generateInvitationToken();
+              await prisma.enterpriseInvitation.update({
+                where: { id: existingInvitation.id },
+                data: {
+                  token: passwordSetupToken,
+                  expiresAt,
+                  usedAt: null,
+                  userId: null,
+                  invitedBy: session.user.id,
+                },
+              });
+            } else {
+              passwordSetupToken = generateInvitationToken();
+              await prisma.enterpriseInvitation.create({
+                data: {
+                  token: passwordSetupToken,
+                  email: existingRequest.contactEmail.toLowerCase(),
+                  enterpriseId: enterpriseAccount.id,
+                  invitedBy: session.user.id,
+                  expiresAt,
+                },
+              });
+            }
+          }
+
+          const passwordSetupUrl = passwordSetupToken
+            ? `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/enterprise/setup-password?token=${passwordSetupToken}`
+            : undefined;
+
           emailTemplate = renderEnterpriseRequestApproved({
             customerRequestId: existingRequest.customerRequestId || "N/A",
             contactName: existingRequest.contactName,
             companyName: existingRequest.companyName,
             teamSizeRange: existingRequest.teamSize,
             message: existingRequest.message || undefined,
+            passwordSetupUrl,
           });
         } else {
           emailTemplate = renderEnterpriseRequestRejected({

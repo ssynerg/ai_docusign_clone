@@ -141,8 +141,22 @@ export default function DocumentsPage() {
     try {
       const res = await fetch(`/api/documents/${id}/download`);
       if (!res.ok) {
-        console.error('Download failed', await res.text());
-        alert('Failed to download document');
+        // Try to parse error response as JSON
+        let errorMessage = 'Unknown error';
+        try {
+          const contentType = res.headers.get('content-type');
+          if (contentType && contentType.includes('application/json')) {
+            const error = await res.json();
+            errorMessage = error.error || error.message || 'Unknown error';
+          } else {
+            errorMessage = await res.text();
+          }
+        } catch (parseErr) {
+          console.error('Failed to parse error response:', parseErr);
+          errorMessage = `Server error (${res.status})`;
+        }
+        console.error('Download failed:', errorMessage);
+        alert(`Failed to download document: ${errorMessage}`);
         return;
       }
 
@@ -156,17 +170,17 @@ export default function DocumentsPage() {
 
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = suggestedName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
+      const link = window.document.createElement('a');
+      link.href = url;
+      link.download = suggestedName;
+      window.document.body.appendChild(link);
+      link.click();
+      window.document.body.removeChild(link);
       // Cleanup object URL
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      console.error('Download error', err);
-      alert('Failed to download document');
+      console.error('Download error:', err);
+      alert(`Failed to download document: ${err instanceof Error ? err.message : 'An unexpected error occurred'}`);
     }
   };
 

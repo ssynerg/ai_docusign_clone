@@ -16,10 +16,6 @@ const MIN_REQUIRED_TEAM_SIZE = 25;
 
 type ValidationResult = { valid: boolean; error?: string };
 
-/**
- * Generates a unique 6-digit CustomerRequestId
- * Retries if the generated ID already exists in the database
- */
 async function generateUniqueCustomerRequestId(): Promise<string> {
   let customerRequestId: string;
   let isUnique = false;
@@ -82,72 +78,68 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const customerRequestId = await generateUniqueCustomerRequestId();
+    const existingUser = await prisma.user.findUnique({
+      where: { email: email.toLowerCase() },
+    });
 
-    // Create or retrieve Stripe customer for future payment
-    let stripeCustomerId: string | null = null;
-    let checkoutUrl: string | null = null;
-    
-    try {
-      const existingCustomers = await stripe.customers.list({
-        email: email,
-        limit: 1,
-      });
-
-      let customer;
-      if (existingCustomers.data.length > 0) {
-        customer = existingCustomers.data[0];
-      } else {
-        customer = await stripe.customers.create({
-          email: email,
-          name: contactName,
-          metadata: {
-            userId: userId,
-            companyName: companyName,
-            purpose: "enterprise_request",
-            customerRequestId: customerRequestId,
-          },
-        });
-      }
-      stripeCustomerId = customer.id;
-
-      // Create Checkout Session in setup mode to collect payment method
-      const checkoutSession = await stripe.checkout.sessions.create({
-        customer: customer.id,
-        mode: 'setup',
-        payment_method_types: ['card'],
-        success_url: `${process.env.NEXTAUTH_URL}/dashboard/billing?enterprise_setup=success&request_id=${customerRequestId}`,
-        cancel_url: `${process.env.NEXTAUTH_URL}/dashboard/billing/enterprise-contact?canceled=true`,
-        metadata: {
-          userId: userId,
-          customerRequestId: customerRequestId,
-          purpose: 'enterprise_payment_method',
-        },
-      });
-
-      checkoutUrl = checkoutSession.url;
-    } catch (stripeError) {
-      console.error("Failed to create Stripe customer/checkout:", stripeError);
-      // Don't fail the request if Stripe customer creation fails
+    if (existingUser) {
+      return NextResponse.json(
+        { error: "User with current email already exists. Please use a different email." },
+        { status: 400 }
+      );
     }
 
-    const entReq = await prisma.enterpriseRequests.create({
-      data: {
-        customerRequestId,
-        companyName,
-        contactName,
-        contactEmail: email,
-        teamSize: teamSizeRange,
-        message,
-        submitter: userId,
-        stripeCustomerId: stripeCustomerId,
+    const existingRequest = await prisma.enterpriseRequests.findFirst({
+      where: {
+        contactEmail: email.toLowerCase(),
+      },
+      orderBy: {
+        createdAt: 'desc',
       },
     });
+
+    let entReq;
+    let isUpdate = false;
+
+    if (existingRequest) {
+      isUpdate = true;
+      const customerRequestId = existingRequest.customerRequestId || await generateUniqueCustomerRequestId();
+      
+      entReq = await prisma.enterpriseRequests.update({
+        where: { id: existingRequest.id },
+        data: {
+          customerRequestId,
+          companyName,
+          contactName,
+          contactEmail: email,
+          teamSize: teamSizeRange,
+          message,
+          submitter: userId,
+          status: 'PENDING',
+          updatedAt: new Date(),
+        },
+      });
+    } else {
+      // Create new request
+      const customerRequestId = await generateUniqueCustomerRequestId();
+      
+      entReq = await prisma.enterpriseRequests.create({
+        data: {
+          customerRequestId,
+          companyName,
+          contactName,
+          contactEmail: email,
+          teamSize: teamSizeRange,
+          message,
+          submitter: userId,
+        },
+      });
+    }
 
     await prisma.enterpriseAuditLog.create({
       data: {
         requestId: entReq.id,
-        action: "SUBMITTED",
+        action: isUpdate ? "UPDATED" : "SUBMITTED",
         userId,
       },
     });
@@ -185,7 +177,7 @@ export async function POST(request: NextRequest) {
 
     try {
       const confirmationEmailTemplate = renderEnterpriseRequestConfirmation({
-        customerRequestId: entReq.customerRequestId || customerRequestId,
+        customerRequestId: entReq.customerRequestId || "N/A",
         contactName: contactName || "there",
         companyName,
         email,
@@ -193,9 +185,13 @@ export async function POST(request: NextRequest) {
         message,
       });
 
+      const emailSubject = isUpdate 
+        ? "Your Enterprise Request Has Been Updated"
+        : "Your Enterprise Request Has Been Received";
+
       await sendEmail(
         email,
-        "Your Enterprise Request Has Been Received",
+        emailSubject,
         confirmationEmailTemplate
       );
     } catch (e) {
@@ -222,7 +218,6 @@ export async function POST(request: NextRequest) {
         console.log("Admin notification email sent successfully to:", process.env.REPLY_EMAIL);
       } catch (e) {
         console.error("Failed to send admin notification email:", e);
-        // Don't fail the request if email fails, but log it
       }
     } else {
       console.warn("REPLY_EMAIL not configured, skipping admin notification email");
@@ -242,3 +237,63 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+
+
+ // Create or retrieve Stripe customer for future payment
+//  let stripeCustomerId: string | null = null;
+//  let checkoutUrl: string | null = null;
+ 
+//  try {
+//    const existingCustomers = await stripe.customers.list({
+//      email: email,
+//      limit: 1,
+//    });
+
+//    let customer;
+//    if (existingCustomers.data.length > 0) {
+//      customer = existingCustomers.data[0];
+//    } else {
+//      customer = await stripe.customers.create({
+//        email: email,
+//        name: contactName,
+//        metadata: {
+//          userId: userId,
+//          companyName: companyName,
+//          purpose: "enterprise_request",
+//          customerRequestId: customerRequestId,
+//        },
+//      });
+//    }
+//    stripeCustomerId = customer.id;
+
+//    // Create Checkout Session in setup mode to collect payment method
+//    const checkoutSession = await stripe.checkout.sessions.create({
+//      customer: customer.id,
+//      mode: 'setup',
+//      payment_method_types: ['card'],
+//      success_url: `${process.env.NEXTAUTH_URL}/dashboard/billing?enterprise_setup=success&request_id=${customerRequestId}`,
+//      cancel_url: `${process.env.NEXTAUTH_URL}/dashboard/billing/enterprise-contact?canceled=true`,
+//      metadata: {
+//        userId: userId,
+//        customerRequestId: customerRequestId,
+//        purpose: 'enterprise_payment_method',
+//      },
+//    });
+
+//    checkoutUrl = checkoutSession.url;
+//  } catch (stripeError) {
+//    console.error("Failed to create Stripe customer/checkout:", stripeError);
+//    // Don't fail the request if Stripe customer creation fails
+//  }
+
+//  const entReq = await prisma.enterpriseRequests.create({
+//    data: {
+//      customerRequestId,
+//      companyName,
+//      contactName,
+//      contactEmail: email,
+//      teamSize: teamSizeRange,
+//      message,
+//      submitter: userId,
+//      stripeCustomerId: stripeCustomerId,

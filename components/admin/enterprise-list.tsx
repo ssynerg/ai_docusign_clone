@@ -1,14 +1,21 @@
-
 'use client';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { Building2, Users, Mail, DollarSign, Trash2, Edit } from 'lucide-react';
+import { Trash2, Edit, Search } from 'lucide-react';
+import { Spinner } from '@/components/ui/spinner';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -39,13 +46,16 @@ export default function EnterpriseList({ initialEnterprises }: { initialEnterpri
   const [enterprises, setEnterprises] = useState(initialEnterprises);
   const [searchTerm, setSearchTerm] = useState('');
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const filteredEnterprises = enterprises.filter((enterprise) =>
     enterprise.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    enterprise.domain.toLowerCase().includes(searchTerm.toLowerCase())
+    enterprise.domain.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    enterprise.contactEmail.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const handleDelete = async (id: string) => {
+    setDeletingId(id);
     try {
       const response = await fetch(`/api/admin/enterprises/${id}`, {
         method: 'DELETE',
@@ -66,121 +76,104 @@ export default function EnterpriseList({ initialEnterprises }: { initialEnterpri
       });
     } finally {
       setDeleteId(null);
+      setDeletingId(null);
     }
   };
 
-  const toggleStatus = async (id: string, currentStatus: boolean) => {
-    try {
-      const response = await fetch(`/api/admin/enterprises/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isActive: !currentStatus }),
-      });
-
-      if (!response.ok) throw new Error('Failed to update enterprise');
-
-      setEnterprises(
-        enterprises.map((e) =>
-          e.id === id ? { ...e, isActive: !currentStatus } : e
-        )
-      );
-
-      toast({
-        title: 'Success',
-        description: `Enterprise ${!currentStatus ? 'activated' : 'deactivated'}`,
-      });
-    } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to update enterprise',
-        variant: 'destructive',
-      });
-    }
+  const handleEdit = (id: string) => {
+    router.push(`/admin/enterprises/${id}`);
   };
 
   return (
     <>
       <div className="mb-6">
-        <Input
-          placeholder="Search enterprises..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="max-w-md"
-        />
-      </div>
-
-
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {filteredEnterprises.map((enterprise) => (
-          <Card key={enterprise.id}>
-            <CardContent className="p-6">
-              <div className="flex items-start justify-between mb-4">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 bg-indigo-100 rounded-lg">
-                    <Building2 className="h-5 w-5 text-indigo-600" />
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-lg">{enterprise.name}</h3>
-                    <p className="text-sm text-gray-500">{enterprise.domain}</p>
-                  </div>
-                </div>
-                <Badge variant={enterprise.isActive ? 'default' : 'secondary'}>
-                  {enterprise.isActive ? 'Active' : 'Inactive'}
-                </Badge>
-              </div>
-
-              <div className="space-y-2 mb-4">
-                <div className="flex items-center gap-2 text-sm text-gray-600">
-                  <Users className="h-4 w-4" />
-                  <span>{enterprise._count.users} users</span>
-                </div>
-                <div className="flex items-center gap-2 text-sm text-gray-600">
-                  <Mail className="h-4 w-4" />
-                  <span>{enterprise.contactEmail}</span>
-                </div>
-                {enterprise.customPricing && (
-                  <div className="flex items-center gap-2 text-sm text-gray-600">
-                    <DollarSign className="h-4 w-4" />
-                    <span>${enterprise.customPricing}/month</span>
-                  </div>
-                )}
-              </div>
-
-              {enterprise.notes && (
-                <p className="text-sm text-gray-600 mb-4 p-3 bg-gray-50 rounded">
-                  {enterprise.notes}
-                </p>
-              )}
-
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant={enterprise.isActive ? 'outline' : 'default'}
-                  onClick={() => toggleStatus(enterprise.id, enterprise.isActive)}
-                >
-                  {enterprise.isActive ? 'Deactivate' : 'Activate'}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setDeleteId(enterprise.id)}
-                >
-                  <Trash2 className="h-4 w-4 mr-1" />
-                  Delete
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {filteredEnterprises.length === 0 && (
-        <div className="text-center py-12">
-          <Building2 className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-          <p className="text-gray-500">No enterprises found</p>
+        <div className="relative max-w-md">
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+          <Input
+            placeholder="Search enterprises..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="pl-10"
+          />
         </div>
-      )}
+      </div>
+
+      <div className="border rounded-lg">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Domain</TableHead>
+              <TableHead>Contact Email</TableHead>
+              <TableHead>Users</TableHead>
+              <TableHead>Custom Pricing</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filteredEnterprises.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={7} className="text-center py-8 text-gray-500">
+                  No enterprises found
+                </TableCell>
+              </TableRow>
+            ) : (
+              filteredEnterprises.map((enterprise) => (
+                <TableRow key={enterprise.id}>
+                  <TableCell className="font-medium">{enterprise.name}</TableCell>
+                  <TableCell className="text-gray-600">{enterprise.domain}</TableCell>
+                  <TableCell className="text-gray-600">{enterprise.contactEmail}</TableCell>
+                  <TableCell>{enterprise._count.users}</TableCell>
+                  <TableCell>
+                    {enterprise.customPricing ? (
+                      <span className="text-gray-600">${enterprise.customPricing}/month</span>
+                    ) : (
+                      <span className="text-gray-400">-</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={enterprise.isActive ? 'default' : 'secondary'}>
+                      {enterprise.isActive ? 'Active' : 'Inactive'}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleEdit(enterprise.id)}
+                      >
+                        <Edit className="h-4 w-4 mr-1" />
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setDeleteId(enterprise.id)}
+                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                        disabled={deletingId === enterprise.id}
+                      >
+                        {deletingId === enterprise.id ? (
+                          <>
+                            <Spinner size="sm" className="mr-1" />
+                            Deleting...
+                          </>
+                        ) : (
+                          <>
+                            <Trash2 className="h-4 w-4 mr-1" />
+                            Delete
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </div>
 
       <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
         <AlertDialogContent>

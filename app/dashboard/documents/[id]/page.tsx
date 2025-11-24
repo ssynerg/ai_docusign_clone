@@ -10,6 +10,9 @@ import {
   Download,
   Save,
   FileText,
+  CheckCircle,
+  Clock,
+  ArrowRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,14 +22,29 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import DocumentViewer from "@/components/document/viewer";
+import PdfFieldOverlay from "@/components/documents/PdfFieldOverlay";
 import { CloudProvider } from "@prisma/client";
+
+interface DocumentField {
+  id: string;
+  fieldType: string;
+  label: string;
+  required: boolean;
+  pageNumber: number | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  value: string | null;
+  assignedToId: string | null;
+}
 
 interface DocumentDetails {
   id: string;
   title: string;
   description: string;
   status: string;
+  signingOrder: string;
   createdAt: string;
   updatedAt: string;
   cloudStoragePath: string;
@@ -38,7 +56,9 @@ interface DocumentDetails {
     name: string | null;
     status: string;
     signedAt: string | null;
+    order: number;
   }>;
+  fields?: DocumentField[];
 }
 
 export default function DocumentDetailPage() {
@@ -72,11 +92,46 @@ export default function DocumentDetailPage() {
     try {
       const res = await fetch(`/api/documents/${documentId}/download`, { credentials: "include" });
       if (res.ok) {
-        const { downloadUrl } = await res.json();
-        window.open(downloadUrl, "_blank");
+        // Get the blob from the response
+        const blob = await res.blob();
+
+        // Get filename from Content-Disposition header or use default
+        const contentDisposition = res.headers.get('Content-Disposition');
+        let filename = 'document.pdf';
+        if (contentDisposition) {
+          const match = contentDisposition.match(/filename="(.+)"/);
+          if (match) filename = match[1];
+        }
+
+        // Create download link
+        const url = window.URL.createObjectURL(blob);
+        const link = window.document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        window.document.body.appendChild(link);
+        link.click();
+        window.URL.revokeObjectURL(url);
+        window.document.body.removeChild(link);
+      } else {
+        // Try to parse error response as JSON
+        let errorMessage = 'Unknown error';
+        try {
+          const contentType = res.headers.get('content-type');
+          if (contentType && contentType.includes('application/json')) {
+            const error = await res.json();
+            errorMessage = error.error || error.message || 'Unknown error';
+          } else {
+            errorMessage = await res.text();
+          }
+        } catch (parseErr) {
+          console.error('Failed to parse error response:', parseErr);
+          errorMessage = `Server error (${res.status})`;
+        }
+        alert(`Download failed: ${errorMessage}`);
       }
     } catch (err) {
-      console.error(err);
+      console.error('Download error:', err);
+      alert(`Download failed: ${err instanceof Error ? err.message : 'An unexpected error occurred'}`);
     } finally {
       setDownloading(false);
     }
@@ -129,21 +184,86 @@ export default function DocumentDetailPage() {
         </div>
       </div>
 
+      {/* Signing Order Display */}
+      {document.signers.length > 0 && (
+        <Card className="my-4">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              {document.signingOrder === "SEQUENTIAL" ? (
+                <>
+                  <ArrowRight className="w-5 h-5" />
+                  Sequential Signing Order
+                </>
+              ) : (
+                <>Parallel Signing - All at once</>
+              )}
+            </CardTitle>
+            <CardDescription>
+              {document.signingOrder === "SEQUENTIAL"
+                ? "Signers must sign in order. Each signer will be notified after the previous one completes."
+                : "All signers can sign at the same time in any order."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {document.signers
+                .sort((a, b) => a.order - b.order)
+                .map((signer, index) => (
+                  <div
+                    key={signer.id}
+                    className="flex items-center gap-3 p-3 border rounded-lg"
+                  >
+                    {document.signingOrder === "SEQUENTIAL" && (
+                      <div className="flex items-center justify-center w-8 h-8 rounded-full bg-blue-100 text-blue-600 font-semibold">
+                        {signer.order}
+                      </div>
+                    )}
+                    <div className="flex-1">
+                      <p className="font-medium">{signer.name || signer.email}</p>
+                      <p className="text-sm text-gray-500">{signer.email}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {signer.status === "COMPLETED" ? (
+                        <>
+                          <CheckCircle className="w-5 h-5 text-green-600" />
+                          <span className="text-sm font-medium text-green-600">
+                            Signed
+                            {signer.signedAt &&
+                              ` ${formatDistanceToNow(new Date(signer.signedAt), { addSuffix: true })}`}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="w-5 h-5 text-gray-400" />
+                          <span className="text-sm text-gray-600">Pending</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <div className="w-full h-full p-4">
         {(() => {
-			const rawPath = document.cloudStoragePath || "";
-			// ✅ Normalize the path
-			const pdfUrl = rawPath.startsWith("/api/files/")
-				? rawPath
-				: `/api/files/${rawPath.replace(/^\/?/, "")}`;
+          const rawPath = document.cloudStoragePath || "";
+          // ✅ Normalize the path
+          const pdfUrl = rawPath.startsWith("/api/files/")
+            ? rawPath
+            : `/api/files/${rawPath.replace(/^\/?/, "")}`;
 
-			return (
-				<DocumentViewer
-				location={pdfUrl}
-				provider={document.cloudProvider}
-				/>
-			);
-		})()}
+          return (
+            <PdfFieldOverlay
+              pdfUrl={pdfUrl}
+              documentId={document.id}
+              mode={document.status === 'COMPLETED' ? 'view' : 'edit'}
+              fields={document.fields || []}
+              signers={document.signers}
+            />
+          );
+        })()}
       </div>
     </>
   );

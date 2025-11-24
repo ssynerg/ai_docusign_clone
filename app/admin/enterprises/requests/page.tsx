@@ -9,15 +9,14 @@ import {
 	CardDescription,
 } from "@/components/ui/card";
 import {
+	DropdownMenu,
+	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EnterpriseStatus } from "@prisma/client";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-} from "@radix-ui/react-dropdown-menu";
 import {
 	Building2,
 	ChevronDown,
@@ -25,8 +24,10 @@ import {
 	Search,
 	User,
 	Users,
+	Loader2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Spinner } from "@/components/ui/spinner";
 
 interface EnterpriseRequest {
 	id: String;
@@ -41,60 +42,42 @@ interface EnterpriseRequest {
 }
 const possibleStatuses = ["PENDING", "DISCUSSION", "APPROVED", "REJECTED"];
 
-const badgeColor = (status: string) => {
-	switch (status) {
-		case "PENDING":
-			return "bg-[#1A73E8] text-primary-foreground hover:bg-[#0f5fd8] focus:bg-[#0f5fd8]";
-		case "DISCUSSION":
-			return "bg-[#A142F4] text-primary-foreground hover:bg-[#8437e8] focus:bg-[#8437e8]";
-		case "APPROVED":
-			return "bg-[#34A853] text-primary-foreground hover:bg-[#2b9b5d] focus:bg-[#2b9b5d]";
-		case "REJECTED":
-			return "bg-red-600 text-primary-foreground hover:bg-red-700 focus:bg-red-700";
-		default:
-			return "bg-gray-500 text-primary-foreground hover:bg-gray-600 focus:bg-gray-600";
-	}
-};
-
 interface StatusDropdownProps {
 	currentStatus: string;
 	statusOptions: string[];
 	onStatusChange: (status: string) => void;
-	getStatusColor?: (status: string) => string;
+	isLoading?: boolean;
 }
 
 function StatusDropdown({
 	currentStatus,
 	statusOptions,
 	onStatusChange,
-	getStatusColor = badgeColor,
+	isLoading = false,
 }: StatusDropdownProps) {
-	const [isOpen, setIsOpen] = useState(false);
-
 	return (
-		<DropdownMenu onOpenChange={setIsOpen}>
-			<DropdownMenuTrigger>
-				<Badge
-					className={getStatusColor(currentStatus) + " mx-3 text-md"}
-				>
-					{currentStatus}
-
-					<ChevronDown
-						className={`inline ml-1 transition-transform duration-200 ${
-							isOpen ? "rotate-180" : ""
-						}`}
-					/>
-				</Badge>
+		<DropdownMenu>
+			<DropdownMenuTrigger asChild>
+				<Button variant="outline" className="min-w-[140px] justify-between" disabled={isLoading}>
+					<span>{currentStatus}</span>
+					{isLoading ? (
+						<Spinner size="sm" className="ml-2" />
+					) : (
+						<ChevronDown className="ml-2 h-4 w-4 opacity-50" />
+					)}
+				</Button>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent className="opacity-100">
+			<DropdownMenuContent align="end" className="w-[140px]">
 				{statusOptions.map((status) => (
 					<DropdownMenuItem
 						key={status}
-						onClick={() => { if (status !== currentStatus) onStatusChange(status); }}
-						className={
-							"cursor-pointer opacity-100 focus:bg-transparent focus:text-white " +
-							getStatusColor(status)
-						}
+						onClick={() => {
+							if (status !== currentStatus && !isLoading) {
+								onStatusChange(status);
+							}
+						}}
+						className="cursor-pointer"
+						disabled={isLoading}
 					>
 						{status}
 					</DropdownMenuItem>
@@ -105,34 +88,53 @@ function StatusDropdown({
 }
 
 function RequestTile({ request, onStatusChange }: { request: EnterpriseRequest; onStatusChange: (requestId: string, status: string) => void }) {
+	const [isUpdating, setIsUpdating] = useState(false);
+
 	const handleStatusChange = async (status: string) => {
-		if (status === "APPROVED") {
-			const response = await fetch('/api/admin/enterprises/activate', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ requestId: request.id }),
+		if (status === request.status) return;
+		
+		setIsUpdating(true);
+		try {
+			const res = await fetch("/api/enterprise/update-status/", {
+				method: "PATCH",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({ requestId: request.id, status }),
 			});
 
-			if (!response.ok) {
-				console.error("Failed to activate enterprise");
-				return;
+			if (res.ok) {
+				onStatusChange(request.id.toString(), status);
+			} else {
+				console.error("Failed to update status");
 			}
-		}
-
-		const res = await fetch("/api/enterprise/update-status/", {
-			method: "PATCH",
-			headers: {
-				"Content-Type": "application/json",
-			},
-			body: JSON.stringify({ requestId: request.id, status }),
-		});
-
-		if (res.ok) {
-			onStatusChange(request.id.toString(), status);
-		} else {
-			console.error("Failed to update status");
+		} finally {
+			setIsUpdating(false);
 		}
 	};
+
+	// const handleStatusChange = async (status: string) => {
+	// 	if (status === "APPROVED") {
+	// 		const response = await fetch('/api/admin/enterprises/activate', {
+	// 			method: 'POST',
+	// 			headers: { 'Content-Type': 'application/json' },
+	// 			body: JSON.stringify({ requestId: request.id }),
+	// 		});
+
+	// 		if (!response.ok) {
+	// 			console.error("Failed to activate enterprise");
+	// 			return;
+	// 		}
+	// 	}
+
+	// 	const res = await fetch("/api/enterprise/update-status/", {
+	// 		method: "PATCH",
+	// 		headers: {
+	// 			"Content-Type": "application/json",
+	// 		},
+	// 		body: JSON.stringify({ requestId: request.id, status }),
+	// 	});
+	// }
 
 	return (
 		<Card
@@ -145,11 +147,18 @@ function RequestTile({ request, onStatusChange }: { request: EnterpriseRequest; 
 						{request.companyName}
 					</CardTitle>
 					<div>
-						<StatusDropdown
-							currentStatus={request.status}
-							statusOptions={possibleStatuses}
-							onStatusChange={handleStatusChange}
-						/>
+						{request.status === "PENDING" ? (
+							<StatusDropdown
+								currentStatus={request.status}
+								statusOptions={possibleStatuses}
+								onStatusChange={handleStatusChange}
+								isLoading={isUpdating}
+							/>
+						) : (
+							<div className="px-3 py-1.5 border rounded-md text-sm font-medium">
+								{request.status}
+							</div>
+						)}
 					</div>
 				</div>
 				<CardDescription>
@@ -312,7 +321,10 @@ export default function AdminEnterprisesRequestsPage() {
 			<Card className="p-6 space-y-4">
 				<CardContent>
 					{isFetching && requests.length === 0 ? (
-						<div className="text-center py-8 text-muted-foreground">Loading requests...</div>
+						<div className="flex flex-col items-center justify-center py-12">
+							<Spinner size="lg" />
+							<p className="mt-4 text-muted-foreground">Loading requests...</p>
+						</div>
 					) : requests.length > 0 ? (
 						<div className="flex flex-col space-y-4">
 							{requests.map((request) => (
