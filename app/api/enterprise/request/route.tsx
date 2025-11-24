@@ -15,10 +15,6 @@ const MIN_REQUIRED_TEAM_SIZE = 25;
 
 type ValidationResult = { valid: boolean; error?: string };
 
-/**
- * Generates a unique 6-digit CustomerRequestId
- * Retries if the generated ID already exists in the database
- */
 async function generateUniqueCustomerRequestId(): Promise<string> {
   let customerRequestId: string;
   let isUnique = false;
@@ -81,24 +77,68 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const customerRequestId = await generateUniqueCustomerRequestId();
+    const existingUser = await prisma.user.findUnique({
+      where: { email: email.toLowerCase() },
+    });
 
-    const entReq = await prisma.enterpriseRequests.create({
-      data: {
-        customerRequestId,
-        companyName,
-        contactName,
-        contactEmail: email,
-        teamSize: teamSizeRange,
-        message,
-        submitter: userId,
+    if (existingUser) {
+      return NextResponse.json(
+        { error: "User with current email already exists. Please use a different email." },
+        { status: 400 }
+      );
+    }
+
+    const existingRequest = await prisma.enterpriseRequests.findFirst({
+      where: {
+        contactEmail: email.toLowerCase(),
+      },
+      orderBy: {
+        createdAt: 'desc',
       },
     });
+
+    let entReq;
+    let isUpdate = false;
+
+    if (existingRequest) {
+      isUpdate = true;
+      const customerRequestId = existingRequest.customerRequestId || await generateUniqueCustomerRequestId();
+      
+      entReq = await prisma.enterpriseRequests.update({
+        where: { id: existingRequest.id },
+        data: {
+          customerRequestId,
+          companyName,
+          contactName,
+          contactEmail: email,
+          teamSize: teamSizeRange,
+          message,
+          submitter: userId,
+          status: 'PENDING',
+          updatedAt: new Date(),
+        },
+      });
+    } else {
+      // Create new request
+      const customerRequestId = await generateUniqueCustomerRequestId();
+      
+      entReq = await prisma.enterpriseRequests.create({
+        data: {
+          customerRequestId,
+          companyName,
+          contactName,
+          contactEmail: email,
+          teamSize: teamSizeRange,
+          message,
+          submitter: userId,
+        },
+      });
+    }
 
     await prisma.enterpriseAuditLog.create({
       data: {
         requestId: entReq.id,
-        action: "SUBMITTED",
+        action: isUpdate ? "UPDATED" : "SUBMITTED",
         userId,
       },
     });
@@ -136,7 +176,7 @@ export async function POST(request: NextRequest) {
 
     try {
       const confirmationEmailTemplate = renderEnterpriseRequestConfirmation({
-        customerRequestId: entReq.customerRequestId || customerRequestId,
+        customerRequestId: entReq.customerRequestId || "N/A",
         contactName: contactName || "there",
         companyName,
         email,
@@ -144,9 +184,13 @@ export async function POST(request: NextRequest) {
         message,
       });
 
+      const emailSubject = isUpdate 
+        ? "Your Enterprise Request Has Been Updated"
+        : "Your Enterprise Request Has Been Received";
+
       await sendEmail(
         email,
-        "Your Enterprise Request Has Been Received",
+        emailSubject,
         confirmationEmailTemplate
       );
     } catch (e) {
@@ -173,7 +217,6 @@ export async function POST(request: NextRequest) {
         console.log("Admin notification email sent successfully to:", process.env.REPLY_EMAIL);
       } catch (e) {
         console.error("Failed to send admin notification email:", e);
-        // Don't fail the request if email fails, but log it
       }
     } else {
       console.warn("REPLY_EMAIL not configured, skipping admin notification email");

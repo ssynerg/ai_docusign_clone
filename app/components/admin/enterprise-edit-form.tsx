@@ -139,6 +139,8 @@ export default function EnterpriseEditForm({
                 type="email"
                 value={formData.contactEmail}
                 onChange={handleChange}
+                disabled
+                className="bg-gray-50 cursor-not-allowed"
                 required
               />
             </div>
