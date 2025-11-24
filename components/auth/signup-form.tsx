@@ -102,8 +102,8 @@ export function SignupForm() {
         setError(`Account created but login failed: ${result.error}. Please try signing in.`);
       } else {
         toast({
-          title: 'Account created successfully, but you need to verify your email.',
-          description: 'Please check your email for a verification code and input it above to verify your account and get started.',
+          title: 'Account created successfully!',
+          description: 'We\'ve sent a verification code to your email. Please check your inbox and enter the code to verify your account.',
         });
         router.replace('/auth/verify?email=' + encodeURIComponent(formData.email));
       }

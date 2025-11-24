@@ -32,25 +32,8 @@ import {
 
 import { NotificationType } from "@prisma/client";
 import { useToast } from "@/hooks/use-toast";
-
-// Dynamic imports for React-PDF
-const Document = dynamic(() => import("react-pdf").then((m) => m.Document), {
-  ssr: false,
-});
-const Page = dynamic(() => import("react-pdf").then((m) => m.Page), {
-  ssr: false,
-});
-
-// PDF Worker
-if (typeof window !== "undefined") {
-  import("react-pdf").then(({ pdfjs }) => {
-    pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.js";
-  });
-}
-
-// Viewer
-import DocumentViewer from "@/components/document/viewer";
-import { set } from "date-fns";
+import PdfFieldOverlay from "@/components/documents/PdfFieldOverlay";
+import FieldPalette from "@/components/documents/FieldPalette";
 
 export default function UploadDocumentPage() {
   const { data: session } = useSession();
@@ -64,11 +47,13 @@ export default function UploadDocumentPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [signers, setSigners] = useState<Signer[]>([{ email: "", name: "" }]);
+  const [signingOrder, setSigningOrder] = useState<"PARALLEL" | "SEQUENTIAL">("PARALLEL");
 
   const [documents, setDocuments] = useState<any[]>([]);
   const [selectedDoc, setSelectedDoc] = useState<any>(null);
 
   const [documentData, setDocumentData] = useState<any>(null);
+  const [selectedSignerId, setSelectedSignerId] = useState<string | null>(null);
 
   const topRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -123,6 +108,7 @@ export default function UploadDocumentPage() {
       formData.append("title", title);
       formData.append("description", description);
       formData.append("signers", JSON.stringify(signers));
+      formData.append("signingOrder", signingOrder);
 
       const res = await fetch("/api/documents/upload", {
         method: "POST",
@@ -153,26 +139,68 @@ export default function UploadDocumentPage() {
   };
 
   // ==========================
-  // OCR Handler
+  // OCR Handler (Async with Polling)
   // ==========================
   const runOCR = async (docId: string) => {
     setOcrRunning(true);
     try {
-      await fetch(`/api/documents/${docId}/ocr`, {
+      // Start OCR processing
+      const startRes = await fetch(`/api/documents/${docId}/ocr`, {
         method: "POST",
       });
 
-      const fieldRes = await fetch(`/api/documents/${docId}/fields`);
-      const fieldData = await fieldRes.json();
+      if (!startRes.ok) {
+        throw new Error("Failed to start OCR processing");
+      }
 
-      setDocumentData((prev: any) => ({
-        ...prev,
-        fields: fieldData.fields || [],
-      }));
+      const startData = await startRes.json();
 
-      toast({ title: "OCR complete" });
+      if (startData.status === "processing") {
+        toast({
+          title: "OCR started",
+          description: "Processing document with OpenCV. This may take 30-60 seconds..."
+        });
+
+        // Poll for completion
+        let attempts = 0;
+        const maxAttempts = 30; // 30 attempts * 2 seconds = 60 seconds max
+
+        while (attempts < maxAttempts) {
+          await new Promise(resolve => setTimeout(resolve, 2000)); // Wait 2 seconds
+
+          const statusRes = await fetch(`/api/documents/${docId}/ocr`);
+          const statusData = await statusRes.json();
+
+          if (statusData.status === "completed") {
+            // OCR complete, fetch fields
+            const fieldRes = await fetch(`/api/documents/${docId}/fields`);
+            const fieldData = await fieldRes.json();
+
+            setDocumentData((prev: any) => ({
+              ...prev,
+              fields: fieldData.fields || [],
+            }));
+
+            toast({
+              title: "OCR complete",
+              description: `Detected ${statusData.fieldsDetected} fields`
+            });
+            break;
+          }
+
+          attempts++;
+        }
+
+        if (attempts >= maxAttempts) {
+          toast({
+            title: "OCR still processing",
+            description: "Taking longer than expected. Please refresh the page in a moment.",
+            variant: "destructive"
+          });
+        }
+      }
     } catch (err) {
-      toast({ title: "OCR failed", description: String(err) });
+      toast({ title: "OCR failed", description: String(err), variant: "destructive" });
     } finally {
       setOcrRunning(false);
     }
@@ -185,6 +213,42 @@ export default function UploadDocumentPage() {
     if (!selectedDoc) return;
 
     try {
+      // Validate field assignments before sending invites
+      const fieldsRes = await fetch(`/api/documents/${selectedDoc.id}/fields`);
+      const fieldsData = await fieldsRes.json();
+      const fields = fieldsData.fields || [];
+
+      const unassignedFields = fields.filter((f: any) => !f.assignedToId);
+      const tempAssignedFields = fields.filter((f: any) =>
+        f.assignedToId && f.assignedToId.startsWith("temp-")
+      );
+
+      if (unassignedFields.length > 0) {
+        toast({
+          title: "Unassigned fields detected",
+          description: `${unassignedFields.length} field(s) are not assigned to any signer. Please assign all fields before sending.`,
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // Validate temp IDs match signers array
+      if (tempAssignedFields.length > 0) {
+        const invalidTempFields = tempAssignedFields.filter((f: any) => {
+          const tempIndex = parseInt(f.assignedToId.replace("temp-", ""));
+          return !signers[tempIndex]?.email;
+        });
+
+        if (invalidTempFields.length > 0) {
+          toast({
+            title: "Invalid field assignments",
+            description: `${invalidTempFields.length} field(s) are assigned to signers that no longer exist. Please reassign these fields.`,
+            variant: "destructive",
+          });
+          return;
+        }
+      }
+
       // Save summary and fields locally
       await fetch(`/api/documents/${selectedDoc.id}/save`, {
         method: "PATCH",
@@ -202,11 +266,93 @@ export default function UploadDocumentPage() {
         body: JSON.stringify({
           documentId: selectedDoc.id,
           signers,
+          signingOrder,
         }),
       });
 
       if (emailRes.ok) {
-        toast({ title: "Invites sent" });
+        const { signers: createdSigners } = await emailRes.json();
+
+        // Update field assignments from temp IDs to real signer IDs
+        if (createdSigners && createdSigners.length > 0) {
+          const fieldsRes = await fetch(`/api/documents/${selectedDoc.id}/fields`);
+          const fieldsData = await fieldsRes.json();
+          const fields = fieldsData.fields || [];
+
+          console.log(`[Field Remapping] Starting remapping for ${fields.length} fields`);
+          console.log(`[Field Remapping] Created signers:`, createdSigners);
+
+          let remappedCount = 0;
+          let failedCount = 0;
+          const remappingErrors: string[] = [];
+
+          // Map temp-X IDs to real signer IDs based on email
+          for (const field of fields) {
+            if (field.assignedToId && field.assignedToId.startsWith("temp-")) {
+              const tempIndex = parseInt(field.assignedToId.replace("temp-", ""));
+              const signerEmail = signers[tempIndex]?.email;
+
+              console.log(`[Field Remapping] Field ${field.id}: temp-${tempIndex} → signerEmail: ${signerEmail}`);
+
+              if (signerEmail) {
+                // Case-insensitive email matching
+                const matchingSigner = createdSigners.find(
+                  (s: any) => s.email.toLowerCase() === signerEmail.toLowerCase()
+                );
+
+                if (matchingSigner) {
+                  console.log(`[Field Remapping] Found matching signer: ${matchingSigner.id} (${matchingSigner.email})`);
+
+                  const patchRes = await fetch(`/api/documents/${selectedDoc.id}/fields/${field.id}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ assignedToId: matchingSigner.id }),
+                  });
+
+                  if (patchRes.ok) {
+                    remappedCount++;
+                    console.log(`[Field Remapping] ✓ Successfully remapped field ${field.id} to signer ${matchingSigner.id}`);
+                  } else {
+                    failedCount++;
+                    const errorText = await patchRes.text();
+                    const errorMsg = `Field ${field.id} (${field.label || field.fieldType}): ${errorText}`;
+                    remappingErrors.push(errorMsg);
+                    console.error(`[Field Remapping] ✗ Failed to remap field ${field.id}:`, errorText);
+                  }
+                } else {
+                  failedCount++;
+                  const errorMsg = `Field ${field.id}: No signer found for email ${signerEmail}`;
+                  remappingErrors.push(errorMsg);
+                  console.error(`[Field Remapping] ✗ ${errorMsg}`);
+                }
+              } else {
+                failedCount++;
+                const errorMsg = `Field ${field.id}: Invalid temp index ${tempIndex}`;
+                remappingErrors.push(errorMsg);
+                console.error(`[Field Remapping] ✗ ${errorMsg}`);
+              }
+            }
+          }
+
+          console.log(`[Field Remapping] Complete: ${remappedCount} remapped, ${failedCount} failed`);
+
+          if (failedCount > 0) {
+            toast({
+              title: "Warning: Field Assignment Issues",
+              description: `Invites sent, but ${failedCount} field(s) could not be assigned. Check console for details.`,
+              variant: "destructive",
+            });
+          } else if (remappedCount > 0) {
+            toast({
+              title: "Invites sent successfully",
+              description: `${remappedCount} field(s) assigned to signers.`
+            });
+          } else {
+            toast({ title: "Invites sent" });
+          }
+        } else {
+          toast({ title: "Invites sent" });
+        }
 
         await fetch("/api/dashboard/notifications/create", {
           method: "POST",
@@ -262,11 +408,11 @@ export default function UploadDocumentPage() {
                 setTitle("");
                 setDescription("");
                 setSigners([{ email: "", name: "" }]);
+                setSigningOrder("PARALLEL");
               }}
             >
               <Upload className="w-4 h-4 mr-1" /> New
-            </Button>
-          </div>
+            </Button>          </div>
 
           {documents.map((doc) => (
             <div
@@ -358,6 +504,14 @@ export default function UploadDocumentPage() {
                 </div>
               </Card>
 
+              {/* Signers */}
+              <SignersForm
+                signers={signers}
+                onSignersChange={handleSignersChange}
+                signingOrder={signingOrder}
+                onSigningOrderChange={setSigningOrder}
+              />
+
               <Button type="submit" disabled={uploading}>
                 {uploading ? (
                   <>
@@ -373,23 +527,53 @@ export default function UploadDocumentPage() {
             </form>
           )}
 
-          {/* Document + OCR Editor */}
+          {/* Document + Field Editor */}
           {documentData && (
             <div className="flex gap-4">
-              {/* PDF Viewer */}
-              <div className="w-2/3 border bg-white p-4 rounded shadow">
-                <DocumentViewer
-                  location={`/api/files/${documentData.cloudStoragePath.replace(
-                    /^\/?/,
-                    ""
-                  )}`}
-                  provider={documentData.cloudProvider}
+              {/* Left: Field Palette */}
+              <div>
+                <FieldPalette
+                  signers={signers
+                    .filter((s) => s.email)
+                    .map((s, idx) => ({
+                      id: `temp-${idx}`,
+                      email: s.email,
+                      name: s.name || s.email,
+                    }))}
+                  selectedSignerId={selectedSignerId}
+                  onSignerChange={setSelectedSignerId}
+                />
+              </div>
+
+              {/* Center: PDF Viewer with Field Overlay */}
+              <div className="flex-1">
+                <PdfFieldOverlay
                   documentId={documentData.id}
+                  pdfUrl={`/api/files/${documentData.cloudStoragePath.replace(/^\/?/, "")}`}
+                  signers={signers
+                    .filter((s) => s.email)
+                    .map((s, idx) => ({
+                      id: `temp-${idx}`,
+                      email: s.email,
+                      name: s.name || s.email,
+                    }))}
+                  mode="edit"
+                  onFieldsUpdate={() => {
+                    // Reload fields
+                    fetch(`/api/documents/${documentData.id}/fields`)
+                      .then((res) => res.json())
+                      .then((data) =>
+                        setDocumentData((prev: any) => ({
+                          ...prev,
+                          fields: data.fields || [],
+                        }))
+                      );
+                  }}
                 />
               </div>
 
               {/* Right Panel */}
-              <div className="flex-1 flex flex-col gap-4">
+              <div className="w-80 flex flex-col gap-4">
                 {/* Summary */}
                 <Card>
                   <CardHeader>
@@ -416,68 +600,20 @@ export default function UploadDocumentPage() {
                   onSignersChange={handleSignersChange}
                 />
 
-                {/* Fields */}
+                {/* Fields Summary */}
                 <Card>
                   <CardHeader>
-                    <CardTitle>Detected Fields</CardTitle>
+                    <CardTitle>Fields</CardTitle>
                     <CardDescription>
-                      Automatically detected form fields
+                      {documentData.fields?.length || 0} fields added
                     </CardDescription>
                   </CardHeader>
 
-                  <div className="p-4 space-y-3 max-h-[50vh] overflow-y-auto">
-                    {!documentData.fields?.length && (
-                      <p className="text-gray-500 text-sm">
-                        No fields detected.
-                      </p>
-                    )}
-
-                    {documentData.fields?.map((f: any, i: number) => (
-                      <div
-                        key={i}
-                        className="p-2 border rounded flex items-center gap-3"
-                      >
-                        <span className="bg-gray-200 text-xs px-2 py-1 rounded">
-                          {f.fieldType}
-                        </span>
-
-                        <Input
-                          value={f.label}
-                          onChange={(e) => {
-                            const updated = [...documentData.fields];
-                            updated[i].label = e.target.value;
-                            setDocumentData({
-                              ...documentData,
-                              fields: updated,
-                            });
-                          }}
-                          className="flex-1"
-                        />
-
-                        <span className="text-xs text-gray-400">
-                          Pg {f.pageNumber}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-
-                {/* AI Summary */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle>AI Summary</CardTitle>
-                  </CardHeader>
-                  <div className="p-3">
-                    <Textarea
-                      rows={6}
-                      value={documentData.aiSummary || ""}
-                      onChange={(e) =>
-                        setDocumentData({
-                          ...documentData,
-                          aiSummary: e.target.value,
-                        })
-                      }
-                    />
+                  <div className="p-4">
+                    <p className="text-sm text-gray-600">
+                      Drag field types from the left palette onto the document to add fields.
+                      Click fields to assign them to signers.
+                    </p>
                   </div>
                 </Card>
 

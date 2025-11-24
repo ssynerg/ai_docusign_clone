@@ -21,6 +21,7 @@ export async function GET(req: Request) {
       include: {
         document: {
           select: {
+            id: true,
             title: true,
             cloudStoragePath: true,
             cloudProvider: true
@@ -28,6 +29,20 @@ export async function GET(req: Request) {
         }
       }
     });
+
+    // Fetch all signers for the document
+    let allSigners: any[] = [];
+    if (signer && signer.document) {
+      allSigners = await prisma.documentSigner.findMany({
+        where: { documentId: signer.document.id },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          status: true,
+        },
+      });
+    }
 
     // If no signer found, return error
     if (!signer) {
@@ -40,13 +55,17 @@ export async function GET(req: Request) {
 
     // Prepare and return signer data
     const result = {
+      id: signer.id,
       name: signer.name,
       email: signer.email,
+      status: signer.status,
       document: signer.document ? {
+        id: signer.document.id,
         title: signer.document.title,
         cloudStoragePath: signer.document.cloudStoragePath,
         provider: signer.document.cloudProvider
-      } : undefined
+      } : undefined,
+      allSigners
     };
 
     return NextResponse.json(result);

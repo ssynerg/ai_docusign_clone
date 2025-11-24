@@ -55,21 +55,12 @@ export function renderBaseEmailLayout(props: BaseEmailLayoutProps): string {
           
           <!-- Header with gradient -->
           <tr>
-            <td style="padding:32px 32px 28px; background:linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); border-radius:12px 12px 0 0;">
+            <td style="padding:40px 40px 32px; background:linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%); border-radius:12px 12px 0 0;">
               <table role="presentation" style="border-collapse:collapse; width:100%;">
                 <tr>
                   <td style="vertical-align:middle;">
-                    <table role="presentation" style="border-collapse:collapse;">
-                      <tr>
-                        <td style="width:40px; height:40px; background-color:rgba(255,255,255,0.2); border-radius:8px; text-align:center; vertical-align:middle;">
-                          <span style="font-size:24px;">${headerIcon}</span>
-                        </td>
-                        <td style="padding-left:14px; vertical-align:middle;">
-                          <div style="font-size:24px; font-weight:700; color:#ffffff; letter-spacing:-0.5px;">${headerTitle}</div>
-                          <div style="font-size:13px; color:rgba(255,255,255,0.9); margin-top:2px;">${headerSubtitle}</div>
-                        </td>
-                      </tr>
-                    </table>
+                    <div style="font-size:26px; font-weight:700; color:#ffffff; letter-spacing:-0.3px; line-height:1.2;">${headerTitle}</div>
+                    <div style="font-size:14px; color:rgba(255,255,255,0.95); margin-top:6px; font-weight:400;">${headerSubtitle}</div>
                   </td>
                 </tr>
               </table>
@@ -78,7 +69,7 @@ export function renderBaseEmailLayout(props: BaseEmailLayoutProps): string {
           
           <!-- Content -->
           <tr>
-            <td style="padding:36px 32px;">
+            <td style="padding:40px;">
               ${content}
             </td>
           </tr>

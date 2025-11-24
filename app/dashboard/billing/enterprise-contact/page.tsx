@@ -32,6 +32,7 @@ import {
     Phone,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { Spinner } from "@/components/ui/spinner";
 
 interface EnterpriseFormData {
     companyName: string;
@@ -186,11 +187,20 @@ export default function EnterpriseContactPage() {
     ];
 
     return (
-        <div className="p-6 max-w-6xl mx-auto space-y-6">
-            <h1 className="text-3xl font-bold text-gray-900">Enterprise Inquiry</h1>
-            <p className="text-gray-600">
-                Tell us about your organization and we'll tailor a solution.
-            </p>
+        <>
+            {submitting && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/80 backdrop-blur-sm">
+                    <div className="flex flex-col items-center gap-4">
+                        <Spinner size="lg" />
+                        <p className="text-gray-700 font-medium">Submitting request...</p>
+                    </div>
+                </div>
+            )}
+            <div className="p-6 max-w-6xl mx-auto space-y-6">
+                <h1 className="text-3xl font-bold text-gray-900">Enterprise Inquiry</h1>
+                <p className="text-gray-600">
+                    Tell us about your organization and we'll tailor a solution.
+                </p>
 
             <div className="grid gap-6 md:grid-cols-3">
                 {/* FORM */}
@@ -321,5 +331,6 @@ export default function EnterpriseContactPage() {
                 </Card>
             </div>
         </div>
+        </>
     );
 }

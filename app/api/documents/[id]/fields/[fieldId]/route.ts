@@ -8,12 +8,15 @@ export async function PATCH(
 ) {
   try {
     const body = await req.json();
-    const { assignedTo, label, fieldType, required, x, y, width, height, value } = body;
+    const { assignedTo, assignedToId, label, fieldType, required, x, y, width, height, value } = body;
+
+    // Handle both assignedTo and assignedToId for compatibility
+    const signerAssignment = assignedToId !== undefined ? assignedToId : assignedTo;
 
     const field = await prisma.documentField.update({
       where: { id: ((await context.params).fieldId) },
       data: {
-        ...(assignedTo !== undefined && { assignedTo }),
+        ...(signerAssignment !== undefined && { assignedToId: signerAssignment || null }),
         ...(label !== undefined && { label }),
         ...(fieldType !== undefined && { fieldType }),
         ...(required !== undefined && { required }),

@@ -1,39 +1,171 @@
 "use client";
-import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
-import DocumentViewer from "@/components/document/viewer";
-import { getStorageDir } from "@/lib/storage";
-import { CloudProvider } from "@prisma/client";
 
-// -----------------------------
-// Type Definitions
-// -----------------------------
-interface Signer {
-  name: string;
-  email: string;
-  document?: {
-    title: string;
-    cloudStoragePath: string;
-    provider: CloudProvider;
-  };
+import { useEffect, useState, useCallback, Component, ReactNode } from "react";
+import { useParams, useRouter } from "next/navigation";
+import PdfFieldOverlay from "@/components/documents/PdfFieldOverlay";
+import { Button } from "@/components/ui/button";
+import { Loader2, CheckCircle, AlertCircle } from "lucide-react";
+
+// Error Boundary Component
+class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; error: Error | null }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, errorInfo: any) {
+    console.error("Error boundary caught error:", error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex flex-col items-center justify-center h-screen bg-gray-50 p-4">
+          <AlertCircle className="h-16 w-16 text-red-500 mb-4" />
+          <h1 className="text-2xl font-semibold text-gray-900 mb-2">
+            Something Went Wrong
+          </h1>
+          <p className="text-gray-600 text-center max-w-md mb-4">
+            {this.state.error?.message || "An unexpected error occurred"}
+          </p>
+          <Button onClick={() => window.location.reload()}>Reload Page</Button>
+        </div>
+      );
+    }
+
+    return this.props.children;
+  }
 }
 
-export default function SignPage() {
-  const { token } = useParams();
-  const [loading, setLoading] = useState(true);
-  const [signer, setSigner] = useState<Signer>();
-  const [error, setError] = useState<string | null>(null);
+interface Signer {
+  id: string;
+  name: string;
+  email: string;
+  status: string;
+  document?: {
+    id: string;
+    title: string;
+    cloudStoragePath: string;
+  };
+  allSigners?: SimpleSigner[];
+}
 
+interface SimpleSigner {
+  id: string;
+  name: string;
+  email: string;
+  status: string;
+}
+
+interface Field {
+  id: string;
+  fieldType: string;
+  assignedToId: string | null;
+  value: string | null;
+  required: boolean;
+}
+
+function SignPageContent() {
+  const params = useParams();
+  const router = useRouter();
+
+  // Handle token - it might be an array in some cases
+  const tokenParam = params?.token;
+  const token = Array.isArray(tokenParam) ? tokenParam[0] : tokenParam;
+
+  const [loading, setLoading] = useState(true);
+  const [signer, setSigner] = useState<Signer | null>(null);
+  const [allSigners, setAllSigners] = useState<SimpleSigner[]>([]);
+  const [fields, setFields] = useState<Field[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [completed, setCompleted] = useState(false);
+
+  // Fetch signer info using the secure access route
   useEffect(() => {
     const fetchSigner = async () => {
+      // Guard against missing token
+      if (!token) {
+        setError("No token provided");
+        setLoading(false);
+        return;
+      }
+
       try {
-        console.log("Fetching signer for token:", token);
-        const res = await fetch(`/api/signers/verify?token=${token}`);
-        if (!res.ok) throw new Error("Invalid or expired link");
+        setLoading(true);
+        const res = await fetch(`/api/signers/access?token=${token}`);
+
+        if (!res.ok) {
+          const errorData = await res
+            .json()
+            .catch(() => ({ error: "Invalid response" }));
+
+          // Handle specific error codes
+          if (errorData.code === "TOKEN_EXPIRED") {
+            throw new Error(
+              "This invitation link has expired. Please contact the document sender for a new link.",
+            );
+          } else if (errorData.code === "INVALID_TOKEN") {
+            throw new Error(
+              "This invitation link is invalid. Please check your link or contact the document sender.",
+            );
+          } else if (errorData.code === "DOCUMENT_DECLINED") {
+            throw new Error("You have already declined to sign this document.");
+          } else if (errorData.code === "DOCUMENT_EXPIRED") {
+            throw new Error("This document has passed its signing deadline.");
+          } else if (errorData.code === "SEQUENTIAL_ORDER_NOT_MET") {
+            throw new Error(
+              errorData.message ||
+                "Please wait for the previous signer to complete.",
+            );
+          }
+
+          throw new Error(
+            errorData.message || errorData.error || "Invalid or expired link",
+          );
+        }
+
         const data = await res.json();
-        setSigner(data);
+
+        // Validate response data
+        if (!data || !data.signer || !data.document) {
+          throw new Error("Invalid response from server");
+        }
+
+        // Map the response to expected format
+        const signerData = {
+          id: data.signer.id,
+          name: data.signer.name,
+          email: data.signer.email,
+          status: data.signer.status,
+          document: {
+            id: data.document.id,
+            title: data.document.title,
+            cloudStoragePath: data.document.cloudStoragePath,
+          },
+        };
+
+        setSigner(signerData);
+
+        // Set all signers if available
+        if (data.allSigners && Array.isArray(data.allSigners)) {
+          setAllSigners(data.allSigners);
+        }
+
+        // Check if already signed
+        if (data.signer.status === "COMPLETED") {
+          setCompleted(true);
+        }
       } catch (err: any) {
-        console.error("Here:" + err.message);
+        console.error("Error fetching signer:", err);
+        setError(err.message || "Failed to load signing information");
       } finally {
         setLoading(false);
       }
@@ -41,36 +173,244 @@ export default function SignPage() {
     fetchSigner();
   }, [token]);
 
-  if (loading) return <div className="flex items-center justify-center h-screen">Loading...</div>;
-  if (error) return <div className="text-center text-red-500 mt-10">{error}</div>;
-  if (!signer) return <div className="text-center text-red-500 mt-10">Signer not found.</div>;
-  if (!signer.document) return <div className="text-center text-red-500 mt-10">Document not found.</div>;
-  return (
-    <div className="flex flex-col h-screen items-center bg-gray-50 p-2">
-      <div className="shrink">
-        <h1 className="text-2xl font-semibold mb-4">
-          Hello, {signer.name}! 👋
+  // Load fields for completion tracking
+  const loadFields = useCallback(async () => {
+    if (!signer?.document?.id) return;
+
+    try {
+      const res = await fetch(`/api/documents/${signer.document.id}/fields`);
+      if (!res.ok) {
+        console.error("Failed to load fields: HTTP", res.status);
+        return;
+      }
+      const data = await res.json();
+      setFields(Array.isArray(data.fields) ? data.fields : []);
+    } catch (e) {
+      console.error("Failed to load fields:", e);
+      setFields([]); // Set empty array on error to prevent crashes
+    }
+  }, [signer?.document?.id]);
+
+  useEffect(() => {
+    loadFields();
+  }, [loadFields]);
+
+  // Check if all required fields for this signer are complete
+  const myFields = fields.filter((f) => f.assignedToId === signer?.id);
+  const completedFields = myFields.filter((f) => f.value);
+  const requiredFields = myFields.filter((f) => f.required);
+  const allRequiredComplete = requiredFields.every((f) => f.value);
+
+  // Submit signing
+  const handleSubmit = async () => {
+    if (!allRequiredComplete) {
+      alert("Please complete all required fields before submitting.");
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+
+      // Mark signer as complete
+      const res = await fetch("/api/signers/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+
+      if (!res.ok) {
+        const error = await res.json();
+
+        // Handle already signed error
+        if (error.code === "ALREADY_SIGNED") {
+          setCompleted(true);
+          return;
+        }
+
+        throw new Error(error.error || "Failed to submit signature");
+      }
+
+      setCompleted(true);
+      // Reload fields to show all completed fields
+      await loadFields();
+    } catch (err: any) {
+      alert(`Error: ${err.message}`);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Loading state
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-gray-50">
+        <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
+  // Error state
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center h-screen bg-gray-50 p-4">
+        <AlertCircle className="h-16 w-16 text-red-500 mb-4" />
+        <h1 className="text-2xl font-semibold text-gray-900 mb-2">
+          Unable to Load Document
         </h1>
-        <p className="mb-6">You're signing document: <strong>{signer.document?.title}</strong></p>
+        <p className="text-gray-600 text-center max-w-md">{error}</p>
       </div>
-      <div className="flex-1 w-full px-8 min-h-0">
-        <DocumentViewer location={signer.document.cloudStoragePath} provider={signer.document.provider} />
+    );
+  }
+
+  // No signer found
+  if (!signer || !signer.document) {
+    return (
+      <div className="flex flex-col items-center justify-center h-screen bg-gray-50 p-4">
+        <AlertCircle className="h-16 w-16 text-yellow-500 mb-4" />
+        <h1 className="text-2xl font-semibold text-gray-900 mb-2">
+          Document Not Found
+        </h1>
+        <p className="text-gray-600">
+          This signing link may be invalid or expired.
+        </p>
       </div>
-      <div className="flex-shrink-0 px-8 pb-6">
-        <button
-          className="mt-6 bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700"
-          onClick={async () => {
-            await fetch("/api/signers/complete", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ token }),
-            });
-            alert("Thank you! Your document has been signed successfully.");
-          }}
-        >
-          Sign & Submit
-        </button>
-      </div>
+    );
+  }
+
+  // Build PDF URL
+  const pdfUrl = signer.document.cloudStoragePath.startsWith("http")
+    ? signer.document.cloudStoragePath
+    : `/api/files/${signer.document.cloudStoragePath}`;
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* Header */}
+      <header className="bg-white border-b shadow-sm sticky top-0 z-50">
+        <div className="max-w-7xl mx-auto px-4 py-4">
+          {completed ? (
+            // Completed header
+            <div className="flex items-center justify-center gap-3">
+              <CheckCircle className="h-6 w-6 text-green-500" />
+              <div className="text-center">
+                <h1 className="text-xl font-semibold text-gray-900">
+                  Thank You for Signing!
+                </h1>
+                <p className="text-sm text-gray-600">
+                  You have successfully signed{" "}
+                  <strong>{signer.document.title}</strong>
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between">
+                <div>
+                  <h1 className="text-xl font-semibold text-gray-900">
+                    Sign Document
+                  </h1>
+                  <p className="text-sm text-gray-600">
+                    Hello, {signer.name}! Please sign:{" "}
+                    <strong>{signer.document.title}</strong>
+                  </p>
+                </div>
+
+                {/* Progress */}
+                <div className="flex items-center gap-4">
+                  <div className="text-sm text-gray-600">
+                    {completedFields.length}/{myFields.length} fields completed
+                  </div>
+
+                  <Button
+                    onClick={handleSubmit}
+                    disabled={submitting || !allRequiredComplete}
+                    className="bg-green-600 hover:bg-green-700"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                        Submitting...
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle className="h-4 w-4 mr-2" />
+                        Submit Signature
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </div>
+
+              {/* Progress bar */}
+              <div className="mt-3 h-2 bg-gray-200 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-green-500 transition-all duration-300"
+                  style={{
+                    width: `${myFields.length > 0 ? (completedFields.length / myFields.length) * 100 : 0}%`,
+                  }}
+                />
+              </div>
+            </>
+          )}
+        </div>
+      </header>
+
+      {/* Main content */}
+      <main className="max-w-7xl mx-auto px-4 py-6">
+        {myFields.length === 0 ? (
+          <div className="text-center py-12">
+            <AlertCircle className="h-12 w-12 text-yellow-500 mx-auto mb-4" />
+            <h2 className="text-lg font-semibold text-gray-900 mb-2">
+              No Fields Assigned
+            </h2>
+            <p className="text-gray-600">
+              There are no fields assigned to you in this document. Please
+              contact the sender.
+            </p>
+          </div>
+        ) : (
+          <PdfFieldOverlay
+            documentId={signer.document.id}
+            pdfUrl={pdfUrl}
+            signers={
+              allSigners.length > 0
+                ? allSigners
+                : [
+                    {
+                      id: signer.id,
+                      name: signer.name,
+                      email: signer.email,
+                      status: signer.status,
+                    },
+                  ]
+            }
+            mode={completed ? "view" : "sign"}
+            currentSignerId={signer.id}
+            onFieldsUpdate={loadFields}
+          />
+        )}
+      </main>
+
+      {/* Footer */}
+      {!completed && (
+        <footer className="bg-white border-t py-4 mt-8">
+          <div className="max-w-7xl mx-auto px-4 text-center text-sm text-gray-500">
+            Click on each highlighted field to add your signature, initials, or
+            text.
+            <br />
+            Fields marked with <span className="text-red-500">*</span> are
+            required.
+          </div>
+        </footer>
+      )}
     </div>
+  );
+}
+
+// Wrap with Error Boundary
+export default function SignPage() {
+  return (
+    <ErrorBoundary>
+      <SignPageContent />
+    </ErrorBoundary>
   );
 }

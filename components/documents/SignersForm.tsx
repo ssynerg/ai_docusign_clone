@@ -11,9 +11,10 @@ import {
   CardDescription,
   CardContent,
 } from "@/components/ui/card";
-import { Plus, X, Mail, User, AlertCircle } from "lucide-react";
+import { Plus, X, Mail, User, AlertCircle, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SignersFormProps } from "@/lib/types";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
 
 export type { Signer } from "@/lib/types";
@@ -27,6 +28,8 @@ const validateEmail = (email: string): boolean => {
 export default function SignersForm({
   signers,
   onSignersChange,
+  signingOrder = "PARALLEL",
+  onSigningOrderChange,
   title = "Signers",
   description = "People who must sign this document",
 }: SignersFormProps) {
@@ -86,6 +89,47 @@ export default function SignersForm({
         <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {/* Signing Order Selection */}
+        {onSigningOrderChange && (
+          <div className="p-4 bg-gray-50 rounded-lg space-y-3 mb-4">
+            <Label className="text-sm font-semibold">Signing Order</Label>
+            <RadioGroup
+              value={signingOrder}
+              onValueChange={(value) => onSigningOrderChange(value as "PARALLEL" | "SEQUENTIAL")}
+              className="space-y-2"
+            >
+              <div className="flex items-center space-x-2">
+                <RadioGroupItem value="PARALLEL" id="parallel" />
+                <Label htmlFor="parallel" className="font-normal cursor-pointer flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium">All at once (Parallel)</span>
+                  </div>
+                  <p className="text-xs text-gray-600 mt-1">
+                    All signers receive the invite at the same time and can sign in any order.
+                  </p>
+                </Label>
+              </div>
+              <div className="flex items-center space-x-2">
+                <RadioGroupItem value="SEQUENTIAL" id="sequential" />
+                <Label htmlFor="sequential" className="font-normal cursor-pointer flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium">One at a time (Sequential)</span>
+                    <ArrowRight className="w-4 h-4 text-gray-400" />
+                  </div>
+                  <p className="text-xs text-gray-600 mt-1">
+                    Signers must sign in order. Each signer receives invite after previous signer completes.
+                  </p>
+                </Label>
+              </div>
+            </RadioGroup>
+            {signers.length < 2 && (
+              <p className="text-xs text-amber-600 mt-2">
+                ⓘ Sequential signing requires at least 2 signers. Add another signer to use this option.
+              </p>
+            )}
+          </div>
+        )}
+
         {signers.map((s, i) => {
           const emailError = emailErrors[i];
 
