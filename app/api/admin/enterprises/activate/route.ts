@@ -100,6 +100,13 @@ export async function POST(request: NextRequest) {
         },
     });
 
+    await prisma.user.update({
+        where: { id: contactUser.id },
+        data: {
+            stripeAccountId: enterpriseRequest.stripeCustomerId,
+        },
+    });
+
     // Update the enterprise request status to ACTIVATED
     await prisma.enterpriseRequests.update({
         where: { id: requestId },

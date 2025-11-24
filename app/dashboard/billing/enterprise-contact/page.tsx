@@ -84,7 +84,7 @@ export default function EnterpriseContactPage() {
             return;
         }
 
-        if (form.licenses <= 25) {
+        if (form.licenses < 25) {
             toast({
                 title: "Minimum Licenses Required",
                 description: "Enterprise plan requires at least 25 seats/licenses.",

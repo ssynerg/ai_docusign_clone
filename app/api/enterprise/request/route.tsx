@@ -54,7 +54,7 @@ function validateTeamSize(teamSizeRange: unknown): ValidationResult {
 
   const teamSizeNum = parseInt(teamSizeRange as string, 10);
   
-  if (isNaN(teamSizeNum) || teamSizeNum <= MIN_REQUIRED_TEAM_SIZE) {
+  if (isNaN(teamSizeNum) || teamSizeNum < MIN_REQUIRED_TEAM_SIZE) {
     return { valid: false, error: ERROR_MESSAGE };
   }
 
