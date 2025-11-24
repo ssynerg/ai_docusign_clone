@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/db';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Building2, Users, Mail, Calendar } from 'lucide-react';
+import { ArrowLeft, Users, Mail, Calendar } from 'lucide-react';
 import Link from 'next/link';
 import EnterpriseUsersTable from '@/app/components/admin/enterprise-users-table';
 import EnterpriseEditForm from '@/app/components/admin/enterprise-edit-form';
@@ -32,7 +32,7 @@ export default async function EnterpriseDetailPage({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="p-6 space-y-6">
       <div className="flex items-center space-x-4">
         <Link href="/admin/enterprises">
           <Button variant="ghost" size="sm">
@@ -42,7 +42,6 @@ export default async function EnterpriseDetailPage({
         </Link>
         <div>
           <h1 className="text-3xl font-bold">{enterprise.name}</h1>
-          <p className="text-muted-foreground mt-1">{enterprise.domain}</p>
         </div>
       </div>
 
