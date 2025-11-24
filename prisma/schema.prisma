@@ -274,7 +274,7 @@ model Notification {
 model EnterpriseAccount {
   id                String                 @id @default(cuid())
   name              String
-  domain            String                 @unique
+  domain            String?
   contactEmail      String
   contactName       String
   contactPhone      String?

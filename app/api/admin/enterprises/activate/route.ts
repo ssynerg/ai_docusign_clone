@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
 
     // Validate team size
     const teamSize = parseInt(enterpriseRequest.teamSize?.toString().trim().replace(/\D/g, ''), 10) || 1;
-    if (teamSize < 1) {
+    if (teamSize < 25) {
         return NextResponse.json(
             { error: 'Invalid team size in enterprise request.' },
             { status: 400 }
@@ -66,7 +66,6 @@ export async function POST(request: NextRequest) {
     }
 
     // Report initial usage based on team size
-    const subscriptionItemId = subscription.items.data[0].id;
     await stripe.billing.meterEvents.create({
         event_name: 'user_seats',
         payload: {
@@ -77,7 +76,7 @@ export async function POST(request: NextRequest) {
     });
 
     // Update subscription in the database
-    await prisma.subscription.upsert({
+    const localSubscription = await prisma.subscription.upsert({
         where: { userId: contactUser.id },
         update: {
             stripeSubscriptionId: subscription.id,
@@ -107,10 +106,29 @@ export async function POST(request: NextRequest) {
         },
     });
 
+    // TODO: Should filter domain from contact email to prevent things like "gmail.com"
+    await prisma.enterpriseAccount.create({
+        data: {
+            name: enterpriseRequest.companyName,
+            domain: enterpriseRequest.contactEmail.split('@')[1],
+            contactName: enterpriseRequest.contactName || "N/A", // ✅ corrected spelling
+            contactEmail: enterpriseRequest.contactEmail,
+            notes: enterpriseRequest.message,
+            currentUserCount: 1,
+            administratorId: contactUser.id,
+            subscriptionId: localSubscription.id,
+            userLimit: teamSize,
+            isActive: true,
+        }
+    });
+
     // Update the enterprise request status to ACTIVATED
     await prisma.enterpriseRequests.update({
         where: { id: requestId },
-        data: { status: 'ACTIVATED', updatedAt: new Date() },
+        data: { 
+            status: 'ACTIVATED',
+            updatedAt: new Date(),
+        },
     });
 
     return NextResponse.json({ message: 'Enterprise request activated successfully' });
