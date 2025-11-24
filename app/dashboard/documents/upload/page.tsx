@@ -207,6 +207,60 @@ export default function UploadDocumentPage() {
   };
 
   // ==========================
+  // Save Draft
+  // ==========================
+  const handleSaveDraft = async () => {
+    if (!selectedDoc) return;
+
+    try {
+      // 1. Save document metadata (title, summary, etc.)
+      await fetch(`/api/documents/${selectedDoc.id}/save`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: selectedDoc.title,
+          description,
+          aiSummary: documentData.aiSummary,
+          signers,           // save signers for later
+          signingOrder       // save signing order too
+        }),
+      });
+
+      // 2. Save all existing field assignments (including temp-X)
+      const fieldsRes = await fetch(`/api/documents/${selectedDoc.id}/fields`);
+      const fieldsData = await fieldsRes.json();
+
+      for (const field of fieldsData.fields || []) {
+        // Save field assignment + position + size without converting signer IDs
+        await fetch(`/api/documents/${selectedDoc.id}/fields/${field.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            assignedToId: field.assignedToId || null,
+            x: field.x,
+            y: field.y,
+            width: field.width,
+            height: field.height,
+            value: field.value || null
+          }),
+        });
+      }
+
+      toast({
+        title: "Draft Saved",
+        description: "Your document has been saved. You can return later to continue editing.",
+      });
+
+    } catch (err) {
+      toast({
+        title: "Save Failed",
+        description: String(err),
+        variant: "destructive",
+      });
+    }
+  };
+
+  // ==========================
   // Save + send invites
   // ==========================
   const handleSave = async () => {
@@ -395,41 +449,43 @@ export default function UploadDocumentPage() {
 
       <div className="flex flex-1 overflow-hidden">
         {/* Sidebar */}
-        <aside className="w-20 md:w-64 border-r bg-white overflow-y-auto">
-          <div className="p-4 border-b flex justify-between items-center">
-            <h2 className="font-semibold">Documents</h2>
+        {!documentData && (
+          <aside className="w-20 md:w-64 border-r bg-white overflow-y-auto">
+            <div className="p-4 border-b flex justify-between items-center">
+              <h2 className="font-semibold">Documents</h2>
 
-            <Button
-              size="sm"
-              onClick={() => {
-                setFile(null);
-                setDocumentData(null);
-                setSelectedDoc(null);
-                setTitle("");
-                setDescription("");
-                setSigners([{ email: "", name: "" }]);
-                setSigningOrder("PARALLEL");
-              }}
-            >
-              <Upload className="w-4 h-4 mr-1" /> New
-            </Button>          </div>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setFile(null);
+                  setDocumentData(null);
+                  setSelectedDoc(null);
+                  setTitle("");
+                  setDescription("");
+                  setSigners([{ email: "", name: "" }]);
+                  setSigningOrder("PARALLEL");
+                }}
+              >
+                <Upload className="w-4 h-4 mr-1" /> New
+              </Button>          </div>
 
-          {documents.map((doc) => (
-            <div
-              key={doc.id}
-              onClick={() => {
-                setSelectedDoc(doc);
-                setDocumentData(doc);
-              }}
-              className={`p-3 cursor-pointer border-b ${
-                selectedDoc?.id === doc.id ? "bg-gray-100" : "hover:bg-gray-50"
-              }`}
-            >
-              <p className="font-medium truncate">{doc.title}</p>
-              <p className="text-xs text-gray-500">{doc.fileType}</p>
-            </div>
-          ))}
-        </aside>
+            {documents.map((doc) => (
+              <div
+                key={doc.id}
+                onClick={() => {
+                  setSelectedDoc(doc);
+                  setDocumentData(doc);
+                }}
+                className={`p-3 cursor-pointer border-b ${
+                  selectedDoc?.id === doc.id ? "bg-gray-100" : "hover:bg-gray-50"
+                }`}
+              >
+                <p className="font-medium truncate">{doc.title}</p>
+                <p className="text-xs text-gray-500">{doc.fileType}</p>
+              </div>
+            ))}
+          </aside>
+        )}
 
         {/* Main Panel */}
         <main className="flex-1 overflow-y-auto p-4">
@@ -529,7 +585,7 @@ export default function UploadDocumentPage() {
 
           {/* Document + Field Editor */}
           {documentData && (
-            <div className="flex gap-4">
+            <div className="flex gap-2">
               {/* Left: Field Palette */}
               <div>
                 <FieldPalette
@@ -556,10 +612,10 @@ export default function UploadDocumentPage() {
                       id: `temp-${idx}`,
                       email: s.email,
                       name: s.name || s.email,
-                    }))}
+                    }))
+                  }
                   mode="edit"
                   onFieldsUpdate={() => {
-                    // Reload fields
                     fetch(`/api/documents/${documentData.id}/fields`)
                       .then((res) => res.json())
                       .then((data) =>
@@ -570,10 +626,11 @@ export default function UploadDocumentPage() {
                       );
                   }}
                 />
+
               </div>
 
               {/* Right Panel */}
-              <div className="w-80 flex flex-col gap-4">
+              <div className="w-80 flex flex-col gap-2">
                 {/* Summary */}
                 <Card>
                   <CardHeader>
@@ -616,6 +673,13 @@ export default function UploadDocumentPage() {
                     </p>
                   </div>
                 </Card>
+
+                <Button
+                  onClick={handleSaveDraft}
+                  className="bg-blue-600 text-white"
+                >
+                  Save for later
+                </Button>
 
                 <Button
                   onClick={handleSave}

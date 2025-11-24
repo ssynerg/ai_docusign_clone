@@ -125,7 +125,7 @@ export default function PdfFieldOverlay({
   const [selectedField, setSelectedField] = useState<Field | null>(null);
   const [pdfLoading, setPdfLoading] = useState(true);
   const [ocrLoading, setOcrLoading] = useState(false);
-  const [scale, setScale] = useState(1.2);
+  const [scale, setScale] = useState(1);
   const [pdfSize, setPdfSize] = useState({ width: 0, height: 0 });
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -150,6 +150,8 @@ export default function PdfFieldOverlay({
 
   // Quick signer assignment dropdown
   const [showQuickAssign, setShowQuickAssign] = useState<string | null>(null);
+
+  const [pageInput, setPageInput] = useState("");
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -521,6 +523,7 @@ export default function PdfFieldOverlay({
 
       setFields((prev) => prev.filter((f) => f.id !== fieldId));
       setSelectedField(null);
+      onFieldsUpdate?.();
     } catch (err) {
       console.error('Delete field error:', err);
     }
@@ -762,11 +765,39 @@ export default function PdfFieldOverlay({
     (f) => f.pageNumber === currentPage || !f.pageNumber
   );
 
+  const commitPageChange = () => {
+    if (pageInput.trim() === "") {
+      // Restore actual page number if empty
+      setPageInput(String(currentPage));
+      return;
+    }
+
+    const num = parseInt(pageInput, 10);
+
+    if (isNaN(num) || num < 1) {
+      setCurrentPage(1);
+      setPageInput("1");
+      return;
+    }
+
+    if (num > totalPages) {
+      setCurrentPage(totalPages);
+      setPageInput(String(totalPages));
+      return;
+    }
+
+    setCurrentPage(num);
+  };
+
+  useEffect(() => {
+    setPageInput(String(currentPage));
+  }, [currentPage]);
+
   // ======================================================
   // Render
   // ======================================================
   return (
-    <div className="w-full flex flex-col gap-4">
+    <div className="w-full flex flex-col gap-2">
       {/* === Controls Bar === */}
       <div className="flex flex-wrap items-center gap-3">
         {mode === 'edit' && (
@@ -792,30 +823,69 @@ export default function PdfFieldOverlay({
         {/* Page Navigation */}
         {totalPages > 1 && (
           <div className="flex items-center gap-2">
+
+            {/* Previous Button */}
             <Button
               variant="outline"
               size="sm"
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage === 1}
             >
-              Previous
+              {"<"}
             </Button>
-            <span className="text-sm text-gray-600">
-              Page {currentPage} of {totalPages}
-            </span>
+
+            {/* Editable Page Input */}
+            <div className="flex items-center gap-1 text-sm text-gray-600">
+              <Input
+                type="text"
+                value={pageInput}
+                onChange={(e) => {
+                  const raw = e.target.value;
+
+                  // Allow empty while typing
+                  if (raw === "") {
+                    setPageInput("");
+                    return;
+                  }
+
+                  // Allow only digits
+                  if (/^\d+$/.test(raw)) {
+                    setPageInput(raw);
+                  }
+                }}
+
+                // On Enter → commit
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    commitPageChange();
+                  }
+                }}
+
+                // Leaving the box → commit
+                onBlur={() => {
+                  commitPageChange();
+                }}
+
+                className="w-10 h-8 text-center"
+              />
+              of {totalPages}
+            </div>
+
+            {/* Next Button */}
             <Button
               variant="outline"
               size="sm"
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages}
             >
-              Next
+              {">"}
             </Button>
           </div>
         )}
 
+
         {/* Zoom Controls */}
-        <div className="flex items-center gap-2 ml-auto">
+        <div className="flex items-center gap-1 ml-auto">
           <Button
             variant="outline"
             size="sm"
@@ -823,7 +893,7 @@ export default function PdfFieldOverlay({
           >
             -
           </Button>
-          <span className="text-sm text-gray-600 min-w-[60px] text-center">
+          <span className="text-sm text-gray-600 min-w-[50px] text-center">
             {Math.round(scale * 100)}%
           </span>
           <Button
@@ -839,221 +909,219 @@ export default function PdfFieldOverlay({
       {/* === PDF + Field Overlay Container === */}
       <div
         ref={containerRef}
-        className={`relative border rounded-lg mx-auto overflow-auto ${
+        className={`relative border rounded-lg overflow-auto ${
           isDraggingOver ? 'bg-blue-50 border-blue-400 border-2' : 'bg-gray-100'
-        }`}
+        } w-full`}
         style={{
-          maxHeight: '70vh',
-          width: pdfSize.width ? pdfSize.width + 20 : '100%',
+          maxHeight: '80vh',
         }}
         onDrop={handleDrop}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
       >
-        <div
-          className="relative"
-          style={{ width: pdfSize.width, height: pdfSize.height }}
-        >
-          {/* Loading overlay */}
-          {pdfLoading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-white/80 z-20">
-              <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+        <div className="relative w-full flex justify-center">
+          <div style={{ width: pdfSize.width, height: pdfSize.height, position: "relative" }}>
+            {/* Loading overlay */}
+            {pdfLoading && (
+              <div className="absolute inset-0 flex items-center justify-center bg-white/80 z-20">
+                <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+              </div>
+            )}
+
+            {/* PDF Canvas */}
+            <canvas
+              ref={canvasRef}
+              className="absolute top-0 left-0"
+              style={{ zIndex: 1 }}
+            />
+
+            {/* Field Overlays */}
+            <div
+              className="absolute top-0 left-0 pointer-events-none"
+              style={{
+                width: pdfSize.width,
+                height: pdfSize.height,
+                zIndex: 10,
+              }}
+            >
+              {currentPageFields.map((field) => {
+                const colors = FIELD_COLORS[field.fieldType] || FIELD_COLORS.TEXT;
+                const isSelected = selectedField?.id === field.id;
+                const isAssignedToMe = mode === 'sign' && field.assignedToId === currentSignerId;
+                const isFilled = !!field.value;
+                const isDragging = draggedFieldId === field.id;
+                const isResizing = resizingField === field.id;
+
+                // Get assigned signer name
+                const assignedSigner = signers.find(s => s.id === field.assignedToId);
+
+                return (
+                  <div
+                    key={field.id}
+                    className={`absolute transition-all pointer-events-auto ${
+                      mode === 'view' ? 'border-0 bg-transparent' : `border-2 rounded ${colors.bg} ${colors.border}`
+                    } ${
+                      isSelected ? 'ring-2 ring-blue-400 ring-offset-2' : ''
+                    } ${
+                      mode === 'view' ? '' : isFilled ? 'opacity-90' : 'opacity-70 hover:opacity-100'
+                    } ${
+                      mode === 'edit' && !isDragging && !isResizing ? 'cursor-move' :
+                      mode === 'view' ? 'cursor-default' : 'cursor-pointer'
+                    } ${
+                      isDragging || isResizing ? 'opacity-60 shadow-lg' : ''
+                    }`}
+                    style={{
+                      top: field.y * scale,
+                      left: field.x * scale,
+                      width: field.width * scale,
+                      height: field.height * scale,
+                      minWidth: 30,
+                      minHeight: 20,
+                    }}
+                    onClick={(e) => handleFieldClick(e, field)}
+                    onMouseDown={mode === 'edit' ? (e) => handleFieldDragStart(e, field.id) : undefined}
+                  >
+                    {/* Field Type Badge */}
+                    {mode !== 'view' && (
+                      <div
+                        className={`absolute -top-5 left-0 ${colors.bg} ${colors.text} text-[10px] px-1.5 py-0.5 rounded-t flex items-center gap-1 whitespace-nowrap`}
+                      >
+                        {FIELD_ICONS[field.fieldType]}
+                        {field.label}
+                        {field.required && <span className="text-red-500">*</span>}
+                      </div>
+                    )}
+
+                    {/* Assigned Signer Badge (Edit Mode) */}
+                    {mode === 'edit' && assignedSigner && (
+                      <div className="absolute -bottom-5 left-0 z-20">
+                        <div
+                          className="bg-gray-700 text-white text-[10px] px-1.5 py-0.5 rounded-b flex items-center gap-1 whitespace-nowrap cursor-pointer hover:bg-gray-800"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowQuickAssign(showQuickAssign === field.id ? null : field.id);
+                          }}
+                        >
+                          <User className="h-2.5 w-2.5" />
+                          {assignedSigner.name || assignedSigner.email}
+                          <ChevronDown className="h-2.5 w-2.5" />
+                        </div>
+
+                        {/* Quick Assign Dropdown */}
+                        {showQuickAssign === field.id && (
+                          <div className="absolute top-full left-0 mt-1 bg-white border border-gray-300 rounded shadow-lg min-w-[150px] z-30">
+                            <div className="text-[10px] font-semibold px-2 py-1 border-b bg-gray-50">
+                              Assign to:
+                            </div>
+                            {signers.map((signer) => (
+                              <div
+                                key={signer.id}
+                                className={`px-2 py-1.5 text-[11px] hover:bg-blue-50 cursor-pointer ${
+                                  signer.id === field.assignedToId ? 'bg-blue-100 font-semibold' : ''
+                                }`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleAssignSigner(field.id, signer.id);
+                                  setShowQuickAssign(null);
+                                }}
+                              >
+                                {signer.name || signer.email}
+                              </div>
+                            ))}
+                            <div
+                              className="px-2 py-1.5 text-[11px] hover:bg-red-50 cursor-pointer border-t text-red-600"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleAssignSigner(field.id, '');
+                                setShowQuickAssign(null);
+                              }}
+                            >
+                              Unassign
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Unassigned Warning (Edit Mode) */}
+                    {mode === 'edit' && !assignedSigner && (
+                      <div className="absolute -bottom-5 left-0 z-20">
+                        <div
+                          className="bg-red-600 text-white text-[10px] px-1.5 py-0.5 rounded-b flex items-center gap-1 whitespace-nowrap animate-pulse cursor-pointer hover:bg-red-700"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowQuickAssign(showQuickAssign === field.id ? null : field.id);
+                          }}
+                        >
+                          ⚠ Unassigned
+                          <ChevronDown className="h-2.5 w-2.5" />
+                        </div>
+
+                        {/* Quick Assign Dropdown */}
+                        {showQuickAssign === field.id && (
+                          <div className="absolute top-full left-0 mt-1 bg-white border border-gray-300 rounded shadow-lg min-w-[150px] z-30">
+                            <div className="text-[10px] font-semibold px-2 py-1 border-b bg-gray-50">
+                              Assign to:
+                            </div>
+                            {signers.map((signer) => (
+                              <div
+                                key={signer.id}
+                                className="px-2 py-1.5 text-[11px] hover:bg-blue-50 cursor-pointer"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleAssignSigner(field.id, signer.id);
+                                  setShowQuickAssign(null);
+                                }}
+                              >
+                                {signer.name || signer.email}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Filled Value Display */}
+                    {isFilled && (
+                      <div className="absolute inset-0 flex items-center justify-center overflow-hidden p-1">
+                        {(field.fieldType === 'SIGNATURE' || field.fieldType === 'INITIALS') &&
+                        field.value?.startsWith('data:image') ? (
+                          <img
+                            src={field.value}
+                            alt={field.fieldType}
+                            className="max-h-full max-w-full object-contain"
+                          />
+                        ) : field.fieldType === 'CHECKBOX' ? (
+                          <Check className="h-4 w-4 text-green-600" />
+                        ) : (
+                          <span className="text-xs truncate">{field.value}</span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Sign Here Indicator */}
+                    {mode === 'sign' && isAssignedToMe && !isFilled && (
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <span className="text-xs text-gray-500 animate-pulse">
+                          Click to {field.fieldType.toLowerCase()}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Resize Handle (Edit Mode Only) */}
+                    {mode === 'edit' && isSelected && (
+                      <div
+                        className="absolute -right-1 -bottom-1 w-3 h-3 bg-blue-500 border border-white rounded-full cursor-nwse-resize"
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          handleResizeStart(e, field.id);
+                        }}
+                      />
+                    )}
+                  </div>
+                );
+              })}
             </div>
-          )}
-
-          {/* PDF Canvas */}
-          <canvas
-            ref={canvasRef}
-            className="absolute top-0 left-0"
-            style={{ zIndex: 1 }}
-          />
-
-          {/* Field Overlays */}
-          <div
-            className="absolute top-0 left-0 pointer-events-none"
-            style={{
-              width: pdfSize.width,
-              height: pdfSize.height,
-              zIndex: 10,
-            }}
-          >
-            {currentPageFields.map((field) => {
-              const colors = FIELD_COLORS[field.fieldType] || FIELD_COLORS.TEXT;
-              const isSelected = selectedField?.id === field.id;
-              const isAssignedToMe = mode === 'sign' && field.assignedToId === currentSignerId;
-              const isFilled = !!field.value;
-              const isDragging = draggedFieldId === field.id;
-              const isResizing = resizingField === field.id;
-
-              // Get assigned signer name
-              const assignedSigner = signers.find(s => s.id === field.assignedToId);
-
-              return (
-                <div
-                  key={field.id}
-                  className={`absolute transition-all pointer-events-auto ${
-                    mode === 'view' ? 'border-0 bg-transparent' : `border-2 rounded ${colors.bg} ${colors.border}`
-                  } ${
-                    isSelected ? 'ring-2 ring-blue-400 ring-offset-2' : ''
-                  } ${
-                    mode === 'view' ? '' : isFilled ? 'opacity-90' : 'opacity-70 hover:opacity-100'
-                  } ${
-                    mode === 'edit' && !isDragging && !isResizing ? 'cursor-move' :
-                    mode === 'view' ? 'cursor-default' : 'cursor-pointer'
-                  } ${
-                    isDragging || isResizing ? 'opacity-60 shadow-lg' : ''
-                  }`}
-                  style={{
-                    top: field.y * scale,
-                    left: field.x * scale,
-                    width: field.width * scale,
-                    height: field.height * scale,
-                    minWidth: 30,
-                    minHeight: 20,
-                  }}
-                  onClick={(e) => handleFieldClick(e, field)}
-                  onMouseDown={mode === 'edit' ? (e) => handleFieldDragStart(e, field.id) : undefined}
-                >
-                  {/* Field Type Badge */}
-                  {mode !== 'view' && (
-                    <div
-                      className={`absolute -top-5 left-0 ${colors.bg} ${colors.text} text-[10px] px-1.5 py-0.5 rounded-t flex items-center gap-1 whitespace-nowrap`}
-                    >
-                      {FIELD_ICONS[field.fieldType]}
-                      {field.label}
-                      {field.required && <span className="text-red-500">*</span>}
-                    </div>
-                  )}
-
-                  {/* Assigned Signer Badge (Edit Mode) */}
-                  {mode === 'edit' && assignedSigner && (
-                    <div className="absolute -bottom-5 left-0 z-20">
-                      <div
-                        className="bg-gray-700 text-white text-[10px] px-1.5 py-0.5 rounded-b flex items-center gap-1 whitespace-nowrap cursor-pointer hover:bg-gray-800"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setShowQuickAssign(showQuickAssign === field.id ? null : field.id);
-                        }}
-                      >
-                        <User className="h-2.5 w-2.5" />
-                        {assignedSigner.name || assignedSigner.email}
-                        <ChevronDown className="h-2.5 w-2.5" />
-                      </div>
-
-                      {/* Quick Assign Dropdown */}
-                      {showQuickAssign === field.id && (
-                        <div className="absolute top-full left-0 mt-1 bg-white border border-gray-300 rounded shadow-lg min-w-[150px] z-30">
-                          <div className="text-[10px] font-semibold px-2 py-1 border-b bg-gray-50">
-                            Assign to:
-                          </div>
-                          {signers.map((signer) => (
-                            <div
-                              key={signer.id}
-                              className={`px-2 py-1.5 text-[11px] hover:bg-blue-50 cursor-pointer ${
-                                signer.id === field.assignedToId ? 'bg-blue-100 font-semibold' : ''
-                              }`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleAssignSigner(field.id, signer.id);
-                                setShowQuickAssign(null);
-                              }}
-                            >
-                              {signer.name || signer.email}
-                            </div>
-                          ))}
-                          <div
-                            className="px-2 py-1.5 text-[11px] hover:bg-red-50 cursor-pointer border-t text-red-600"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleAssignSigner(field.id, '');
-                              setShowQuickAssign(null);
-                            }}
-                          >
-                            Unassign
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Unassigned Warning (Edit Mode) */}
-                  {mode === 'edit' && !assignedSigner && (
-                    <div className="absolute -bottom-5 left-0 z-20">
-                      <div
-                        className="bg-red-600 text-white text-[10px] px-1.5 py-0.5 rounded-b flex items-center gap-1 whitespace-nowrap animate-pulse cursor-pointer hover:bg-red-700"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setShowQuickAssign(showQuickAssign === field.id ? null : field.id);
-                        }}
-                      >
-                        ⚠ Unassigned
-                        <ChevronDown className="h-2.5 w-2.5" />
-                      </div>
-
-                      {/* Quick Assign Dropdown */}
-                      {showQuickAssign === field.id && (
-                        <div className="absolute top-full left-0 mt-1 bg-white border border-gray-300 rounded shadow-lg min-w-[150px] z-30">
-                          <div className="text-[10px] font-semibold px-2 py-1 border-b bg-gray-50">
-                            Assign to:
-                          </div>
-                          {signers.map((signer) => (
-                            <div
-                              key={signer.id}
-                              className="px-2 py-1.5 text-[11px] hover:bg-blue-50 cursor-pointer"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleAssignSigner(field.id, signer.id);
-                                setShowQuickAssign(null);
-                              }}
-                            >
-                              {signer.name || signer.email}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Filled Value Display */}
-                  {isFilled && (
-                    <div className="absolute inset-0 flex items-center justify-center overflow-hidden p-1">
-                      {(field.fieldType === 'SIGNATURE' || field.fieldType === 'INITIALS') &&
-                      field.value?.startsWith('data:image') ? (
-                        <img
-                          src={field.value}
-                          alt={field.fieldType}
-                          className="max-h-full max-w-full object-contain"
-                        />
-                      ) : field.fieldType === 'CHECKBOX' ? (
-                        <Check className="h-4 w-4 text-green-600" />
-                      ) : (
-                        <span className="text-xs truncate">{field.value}</span>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Sign Here Indicator */}
-                  {mode === 'sign' && isAssignedToMe && !isFilled && (
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <span className="text-xs text-gray-500 animate-pulse">
-                        Click to {field.fieldType.toLowerCase()}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Resize Handle (Edit Mode Only) */}
-                  {mode === 'edit' && isSelected && (
-                    <div
-                      className="absolute -right-1 -bottom-1 w-3 h-3 bg-blue-500 border border-white rounded-full cursor-nwse-resize"
-                      onMouseDown={(e) => {
-                        e.stopPropagation();
-                        handleResizeStart(e, field.id);
-                      }}
-                    />
-                  )}
-                </div>
-              );
-            })}
           </div>
         </div>
       </div>
