@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Check } from "lucide-react";
+import Link from "next/link";
 
 export function PricingHero() {
 	const plans = [
@@ -130,15 +131,17 @@ export function PricingHero() {
 									))}
 								</div>
 
-								<Button
-									className={`w-full mt-auto ${
-										plan.highlighted
-											? "bg-blue-600 hover:bg-blue-700 text-white"
-											: "bg-gray-900 hover:bg-gray-800 text-white"
-									}`}
-								>
-									{plan.cta}
-								</Button>
+								<Link href="/auth/sign-up" className="mt-auto"> {/* Placeholder link, should pass plan which links to upgrade page */}
+									<Button
+										className={`w-full ${
+											plan.highlighted
+												? "bg-blue-600 hover:bg-blue-700 text-white"
+												: "bg-gray-900 hover:bg-gray-800 text-white"
+										}`}
+									>
+										{plan.cta}
+									</Button>
+								</Link>
 							</Card>
 						))}
 					</div>

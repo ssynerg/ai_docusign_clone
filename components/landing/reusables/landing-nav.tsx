@@ -51,7 +51,7 @@ export function LandingNav({ page, setPage }: { page: 'home' | 'features' | 'pri
 								size="sm"
 								className="bg-blue-600 hover:bg-blue-700"
 							>
-								Start Free Trial
+								Start For Free
 							</Button>
 						</Link>
 					</div>
@@ -93,7 +93,7 @@ export function LandingNav({ page, setPage }: { page: 'home' | 'features' | 'pri
 								Sign In
 							</Button>
 							<Button size="sm" className="w-full bg-blue-600 hover:bg-blue-700 text-white">
-								Start Free Trial
+								Start For Free
 							</Button>
 						</div>
 					</div>

@@ -1,7 +1,7 @@
 import { FileSignature } from "lucide-react";
 import Link from "next/link";
 
-export function LandingFooter() {
+export function LandingFooter({ setPage }: { setPage: (page: 'home' | 'features' | 'pricing' | 'security') => void }) {
 	return (
 		<footer className="bg-[#1a1d29] text-white w-full">
 			<div className="mx-auto max-w-7xl px-6 lg:px-8 py-16">
@@ -29,6 +29,7 @@ export function LandingFooter() {
 							<li>
 								<Link
 									href="/#"
+									onClick={() => setPage('features')}
 									className="hover:text-white transition-colors"
 								>
 									Features
@@ -37,6 +38,7 @@ export function LandingFooter() {
 							<li>
 								<Link
 									href="/#"
+									onClick={() => setPage('pricing')}
 									className="hover:text-white transition-colors"
 								>
 									Pricing
@@ -45,6 +47,7 @@ export function LandingFooter() {
 							<li>
 								<Link
 									href="/#"
+									onClick={() => setPage('security')}
 									className="hover:text-white transition-colors"
 								>
 									Security
