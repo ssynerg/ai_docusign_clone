@@ -234,12 +234,12 @@ export async function uploadFile(
  * - For hybrid, returns local path (with S3 fallback)
  * @param storagePath - The file path in storage
  * @param provider - Storage provider (LOCAL, AWS, etc.)
- * @param expiresIn - Expiry time in seconds (default: 3600 for 1 hour, use 300 for 5 minutes)
+ * @param expiresIn - Expiry time in seconds (default: 300 for 5 minutes)
  */
 export async function getFileDownloadUrl(
   storagePath: string,
   provider: CloudProvider,
-  expiresIn: number = 3600,
+  expiresIn: number = 300,
 ): Promise<string> {
   switch (provider) {
     case CloudProvider.LOCAL:

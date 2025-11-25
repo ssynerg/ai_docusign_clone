@@ -56,6 +56,8 @@ export default function TemplatePage({ params }: { params: { id: string } }) {
 
 	// Fetch secure URL when template changes
 	useEffect(() => {
+		let interval: NodeJS.Timeout | null = null;
+
 		const fetchSecureUrl = async () => {
 			if (!id) {
 				setPdfUrl("");
@@ -76,7 +78,7 @@ export default function TemplatePage({ params }: { params: { id: string } }) {
 				setPdfUrl(data.url);
 
 				// Refresh URL every 4 minutes (before 5 min expiry)
-				const interval = setInterval(async () => {
+				interval = setInterval(async () => {
 					const refreshRes = await fetch(`/api/templates/${id}/secure-url`, {
 						credentials: "include",
 					});
@@ -85,14 +87,18 @@ export default function TemplatePage({ params }: { params: { id: string } }) {
 						setPdfUrl(refreshData.url);
 					}
 				}, 4 * 60 * 1000);
-
-				return () => clearInterval(interval);
 			} catch (err) {
 				console.error("Error fetching secure URL:", err);
 			}
 		};
 
 		fetchSecureUrl();
+
+		return () => {
+			if (interval) {
+				clearInterval(interval);
+			}
+		};
 	}, [id]);
 
 	if (loading) {

@@ -93,6 +93,8 @@ export default function DocumentDetailPage() {
 
   // Fetch secure PDF URL
   useEffect(() => {
+    let interval: NodeJS.Timeout | null = null;
+
     const fetchSecureUrl = async () => {
       if (!documentId) return;
       
@@ -120,7 +122,7 @@ export default function DocumentDetailPage() {
         console.log("[Frontend] Received secure URL:", data.url);
 
         // Refresh URL every 4 minutes (before 5 min expiry)
-        const interval = setInterval(async () => {
+        interval = setInterval(async () => {
           const refreshRes = await fetch(`/api/documents/${documentId}/secure-url`, {
             credentials: "include",
           });
@@ -129,8 +131,6 @@ export default function DocumentDetailPage() {
             setPdfUrl(refreshData.url);
           }
         }, 4 * 60 * 1000);
-
-        return () => clearInterval(interval);
       } catch (err) {
         console.error("Error fetching secure URL:", err);
         setAccessError("Failed to load document. Please try again.");
@@ -138,6 +138,12 @@ export default function DocumentDetailPage() {
     };
 
     fetchSecureUrl();
+
+    return () => {
+      if (interval) {
+        clearInterval(interval);
+      }
+    };
   }, [documentId]);
 
   const handleDownload = async () => {

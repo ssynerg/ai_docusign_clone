@@ -88,8 +88,6 @@ function SignPageContent() {
   const [submitting, setSubmitting] = useState(false);
   const [completed, setCompleted] = useState(false);
   const [pdfUrl, setPdfUrl] = useState<string>("");
-  const [urlRefreshInterval, setUrlRefreshInterval] =
-    useState<NodeJS.Timeout | null>(null);
 
   // Fetch secure PDF URL
   const fetchSecureUrl = useCallback(async () => {
@@ -110,6 +108,8 @@ function SignPageContent() {
 
   // Fetch signer info using the secure access route
   useEffect(() => {
+    let interval: NodeJS.Timeout | null = null;
+
     const fetchSigner = async () => {
       // Guard against missing token
       if (!token) {
@@ -188,8 +188,7 @@ function SignPageContent() {
         await fetchSecureUrl();
 
         // Refresh URL every 4 minutes (before 5 min expiry)
-        const interval = setInterval(fetchSecureUrl, 4 * 60 * 1000);
-        setUrlRefreshInterval(interval);
+        interval = setInterval(fetchSecureUrl, 4 * 60 * 1000);
       } catch (err: any) {
         console.error("Error fetching signer:", err);
         setError(err.message || "Failed to load signing information");
@@ -201,8 +200,8 @@ function SignPageContent() {
 
     // Cleanup interval on unmount
     return () => {
-      if (urlRefreshInterval) {
-        clearInterval(urlRefreshInterval);
+      if (interval) {
+        clearInterval(interval);
       }
     };
   }, [token, fetchSecureUrl]);
