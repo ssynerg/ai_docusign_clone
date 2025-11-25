@@ -131,7 +131,7 @@ export function PricingHero() {
 									))}
 								</div>
 
-								<Link href="/auth/sign-up" className="mt-auto"> {/* Placeholder link, should pass plan which links to upgrade page */}
+								<Link href={`/auth/signup` + (plan.name.toLowerCase() !== 'free' ? `?plan=${encodeURIComponent(plan.name.toLowerCase())}` : '')} className="mt-auto">
 									<Button
 										className={`w-full ${
 											plan.highlighted

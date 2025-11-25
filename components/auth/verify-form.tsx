@@ -74,7 +74,7 @@ export function VerifyForm() {
 		setError(null);
 		setIsVerifying(true);
 		try {
-			const result = await fetch("/api/auth/verify", {
+				const result = await fetch("/api/auth/verify", {
                 method: "POST",
                 body: JSON.stringify({ code }),
                 headers: {
@@ -89,7 +89,15 @@ export function VerifyForm() {
 				title: "Email verified!",
 				description: "Your account is now verified.",
 			});
-			router.replace("/dashboard");
+			// Redirect based on optional plan param
+			const plan = (params.get("plan") || "").toLowerCase();
+			if (plan === "basic" || plan === "pro") {
+				router.replace(`/dashboard/billing/upgrade?plan=${encodeURIComponent(plan)}`);
+			} else if (plan === "enterprise") {
+				router.replace("/dashboard/billing/enterprise-contact");
+			} else {
+				router.replace("/dashboard");
+			}
 		} catch (err) {
 			setError("Something went wrong. Please try again.");
 		} finally {

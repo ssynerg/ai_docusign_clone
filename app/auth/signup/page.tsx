@@ -72,7 +72,7 @@ export default function SignupPage() {
               <CardHeader className="space-y-1">
                 <CardTitle className="text-2xl font-semibold text-center">Create Account</CardTitle>
                 <CardDescription className="text-center">
-                  Start your 14-day free trial today
+                  Get started signing documents today
                 </CardDescription>
               </CardHeader>
               <CardContent>

@@ -52,7 +52,7 @@ export function LandingPrices({ setPage }: { setPage: (page: 'home' | 'features'
 									</span>
 								)}
 							</div>
-							<Link href="/auth/sign-up"> {/* Placeholder link, should pass plan which links to upgrade page */}
+							<Link href={`/auth/signup` + (plan.name.toLowerCase() !== 'free' ? `?plan=${encodeURIComponent(plan.name.toLowerCase())}` : '')}>
 								<Button
 									className={
 										plan.highlight
