@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, Brain } from "lucide-react";
+import Link from "next/link";
 
 export function FeaturesHero() {
     return (
@@ -21,13 +22,17 @@ export function FeaturesHero() {
               Enterprise-grade document signing powered by advanced AI and built for teams of any size. From automation to security, we've got you covered.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Button size="lg" className="bg-blue-600 hover:bg-blue-700 px-8">
-                Start For Free
-                <ArrowRight className="w-4 h-4 ml-2" />
-              </Button>
-              <Button size="lg" variant="outline" className="px-8 border-gray-300">
-                Schedule a Demo
-              </Button>
+              <Link href="/auth/signup">
+                <Button size="lg" className="bg-blue-600 hover:bg-blue-700 px-8">
+                  Start For Free
+                  <ArrowRight className="w-4 h-4 ml-2" />
+                </Button>
+              </Link>
+              <a href="/contact?inquiryType=demo">
+                <Button size="lg" variant="outline" className="px-8 border-gray-300">
+                  Schedule a Demo
+                </Button>
+              </a>
             </div>
           </div>
         </div>

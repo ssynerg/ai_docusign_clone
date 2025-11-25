@@ -116,12 +116,15 @@ export async function POST(request: NextRequest) {
     const emailDomain = email.split("@")[1];
 
     // Check if email domain matches any enterprise account (if no invitation)
-    let enterpriseAccount = invitation?.enterprise || null;
-    if (!enterpriseAccount) {
-      enterpriseAccount = await prisma.enterpriseAccount.findFirst({
-        where: { domain: emailDomain, isActive: true },
-      });
-    }
+    // Disabled for now, only allow via invitation because of issues with generic domains like gmail.com
+    // Remove common public domains later if enabling
+    let enterpriseAccount = null;
+    // let enterpriseAccount = invitation?.enterprise || null;
+    // if (!enterpriseAccount) {
+    //   enterpriseAccount = await prisma.enterpriseAccount.findFirst({
+    //     where: { domain: emailDomain, isActive: true },
+    //   });
+    // }
 
     // Referral_code check
     let referrerId: string | null = null;

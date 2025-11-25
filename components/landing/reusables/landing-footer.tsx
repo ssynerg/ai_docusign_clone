@@ -62,7 +62,7 @@ export function LandingFooter({ setPage }: { setPage: (page: 'home' | 'features'
 						<ul className="space-y-2.5 text-sm text-gray-400">
 							<li>
 								<a
-									href="#"
+									href="https://synergytech.cloud/about"
 									className="hover:text-white transition-colors"
 								>
 									About Us
@@ -70,7 +70,7 @@ export function LandingFooter({ setPage }: { setPage: (page: 'home' | 'features'
 							</li>
 							<li>
 								<a
-									href="#"
+									href="https://synergytech.cloud/careers"
 									className="hover:text-white transition-colors"
 								>
 									Careers
@@ -78,7 +78,7 @@ export function LandingFooter({ setPage }: { setPage: (page: 'home' | 'features'
 							</li>
 							<li>
 								<a
-									href="#"
+									href="/contact"
 									className="hover:text-white transition-colors"
 								>
 									Contact

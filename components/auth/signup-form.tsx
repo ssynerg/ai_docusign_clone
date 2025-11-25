@@ -16,6 +16,10 @@ export function SignupForm() {
   const searchParams = useSearchParams();
   const referralCode = searchParams.get('ref');
   const invitationToken = searchParams.get('invitation');
+  const planParam = (searchParams.get('plan') || '').toLowerCase();
+  const validPlan = ['basic', 'pro', 'enterprise'].includes(planParam)
+    ? planParam
+    : '';
 
   const [formData, setFormData] = useState({
     email: '',
@@ -105,7 +109,8 @@ export function SignupForm() {
           title: 'Account created successfully!',
           description: 'We\'ve sent a verification code to your email. Please check your inbox and enter the code to verify your account.',
         });
-        router.replace('/auth/verify?email=' + encodeURIComponent(formData.email));
+        const verifyUrl = `/auth/verify?email=${encodeURIComponent(formData.email)}${validPlan ? `&plan=${encodeURIComponent(validPlan)}` : ''}`;
+        router.replace(verifyUrl);
       }
     } catch (error) {
       setError('An unexpected error occurred');
@@ -247,13 +252,12 @@ export function SignupForm() {
             Creating Account...
           </>
         ) : (
-          'Create Account & Start Free Trial'
+          'Create Account'
         )}
       </Button>
 
       <p className="text-xs text-gray-600 text-center">
         By creating an account, you agree to our Terms of Service and Privacy Policy.
-        Your 14-day free trial starts immediately.
       </p>
     </form>
   );
