@@ -402,7 +402,7 @@ export default function UploadDocumentPage() {
           toast({ title: "Invites sent" });
         }
 
-        await fetch("/api/dashboard/notifications/create", {
+        await fetch("/api/notify/notifications/create", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

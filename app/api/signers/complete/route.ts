@@ -4,6 +4,10 @@ import path from "path";
 import { createSignedPDF, generateSignedFilename } from "@/lib/pdf-signer";
 import { generateDocumentHash, generateCertificate } from "@/lib/document-hash";
 import { sendEmail } from "@/lib/email";
+import {
+  renderNextSignerNotification,
+  renderDocumentCompletion,
+} from "@/lib/email-templates";
 
 export const dynamic = 'force-dynamic';
 
@@ -116,18 +120,23 @@ export async function POST(req: Request) {
       if (nextSigner) {
         console.log(`[Complete] Sending invitation to next signer: ${nextSigner.email} (order ${nextSigner.order})`);
 
-        // Send email to next signer
+        // Send email to next signer using professional template
         try {
           const signLink = `${process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000"}/sign/${nextSigner.token}`;
+          
+          const emailHtml = renderNextSignerNotification({
+            signerName: nextSigner.name || nextSigner.email,
+            documentTitle: document.title,
+            previousSignerName: signer.name || signer.email,
+            signLink,
+            signingOrder: nextSigner.order,
+            totalSigners: allSigners.length,
+          });
+
           await sendEmail(
             nextSigner.email,
-            `Signature Request – ${document.title}`,
-            `
-              <p>Hi ${nextSigner.name || "there"},</p>
-              <p>The previous signer has completed their signature. It's now your turn to sign the document "<strong>${document.title}</strong>" on <b>SynergySign</b>.</p>
-              <p><a href="${signLink}" target="_blank">Click here to review and sign the document</a>.</p>
-              <p>Thank you,<br/>SynergySign Team</p>
-            `
+            `Your Turn to Sign – ${document.title}`,
+            emailHtml,
           );
           console.log(`[Complete] ✓ Email sent to next signer: ${nextSigner.email}`);
         } catch (emailErr) {
@@ -218,35 +227,22 @@ export async function POST(req: Request) {
 
         for (const s of allSigners) {
           try {
+            const emailHtml = renderDocumentCompletion({
+              recipientName: s.name || s.email,
+              documentTitle: signer.document.title,
+              signers: allSigners.map((signer: any) => ({
+                name: signer.name,
+                email: signer.email,
+                signedAt: signer.signedAt || new Date(),
+              })),
+              documentHash,
+              completedAt: new Date(),
+            });
+
             await sendEmail({
               to: s.email,
-              subject: `✅ Document Signed: ${signer.document.title}`,
-              html: `
-                <h2>Document Signing Complete</h2>
-                <p>Dear ${s.name},</p>
-                <p>The document "<strong>${signer.document.title}</strong>" has been fully signed by all parties.</p>
-
-                <h3>Signers:</h3>
-                <ul>
-                  ${allSigners.map((signer: any) => `
-                    <li>${signer.name} (${signer.email}) - Signed ${signer.signedAt?.toLocaleDateString() || 'today'}</li>
-                  `).join('')}
-                </ul>
-
-                <h3>Document Integrity</h3>
-                <p><strong>SHA-256 Hash:</strong></p>
-                <p style="font-family: monospace; background: #f5f5f5; padding: 10px; word-break: break-all;">
-                  ${documentHash}
-                </p>
-                <p style="font-size: 12px; color: #666;">
-                  This hash proves the document has not been altered since signing. You can verify the document's
-                  authenticity by calculating its SHA-256 hash and comparing it with the value above.
-                </p>
-
-                <p>The signed document and certificate are attached to this email.</p>
-
-                <p>Thank you for using SynergySign!</p>
-              `,
+              subject: `Document Signed: ${signer.document.title}`,
+              html: emailHtml,
               attachments: [
                 {
                   filename: signedFilename,

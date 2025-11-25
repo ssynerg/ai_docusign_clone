@@ -5,7 +5,7 @@
 
 export interface BaseEmailLayoutProps {
   preheaderText: string;
-  headerIcon: string;
+  headerIcon?: string;
   headerTitle: string;
   headerSubtitle: string;
   content: string;
@@ -59,6 +59,7 @@ export function renderBaseEmailLayout(props: BaseEmailLayoutProps): string {
               <table role="presentation" style="border-collapse:collapse; width:100%;">
                 <tr>
                   <td style="vertical-align:middle;">
+                    ${headerIcon ? `
                     <table role="presentation" style="border-collapse:collapse;">
                       <tr>
                         <td style="width:40px; height:40px; background-color:rgba(255,255,255,0.2); border-radius:8px; text-align:center; vertical-align:middle;">
@@ -70,6 +71,10 @@ export function renderBaseEmailLayout(props: BaseEmailLayoutProps): string {
                         </td>
                       </tr>
                     </table>
+                    ` : `
+                    <div style="font-size:24px; font-weight:700; color:#ffffff; letter-spacing:-0.5px;">${headerTitle}</div>
+                    <div style="font-size:13px; color:rgba(255,255,255,0.9); margin-top:4px;">${headerSubtitle}</div>
+                    `}
                   </td>
                 </tr>
               </table>
