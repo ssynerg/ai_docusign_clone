@@ -455,6 +455,8 @@ enum AuditAction {
   REMINDER_SENT
   TEMPLATE_CREATED
   TEMPLATE_USED
+  FILE_ACCESSED
+  DOCUMENT_ACCESS_DENIED
 }
 
 enum NotificationType {

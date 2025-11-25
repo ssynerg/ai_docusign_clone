@@ -87,6 +87,26 @@ function SignPageContent() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [completed, setCompleted] = useState(false);
+  const [pdfUrl, setPdfUrl] = useState<string>("");
+  const [urlRefreshInterval, setUrlRefreshInterval] =
+    useState<NodeJS.Timeout | null>(null);
+
+  // Fetch secure PDF URL
+  const fetchSecureUrl = useCallback(async () => {
+    if (!token) return;
+
+    try {
+      const res = await fetch(`/api/signers/secure-url?token=${token}`);
+      if (!res.ok) {
+        console.error("Failed to fetch secure URL");
+        return;
+      }
+      const data = await res.json();
+      setPdfUrl(data.url);
+    } catch (err) {
+      console.error("Error fetching secure URL:", err);
+    }
+  }, [token]);
 
   // Fetch signer info using the secure access route
   useEffect(() => {
@@ -148,7 +168,7 @@ function SignPageContent() {
           document: {
             id: data.document.id,
             title: data.document.title,
-            cloudStoragePath: data.document.cloudStoragePath,
+            cloudStoragePath: "", // No need
           },
         };
 
@@ -163,6 +183,13 @@ function SignPageContent() {
         if (data.signer.status === "COMPLETED") {
           setCompleted(true);
         }
+
+        // Fetch secure URL after signer data is loaded
+        await fetchSecureUrl();
+
+        // Refresh URL every 4 minutes (before 5 min expiry)
+        const interval = setInterval(fetchSecureUrl, 4 * 60 * 1000);
+        setUrlRefreshInterval(interval);
       } catch (err: any) {
         console.error("Error fetching signer:", err);
         setError(err.message || "Failed to load signing information");
@@ -171,7 +198,14 @@ function SignPageContent() {
       }
     };
     fetchSigner();
-  }, [token]);
+
+    // Cleanup interval on unmount
+    return () => {
+      if (urlRefreshInterval) {
+        clearInterval(urlRefreshInterval);
+      }
+    };
+  }, [token, fetchSecureUrl]);
 
   // Load fields for completion tracking
   const loadFields = useCallback(async () => {
@@ -277,10 +311,14 @@ function SignPageContent() {
     );
   }
 
-  // Build PDF URL
-  const pdfUrl = signer.document.cloudStoragePath.startsWith("http")
-    ? signer.document.cloudStoragePath
-    : `/api/files/${signer.document.cloudStoragePath}`;
+  // Wait for secure URL to be fetched
+  if (!pdfUrl) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-gray-50">
+        <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">

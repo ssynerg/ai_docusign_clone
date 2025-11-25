@@ -1,6 +1,31 @@
 import nodemailer from "nodemailer";
 
-export async function sendEmail(to: string, subject: string, html: string) {
+interface EmailOptions {
+	to: string;
+	subject: string;
+	html: string;
+	attachments?: Array<{
+		filename: string;
+		path?: string;
+		content?: string;
+	}>;
+}
+
+export async function sendEmail(options: EmailOptions | string, subject?: string, html?: string) {
+	// Support both old signature (to, subject, html) and new signature ({ to, subject, html, attachments })
+	let emailOptions: EmailOptions;
+	
+	if (typeof options === 'string') {
+		// Old signature: sendEmail(to, subject, html)
+		emailOptions = {
+			to: options,
+			subject: subject!,
+			html: html!,
+		};
+	} else {
+		// New signature: sendEmail({ to, subject, html, attachments })
+		emailOptions = options;
+	}
 	// Check if using OAuth2 or simple auth
 	const useOAuth2 = process.env.GOOGLE_CLIENT_ID && 
 	                  process.env.GOOGLE_CLIENT_SECRET && 
@@ -42,11 +67,11 @@ export async function sendEmail(to: string, subject: string, html: string) {
 
 		// Send the email
 		const info = await transporter.sendMail({
-			// from: process.env.GOOGLE_USER_EMAIL || process.env.EMAIL_USER,
-            from: `"SynergySign" <${process.env.GOOGLE_USER_EMAIL || process.env.EMAIL_USER}>`,
-			to,
-			subject,
-			html,
+			from: `"SynergySign" <${process.env.GOOGLE_USER_EMAIL || process.env.EMAIL_USER}>`,
+			to: emailOptions.to,
+			subject: emailOptions.subject,
+			html: emailOptions.html,
+			attachments: emailOptions.attachments,
 		});
 
 		console.log("Email sent successfully:", info.messageId);

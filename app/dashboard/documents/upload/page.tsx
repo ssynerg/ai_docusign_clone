@@ -54,6 +54,7 @@ export default function UploadDocumentPage() {
 
   const [documentData, setDocumentData] = useState<any>(null);
   const [selectedSignerId, setSelectedSignerId] = useState<string | null>(null);
+  const [pdfUrl, setPdfUrl] = useState<string>("");
 
   const topRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -65,6 +66,47 @@ export default function UploadDocumentPage() {
       .then((data) => setDocuments(data.documents || []))
       .catch(console.error);
   }, []);
+
+  // Fetch secure URL when document changes
+  useEffect(() => {
+    const fetchSecureUrl = async () => {
+      if (!documentData?.id) {
+        setPdfUrl("");
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/documents/${documentData.id}/secure-url`, {
+          credentials: "include",
+        });
+
+        if (!res.ok) {
+          console.error("Failed to fetch secure URL");
+          return;
+        }
+
+        const data = await res.json();
+        setPdfUrl(data.url);
+
+        // Refresh URL every 4 minutes (before 5 min expiry)
+        const interval = setInterval(async () => {
+          const refreshRes = await fetch(`/api/documents/${documentData.id}/secure-url`, {
+            credentials: "include",
+          });
+          if (refreshRes.ok) {
+            const refreshData = await refreshRes.json();
+            setPdfUrl(refreshData.url);
+          }
+        }, 4 * 60 * 1000);
+
+        return () => clearInterval(interval);
+      } catch (err) {
+        console.error("Error fetching secure URL:", err);
+      }
+    };
+
+    fetchSecureUrl();
+  }, [documentData?.id]);
 
   // ==========================
   // File change
@@ -547,29 +589,35 @@ export default function UploadDocumentPage() {
 
               {/* Center: PDF Viewer with Field Overlay */}
               <div className="flex-1">
-                <PdfFieldOverlay
-                  documentId={documentData.id}
-                  pdfUrl={`/api/files/${documentData.cloudStoragePath.replace(/^\/?/, "")}`}
-                  signers={signers
-                    .filter((s) => s.email)
-                    .map((s, idx) => ({
-                      id: `temp-${idx}`,
-                      email: s.email,
-                      name: s.name || s.email,
-                    }))}
-                  mode="edit"
-                  onFieldsUpdate={() => {
-                    // Reload fields
-                    fetch(`/api/documents/${documentData.id}/fields`)
-                      .then((res) => res.json())
-                      .then((data) =>
-                        setDocumentData((prev: any) => ({
-                          ...prev,
-                          fields: data.fields || [],
-                        }))
-                      );
-                  }}
-                />
+                {pdfUrl ? (
+                  <PdfFieldOverlay
+                    documentId={documentData.id}
+                    pdfUrl={pdfUrl}
+                    signers={signers
+                      .filter((s) => s.email)
+                      .map((s, idx) => ({
+                        id: `temp-${idx}`,
+                        email: s.email,
+                        name: s.name || s.email,
+                      }))}
+                    mode="edit"
+                    onFieldsUpdate={() => {
+                      // Reload fields
+                      fetch(`/api/documents/${documentData.id}/fields`)
+                        .then((res) => res.json())
+                        .then((data) =>
+                          setDocumentData((prev: any) => ({
+                            ...prev,
+                            fields: data.fields || [],
+                          }))
+                        );
+                    }}
+                  />
+                ) : (
+                  <div className="flex items-center justify-center h-96">
+                    <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+                  </div>
+                )}
               </div>
 
               {/* Right Panel */}
