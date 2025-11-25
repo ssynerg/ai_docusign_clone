@@ -5,9 +5,9 @@ export function LandingFooter() {
 	return (
 		<footer className="bg-[#1a1d29] text-white w-full">
 			<div className="mx-auto max-w-7xl px-6 lg:px-8 py-16">
-				<div className="grid grid-cols-1 md:grid-cols-3 gap-12">
+				<div className="grid grid-cols-1 md:grid-cols-4 gap-12">
 					{/* Brand */}
-					<div className="text-center space-y-4">
+					<div className="space-y-4 col-span-2">
 						<div className="flex items-center justify-center space-x-2">
 							<div className="bg-blue-600 p-2 rounded-lg">
 								<FileSignature className="w-6 h-6 text-white" />

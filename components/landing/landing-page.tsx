@@ -17,6 +17,17 @@ import { LandingPrices } from './home/home-prices';
 import { LandingCTA } from './home/home-cta';
 import { LandingFooter } from './reusables/landing-footer';
 import { useState } from 'react';
+import { FeaturesHero } from './features/features-hero';
+import { FeaturesGrid } from './features/features-grid';
+import { FeaturesIndustry } from './features/features-industry';
+import { PricingHero } from './pricing/pricing-hero';
+import { PricingComparison } from './pricing/pricing-comparison';
+import { PricingFAQ } from './pricing/pricing-faq';
+import { PricingCTA } from './pricing/pricing-cta';
+import { SecurityHero } from './security/security-hero';
+import { SecurityGrid } from './security/security-grid';
+import { SecurityEncryption } from './security/security-encryption';
+import { SecurityCompliance } from './security/security-compliance';
 
 
 export function LandingPage() {
@@ -34,6 +45,34 @@ export function LandingPage() {
           <LandingFeatures />
           <LandingIndustry />
           <LandingPrices setPage={setPage} />
+          <LandingCTA />
+        </>
+      }
+
+      {page === 'features' &&
+        <>
+          <FeaturesHero />
+          <FeaturesGrid />
+          <FeaturesIndustry />
+          <LandingCTA />
+        </>
+      }
+
+      {page === 'pricing' &&
+        <>
+          <PricingHero />
+          <PricingComparison />
+          <PricingFAQ />
+          <PricingCTA />
+        </>
+      }
+
+      {page === 'security' &&
+        <>
+          <SecurityHero />
+          <SecurityGrid />
+          <SecurityEncryption />
+          <SecurityCompliance />
           <LandingCTA />
         </>
       }
