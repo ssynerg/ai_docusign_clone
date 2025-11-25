@@ -49,6 +49,10 @@ export default function SignPage() {
     );
   }
 
+  function navigateToSign(token: string) {
+    window.location.href = `/sign/${token}`;
+  }
+
   return (
     <div className="p-6 space-y-6">
       <div>
@@ -98,7 +102,7 @@ export default function SignPage() {
                     </div>
                   </div>
                   <div className="flex items-center space-x-2">
-                    <Button size="sm">
+                    <Button size="sm" onClick={() => navigateToSign(doc.token)}>
                       <PenTool className="w-4 h-4 mr-2" />
                       Sign Now
                     </Button>
