@@ -426,6 +426,7 @@ export default function UploadDocumentPage() {
           }),
         });
 
+        setSending(false);
         router.replace("/dashboard/documents");
       } else {
         toast({ title: "Save OK", description: "Invite failed." });
