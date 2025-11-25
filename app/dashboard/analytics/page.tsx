@@ -25,7 +25,7 @@ import { SigningTrendsChart } from "./graphs/SigningTrendsChart";
 import { CompletionTimeChart } from "./graphs/CompletionTimeChart";
 import { DocumentAnalyticsChart } from "./graphs/DocumentAnalyticsChart";
 import { SignerAnalyticsChart } from "./graphs/SignerAnalyticsChart";
-import { ChevronLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 
@@ -99,8 +99,11 @@ export default function AnalyticsPage() {
 		<div className="p-6 space-y-6">
 			<div className="flex items-center space-x-4">
 				<Link href="/dashboard">
-					<Button variant="ghost" size="lg" className="mb-2">
-					<ChevronLeft />
+					<Button
+					variant="outline"
+					className="px-4 py-6 text-lg font-semibold border-2 rounded-lg"
+					>
+					<ArrowLeft className="w-5 h-8 mr-2" /> Back
 					</Button>
 				</Link>
 				<div className="flex flex-col">

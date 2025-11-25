@@ -3,10 +3,12 @@
 
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Clock, PenTool } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
+import { ArrowLeft } from 'lucide-react';
+import Link from 'next/link';
 
 interface pendingDocument {
   id: string;
@@ -56,8 +58,22 @@ export default function SignPage() {
   return (
     <div className="p-6 space-y-6">
       <div>
-        <h1 className="text-3xl font-bold text-gray-900">Sign Documents</h1>
-        <p className="text-gray-600 mt-1">Documents waiting for your signature</p>
+        <div className="flex items-center space-x-4">
+          <Link href="/dashboard">
+            <Button
+              variant="outline"
+              className="px-4 py-6 text-lg font-semibold border-2 rounded-lg"
+            >
+              <ArrowLeft className="w-5 h-8 mr-2" /> Back
+            </Button>
+          </Link>
+          <div className="flex flex-col">
+            <h1 className="text-3xl font-bold mb-2">Sign Documents</h1>
+            <p className="text-muted-foreground">
+              Documents waiting for your signature
+            </p>
+          </div>
+        </div>
       </div>
 
       {pendingDocuments.length === 0 ? (

@@ -70,12 +70,14 @@ export default function CreateTemplatePage() {
   return (
     <div className="p-6 max-w-4xl mx-auto space-y-6">
       <div className="flex items-center space-x-4">
-        <Link href="/dashboard/templates">
-          <Button variant="outline" size="sm">
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back
-          </Button>
-        </Link>
+        <Link href="/dashboard">
+            <Button
+              variant="outline"
+              className="px-4 py-6 text-lg font-semibold border-2 rounded-lg"
+            >
+              <ArrowLeft className="w-5 h-8 mr-2" /> Back
+            </Button>
+          </Link>
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Create Template</h1>
           <p className="text-gray-600 mt-1">Create a reusable document template</p>
