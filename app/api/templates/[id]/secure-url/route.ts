@@ -91,6 +91,23 @@ export async function GET(
         reason: "User not authorized",
       });
 
+      // Audit log for denied access
+      await prisma.auditLog.create({
+        data: {
+          userId,
+          action: AuditAction.DOCUMENT_ACCESS_DENIED,
+          details: {
+            resourceType: "template",
+            templateId,
+            templateName: template.name,
+            reason: "Unauthorized access attempt",
+            requestedBy: session.user.email,
+          },
+          ipAddress,
+          userAgent,
+        },
+      });
+
       return NextResponse.json(
         {
           error: "Forbidden",
@@ -107,6 +124,24 @@ export async function GET(
       template.cloudProvider,
       300 // 5 minutes = 300 seconds
     );
+
+    // Audit log for successful file access
+    await prisma.auditLog.create({
+      data: {
+        userId,
+        action: AuditAction.FILE_ACCESSED,
+        details: {
+          resourceType: "template",
+          templateId,
+          templateName: template.name,
+          authReason,
+          accessedBy: session.user.email,
+          expiresIn: 300,
+        },
+        ipAddress,
+        userAgent,
+      },
+    });
 
     console.log("[Secure URL] Generated successfully for template:", {
       templateId,

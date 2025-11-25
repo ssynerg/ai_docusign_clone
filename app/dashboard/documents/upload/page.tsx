@@ -69,6 +69,8 @@ export default function UploadDocumentPage() {
 
   // Fetch secure URL when document changes
   useEffect(() => {
+    let interval: NodeJS.Timeout | null = null;
+
     const fetchSecureUrl = async () => {
       if (!documentData?.id) {
         setPdfUrl("");
@@ -89,7 +91,7 @@ export default function UploadDocumentPage() {
         setPdfUrl(data.url);
 
         // Refresh URL every 4 minutes (before 5 min expiry)
-        const interval = setInterval(async () => {
+        interval = setInterval(async () => {
           const refreshRes = await fetch(`/api/documents/${documentData.id}/secure-url`, {
             credentials: "include",
           });
@@ -98,14 +100,18 @@ export default function UploadDocumentPage() {
             setPdfUrl(refreshData.url);
           }
         }, 4 * 60 * 1000);
-
-        return () => clearInterval(interval);
       } catch (err) {
         console.error("Error fetching secure URL:", err);
       }
     };
 
     fetchSecureUrl();
+
+    return () => {
+      if (interval) {
+        clearInterval(interval);
+      }
+    };
   }, [documentData?.id]);
 
   // ==========================
