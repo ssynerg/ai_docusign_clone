@@ -171,10 +171,6 @@ export function LandingHowItWorks() {
 							Try It Yourself
 							<ArrowRight className="w-4 h-4 ml-2" />
 						</Button>
-						<p className="text-sm text-gray-500 mt-3">
-							So simple, even your CEO could do it. (We know,
-							shocking.)
-						</p>
 					</div>
 				</div>
 			</section>

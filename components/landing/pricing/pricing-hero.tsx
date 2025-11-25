@@ -14,9 +14,8 @@ export function PricingHero() {
 				"3 documents per month",
 				"2 signers per document",
 				"1 template",
-				"7-day free trial",
 			],
-			cta: "Get Started",
+			cta: "Try for Free",
 			highlighted: false,
 		},
 		{
@@ -30,7 +29,7 @@ export function PricingHero() {
 				"10 templates",
 				"AI field detection",
 			],
-			cta: "Start Free Trial",
+			cta: "Get Started",
 			highlighted: false,
 		},
 		{
@@ -46,7 +45,7 @@ export function PricingHero() {
 				"All AI features",
 				"Priority support",
 			],
-			cta: "Start Free Trial",
+			cta: "Get Started",
 			highlighted: true,
 		},
 		{

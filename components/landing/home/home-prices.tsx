@@ -5,7 +5,7 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 
 const plans = [
-	{ name: "Free (Trial)", price: "$0", highlight: false },
+	{ name: "Free", price: "$0", highlight: false },
 	{ name: "Basic", price: "$9.99", highlight: false },
 	{ name: "Pro", price: "$29.99", highlight: true },
 	{ name: "Enterprise", price: "Custom", highlight: false },

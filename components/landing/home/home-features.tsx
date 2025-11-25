@@ -39,7 +39,7 @@ const mainFeatures = [
 		icon: Code,
 		title: "Embedded Signatures for Apps & Websites",
 		description:
-			"Integrate SynergySign anywhere with a single embed: customer portals, healthcare systems (FHIR/HL7 compatible), internal tools, and mobile apps. Offer customers and employees a frictionless signing experience.",
+			"Integrate SynergySign anywhere with a single embed: customer portals, healthcare systems - FHIR/HL7 compatible (coming soon), internal tools, and mobile apps. Offer customers and employees a frictionless signing experience.",
 		gradient: "from-indigo-50 to-indigo-100/50",
 		iconColor: "text-indigo-600",
 	},
@@ -79,7 +79,7 @@ const mainFeatures = [
 		icon: Zap,
 		title: "API & Webhook Integration",
 		description:
-			"SynergySign integrates cleanly into your stack with REST API + future GraphQL endpoint, webhooks for events, SSO/OAuth2, and compatibility with AIP/OpenI fabric for deep automation. Ideal for enterprise automation and full-stack integration.",
+			"SynergySign integrates cleanly into your stack with REST API + future GraphQL endpoint, webhooks for events, OAuth2 / SSO (coming soon), and compatibility with AIP/OpenI fabric for deep automation. Ideal for enterprise automation and full-stack integration.",
 		gradient: "from-yellow-50 to-yellow-100/50",
 		iconColor: "text-yellow-600",
 	},
