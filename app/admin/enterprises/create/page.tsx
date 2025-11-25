@@ -19,7 +19,9 @@ export default function CreateEnterprisePage() {
   const [formData, setFormData] = useState({
     name: '',
     domain: '',
+    contactName: '',
     contactEmail: '',
+    licenses: '25',
     customPricing: '',
     notes: '',
   });
@@ -28,30 +30,62 @@ export default function CreateEnterprisePage() {
     e.preventDefault();
     setLoading(true);
 
+    const licenses = formData.licenses ? parseInt(formData.licenses) : 25;
+    if (licenses < 25) {
+      toast({
+        title: 'Validation Error',
+        description: 'Number of licenses must be at least 25',
+        variant: 'destructive',
+      });
+      setLoading(false);
+      return;
+    }
+
+    if (formData.customPricing) {
+      const pricingValue = parseFloat(formData.customPricing);
+      if (isNaN(pricingValue) || pricingValue < 0) {
+        toast({
+          title: 'Validation Error',
+          description: 'Custom pricing must be a valid number greater than or equal to 0',
+          variant: 'destructive',
+        });
+        setLoading(false);
+        return;
+      }
+    }
+
     try {
       const response = await fetch('/api/admin/enterprises', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...formData,
+          name: formData.name,
+          domain: formData.domain,
+          contactName: formData.contactName,
+          contactEmail: formData.contactEmail,
+          licenses: licenses,
           customPricing: formData.customPricing ? parseFloat(formData.customPricing) : null,
+          notes: formData.notes || null,
         }),
       });
 
+      const data = await response.json();
+
       if (!response.ok) {
-        throw new Error('Failed to create enterprise');
+        throw new Error(data.error || 'Failed to create enterprise');
       }
 
       toast({
         title: 'Success',
-        description: 'Enterprise created successfully',
+        description: data.message || 'Enterprise created successfully',
       });
 
       router.push('/admin/enterprises');
-    } catch (error) {
+      router.refresh();
+    } catch (error: any) {
       toast({
         title: 'Error',
-        description: 'Failed to create enterprise',
+        description: error.message || 'Failed to create enterprise',
         variant: 'destructive',
       });
     } finally {
@@ -101,6 +135,17 @@ export default function CreateEnterprisePage() {
             </div>
 
             <div>
+              <Label htmlFor="contactName">Contact Name *</Label>
+              <Input
+                id="contactName"
+                required
+                value={formData.contactName}
+                onChange={(e) => setFormData({ ...formData, contactName: e.target.value })}
+                placeholder="John Doe"
+              />
+            </div>
+
+            <div>
               <Label htmlFor="contactEmail">Contact Email *</Label>
               <Input
                 id="contactEmail"
@@ -110,6 +155,23 @@ export default function CreateEnterprisePage() {
                 onChange={(e) => setFormData({ ...formData, contactEmail: e.target.value })}
                 placeholder="contact@acme.com"
               />
+              <p className="text-sm text-gray-500 mt-1">
+                User with this email must already have an account in the system
+              </p>
+            </div>
+
+            <div>
+              <Label htmlFor="licenses">Number of Licenses *</Label>
+              <Input
+                id="licenses"
+                type="number"
+                required
+                min="25"
+                value={formData.licenses}
+                onChange={(e) => setFormData({ ...formData, licenses: e.target.value })}
+                placeholder="25"
+              />
+              <p className="text-sm text-gray-500 mt-1">Minimum: 25 licenses (Enterprise plan requirement)</p>
             </div>
 
             <div>
@@ -118,11 +180,17 @@ export default function CreateEnterprisePage() {
                 id="customPricing"
                 type="number"
                 step="0.01"
+                min="0"
                 value={formData.customPricing}
-                onChange={(e) => setFormData({ ...formData, customPricing: e.target.value })}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (value === '' || (parseFloat(value) >= 0 && !isNaN(parseFloat(value)))) {
+                    setFormData({ ...formData, customPricing: value });
+                  }
+                }}
                 placeholder="99.99"
               />
-              <p className="text-sm text-gray-500 mt-1">Leave empty for standard Enterprise pricing</p>
+              <p className="text-sm text-gray-500 mt-1">Leave empty for standard Enterprise pricing. Must be 0 or greater.</p>
             </div>
 
             <div>
