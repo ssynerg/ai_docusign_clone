@@ -90,17 +90,6 @@ export async function POST(request: NextRequest) {
 			);
 		}
 
-		const existingUser = await prisma.user.findUnique({
-			where: { email: email.toLowerCase() },
-		});
-
-		// if (existingUser) {
-		//   return NextResponse.json(
-		//     { error: "User with current email already exists. Please use a different email." },
-		//     { status: 400 }
-		//   );
-		// }
-
 		const existingRequest = await prisma.enterpriseRequests.findFirst({
 			where: {
 				contactEmail: email.toLowerCase(),
