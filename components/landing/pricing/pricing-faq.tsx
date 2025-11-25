@@ -24,23 +24,12 @@ export function PricingFAQ() {
 
 					<Card className="p-6 border-gray-200">
 						<h4 className="text-lg mb-2 text-gray-900">
-							What happens after my trial ends?
-						</h4>
-						<p className="text-gray-600">
-							After your 7-day free trial, you'll be automatically
-							subscribed to the plan you selected. You can cancel
-							at any time before the trial ends.
-						</p>
-					</Card>
-
-					<Card className="p-6 border-gray-200">
-						<h4 className="text-lg mb-2 text-gray-900">
 							Do you offer discounts for annual plans?
 						</h4>
 						<p className="text-gray-600">
-							Yes! Save 20% when you choose annual billing.
-							Contact our sales team for enterprise pricing and
-							volume discounts.
+							Yes! We also are the only e-signature platform that offers
+							quarterly plans for teams that want to save but don't want to commit
+							to a full year.
 						</p>
 					</Card>
 				</div>

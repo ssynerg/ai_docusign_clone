@@ -22,7 +22,7 @@ export function FeaturesHero() {
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Button size="lg" className="bg-blue-600 hover:bg-blue-700 px-8">
-                Start Your Free Trial
+                Start For Free
                 <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
               <Button size="lg" variant="outline" className="px-8 border-gray-300">

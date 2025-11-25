@@ -41,7 +41,7 @@ export function HomeHero() {
 								size="lg"
 								className="bg-blue-600 hover:bg-blue-700 text-lg px-8 py-3"
 							>
-								Start Your Free Trial
+								Start For Free
 								<ArrowRight className="ml-2 w-5 h-5" />
 							</Button>
 						</Link>
@@ -58,7 +58,7 @@ export function HomeHero() {
 					<div className="flex items-center justify-center space-x-6 text-sm text-gray-500">
 						<div className="flex items-center space-x-1">
 							<CheckCircle className="w-4 h-4 text-green-500" />
-							<span>7-day free trial on Basic</span>
+							<span>Free tier</span>
 						</div>
 						<div className="flex items-center space-x-1">
 							<CreditCard className="w-4 h-4 text-green-500" />

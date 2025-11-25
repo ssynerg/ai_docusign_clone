@@ -66,7 +66,7 @@ export function FeaturesGrid() {
 				"Integrate SynergySign anywhere with a single embed. Offer customers and employees a frictionless signing experience.",
 			benefits: [
 				"Customer portal integration",
-				"Healthcare systems (FHIR/HL7 compatible)",
+				"Healthcare systems - FHIR/HL7 compatible (coming soon)",
 				"Internal tool embedding",
 				"Mobile app integration",
 			],
@@ -137,7 +137,7 @@ export function FeaturesGrid() {
 			benefits: [
 				"REST API + future GraphQL endpoint",
 				"Real-time webhooks for events",
-				"SSO / OAuth2 support",
+				"SSO (coming soon) / OAuth2 support",
 				"Compatible with AIP/OpenI fabric",
 			],
 			gradient: "from-yellow-50 to-yellow-100/50",

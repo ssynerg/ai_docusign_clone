@@ -21,13 +21,13 @@ export function LandingCTA() {
 								variant="secondary"
 								className="text-lg bg-white text-blue-600 hover:bg-gray-100 px-8"
 							>
-								Start Your Free Trial Today
+								Start For Free
 								<ArrowRight className="ml-2 w-5 h-5" />
 							</Button>
 						</Link>
 					</div>
 					<p className="text-sm text-blue-200">
-						No risk • 7-day free trial on Basic • Cancel anytime
+						No risk • Many tiers • Cancel anytime
 					</p>
 				</div>
 			</div>
