@@ -43,7 +43,7 @@ interface SignatureField {
 
 export async function GET(
   request: NextRequest,
-  context: { params: Promise<{ id: string }> }
+  context: { params: Promise<{ id: string }> },
 ) {
   try {
     // ✅ Fix: properly destructure params
@@ -63,7 +63,10 @@ export async function GET(
     });
 
     if (!document) {
-      return NextResponse.json({ error: "Document not found" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Document not found" },
+        { status: 404 },
+      );
     }
 
     // ✅ Map signers
@@ -99,6 +102,7 @@ export async function GET(
       required: field.required,
     }));
 
+    // Here file access must go through /api/documents/[id]/secure-url
     const response: DocumentDetails = {
       id: document.id,
       title: document.title,
@@ -108,8 +112,8 @@ export async function GET(
       createdAt: document.createdAt.toISOString(),
       updatedAt: document.updatedAt.toISOString(),
       deadline: document.deadline ? document.deadline.toISOString() : null,
-      cloudStoragePath: document.cloudStoragePath,
-      cloudProvider: document.cloudProvider,
+      cloudStoragePath: "", // Use /secure-url instead
+      cloudProvider: null, // Internal implementation
       sender: {
         id: document.sender.id,
         name: document.sender.name ?? "",
@@ -124,7 +128,7 @@ export async function GET(
     console.error("❌ Error fetching document:", error);
     return NextResponse.json(
       { error: "Internal server error", details: String(error) },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
