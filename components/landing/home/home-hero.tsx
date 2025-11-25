@@ -3,10 +3,10 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
-export function HomeHero() {
+export function HomeHero({ demoVideoUrl }: { demoVideoUrl: string }) {
 	const handleWatchDemo = () => {
 		// Open a demo video or redirect to demo page
-		window.open("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "_blank");
+		window.open(demoVideoUrl, "_blank");
 	};
 
 	return (

@@ -52,17 +52,19 @@ export function LandingPrices({ setPage }: { setPage: (page: 'home' | 'features'
 									</span>
 								)}
 							</div>
-							<Button
-								className={
-									plan.highlight
-										? "w-full bg-blue-600 hover:bg-blue-700"
-										: "w-full bg-gray-900 hover:bg-gray-800"
-								}
-							>
-								{plan.price === "Custom"
-									? "Contact Sales"
-									: "Get Started"}
-							</Button>
+							<Link href="/auth/sign-up"> {/* Placeholder link, should pass plan which links to upgrade page */}
+								<Button
+									className={
+										plan.highlight
+											? "w-full bg-blue-600 hover:bg-blue-700"
+											: "w-full bg-gray-900 hover:bg-gray-800"
+									}
+								>
+									{plan.price === "Custom"
+										? "Contact Sales"
+										: "Get Started"}
+								</Button>
+							</Link>
 						</Card>
 					))}
 				</div>

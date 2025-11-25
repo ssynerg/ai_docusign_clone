@@ -32,16 +32,18 @@ import { SecurityCompliance } from './security/security-compliance';
 
 export function LandingPage() {
   const [ page, setPage ] = useState<'home' | 'features' | 'pricing' | 'security'>('home');
+
+  const demoVideoUrl = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50">
       <LandingNav page={page} setPage={setPage} />
 
       {page === 'home' &&
         <>
-          <HomeHero />
+          <HomeHero demoVideoUrl={demoVideoUrl} />
           <LandingCompliance />
           <LandingHowItWorks />
-          <LandingDemo />
+          <LandingDemo demoVideoUrl={demoVideoUrl} />
           <LandingFeatures />
           <LandingIndustry />
           <LandingPrices setPage={setPage} />
@@ -77,7 +79,7 @@ export function LandingPage() {
         </>
       }
 
-      <LandingFooter />
+      <LandingFooter setPage={setPage} />
     </div>
   );
 }

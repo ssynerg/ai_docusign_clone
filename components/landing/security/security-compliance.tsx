@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ArrowRight, CheckCircle, Scale } from "lucide-react";
+import Link from "next/link";
 
 export function SecurityCompliance() {
 	const complianceStandards = [
@@ -87,13 +88,15 @@ export function SecurityCompliance() {
 				</Card>
 
 				<div className="text-center mt-12">
-					<Button
-						size="lg"
-						className="bg-blue-600 hover:bg-blue-700 text-white px-8"
-					>
-						Get Compliant Today
-						<ArrowRight className="w-4 h-4 ml-2" />
-					</Button>
+					<Link href="/auth/signup">
+						<Button
+							size="lg"
+							className="bg-blue-600 hover:bg-blue-700 text-white px-8"
+						>
+							Get Compliant Today
+							<ArrowRight className="w-4 h-4 ml-2" />
+						</Button>
+					</Link>
 					<p className="text-sm text-gray-500 mt-3">
 						Legal in 180 countries. That's more friends than you
 						have on LinkedIn.

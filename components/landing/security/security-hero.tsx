@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, Shield } from "lucide-react";
+import Link from "next/link";
 
 export function SecurityHero() {
     return (
@@ -23,10 +24,12 @@ export function SecurityHero() {
               everything we do.
             </p>
             <div className="inline-block">
-              <Button size="lg" className="bg-blue-600 hover:bg-blue-700 text-white px-8">
-                Start For Free
-                <ArrowRight className="w-4 h-4 ml-2" />
-              </Button>
+              <Link href="/auth/signup">
+                <Button size="lg" className="bg-blue-600 hover:bg-blue-700 text-white px-8">
+                  Start For Free
+                  <ArrowRight className="w-4 h-4 ml-2" />
+                </Button>
+              </Link>
               <p className="text-sm text-gray-500 mt-3">
                 Because your paranoia about security is completely justified
               </p>
