@@ -17,10 +17,13 @@ export async function sendEmail(options: EmailOptions | string, subject?: string
 	
 	if (typeof options === 'string') {
 		// Old signature: sendEmail(to, subject, html)
+		if (subject == null || html == null) {
+			throw new Error('subject and html are required when using the old signature');
+		}
 		emailOptions = {
 			to: options,
-			subject: subject!,
-			html: html!,
+			subject: subject,
+			html: html,
 		};
 	} else {
 		// New signature: sendEmail({ to, subject, html, attachments })
