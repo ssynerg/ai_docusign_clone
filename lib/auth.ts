@@ -26,7 +26,9 @@ export const authOptions: NextAuthOptions = {
             subscription: true,
             enterprise: {
               select: {
+                id: true,
                 subscription: true,
+                administratorId: true,
               },
             },
           },
@@ -97,9 +99,8 @@ export const authOptions: NextAuthOptions = {
         token.role = (user as any).role;
         token.verified = ((user as any).emailVerified) ? true : false;
         token.subscription = (user as any).subscription;
-        // propagate enterprise info
-        ;(token as any).enterpriseId = (user as any).enterpriseId ?? null;
-        ;(token as any).isEnterpriseAdmin = (user as any).isEnterpriseAdmin ?? false;
+        token.enterpriseId = (user as any).enterpriseId ?? null;
+        token.isEnterpriseAdmin = (user as any).isEnterpriseAdmin ?? false;
 
         token.accessToken = jwt.sign(
           {
@@ -124,6 +125,8 @@ export const authOptions: NextAuthOptions = {
             token.email = dbUser.email;
             token.role = dbUser.role as UserRole;
             token.verified = dbUser.emailVerified ? true : false;
+            token.enterpriseId = dbUser.enterpriseId ?? null;
+            // Note: isEnterpriseAdmin cannot be changed without re-login
             token.subscription = dbUser.subscription
               ? {
                   tier: dbUser.subscription.tier as SubscriptionTier,
@@ -149,8 +152,8 @@ export const authOptions: NextAuthOptions = {
           role: token.role as UserRole,
           verified: token.verified as boolean,
           subscription: token.subscription as any,
-          enterpriseId: (token as any).enterpriseId ?? null,
-          isEnterpriseAdmin: (token as any).isEnterpriseAdmin ?? false,
+          enterpriseId: token.enterpriseId ?? null,
+          isEnterpriseAdmin: token.isEnterpriseAdmin ?? false,
         };
         session.accessToken = token.accessToken as string;
       }
