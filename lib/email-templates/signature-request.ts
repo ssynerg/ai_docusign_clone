@@ -34,7 +34,7 @@ export function renderSignatureRequest(data: SignatureRequestData): string {
                 </p>
 
                 <p style="margin:0 0 28px; font-size:16px; line-height:1.8; color:#374151;">
-                  ${senderName ? `<strong style="color:#111827;">${senderName}</strong> has ` : "You've been "}requested your signature on a document${senderName ? "" : " on SynergySign"}.
+                  ${senderName ? `<strong style="color:#111827;">${senderName}</strong> has requested` : "You've been asked for"} your signature on a document${senderName ? "" : " on SynergySign"}.
                 </p>
               </div>
 
