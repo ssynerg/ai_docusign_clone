@@ -168,7 +168,7 @@ function SignPageContent() {
           document: {
             id: data.document.id,
             title: data.document.title,
-            cloudStoragePath: "", // No need
+            cloudStoragePath: "", // Removed for security - use secure-url endpoint instead
           },
         };
 
