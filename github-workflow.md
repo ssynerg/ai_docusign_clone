@@ -40,7 +40,7 @@
 
 ---
 
-## Workflow Planned
+## Workflow Overview
 
 ```
 ┌─────────┐
