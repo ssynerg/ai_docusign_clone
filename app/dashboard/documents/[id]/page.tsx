@@ -120,24 +120,21 @@ export default function DocumentDetailPage() {
         const data = await res.json();
         setPdfUrl(data.url);
         console.log("[Frontend] Received secure URL:", data.url);
-
-        // Refresh URL every 4 minutes (before 5 min expiry)
-        interval = setInterval(async () => {
-          const refreshRes = await fetch(`/api/documents/${documentId}/secure-url`, {
-            credentials: "include",
-          });
-          if (refreshRes.ok) {
-            const refreshData = await refreshRes.json();
-            setPdfUrl(refreshData.url);
-          }
-        }, 4 * 60 * 1000);
       } catch (err) {
         console.error("Error fetching secure URL:", err);
         setAccessError("Failed to load document. Please try again.");
       }
     };
 
+    // Clear any existing interval before creating a new one
+    if (interval) {
+      clearInterval(interval);
+    }
+
     fetchSecureUrl();
+
+    // Refresh URL every 4 minutes (before 5 min expiry)
+    interval = setInterval(fetchSecureUrl, 4 * 60 * 1000);
 
     return () => {
       if (interval) {

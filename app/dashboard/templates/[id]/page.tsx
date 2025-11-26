@@ -77,23 +77,20 @@ export default function TemplatePage({ params }: { params: { id: string } }) {
 
 				const data = await res.json();
 				setPdfUrl(data.url);
-
-				// Refresh URL every 4 minutes (before 5 min expiry)
-				interval = setInterval(async () => {
-					const refreshRes = await fetch(`/api/templates/${id}/secure-url`, {
-						credentials: "include",
-					});
-					if (refreshRes.ok) {
-						const refreshData = await refreshRes.json();
-						setPdfUrl(refreshData.url);
-					}
-				}, 4 * 60 * 1000);
 			} catch (err) {
 				console.error("Error fetching secure URL:", err);
 			}
 		};
 
+		// Clear any existing interval before creating a new one
+		if (interval) {
+			clearInterval(interval);
+		}
+
 		fetchSecureUrl();
+
+		// Refresh URL every 4 minutes (before 5 min expiry)
+		interval = setInterval(fetchSecureUrl, 4 * 60 * 1000);
 
 		return () => {
 			if (interval) {

@@ -311,13 +311,15 @@ export async function deleteFile(
         if (!s3Client) throw new Error("S3 not configured");
         await s3Client.send(command);
         console.log(`File deleted from S3: ${s3Key}`);
+        return;
       } catch (error) {
         console.error("Error deleting S3 file:", error);
+        throw error;
       }
     case CloudProvider.AZURE:
     case CloudProvider.GOOGLE:
     default:
-      throw Error("❌ Currently unsupported cloud provider for file retrieval");
+      throw Error("❌ Currently unsupported cloud provider for file deletion");
   }
 }
 
