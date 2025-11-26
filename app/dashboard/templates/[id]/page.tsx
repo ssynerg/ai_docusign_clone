@@ -25,6 +25,7 @@ export default function TemplatePage({ params }: { params: { id: string } }) {
 	const [template, setTemplate] = useState<TemplateDetails | null>(null);
 	const [signers, setSigners] = useState<Signer[]>([{ email: "", name: "" }]);
 	const [loading, setLoading] = useState(true);
+	const [pdfUrl, setPdfUrl] = useState<string>("");
 	const { toast } = useToast();
 	const { id } = params;
 
@@ -54,6 +55,47 @@ export default function TemplatePage({ params }: { params: { id: string } }) {
 		fetchTemplate();
 	}, [id, toast]);
 
+	// Fetch secure URL when template changes
+	useEffect(() => {
+		let interval: NodeJS.Timeout | null = null;
+
+		const fetchSecureUrl = async () => {
+			if (!id) {
+				setPdfUrl("");
+				return;
+			}
+
+			try {
+				const res = await fetch(`/api/templates/${id}/secure-url`, {
+					credentials: "include",
+				});
+
+				if (!res.ok) {
+					console.error("Failed to fetch secure URL");
+					return;
+				}
+
+				const data = await res.json();
+				setPdfUrl(data.url);
+			} catch (err) {
+				console.error("Error fetching secure URL:", err);
+			}
+		};
+
+		// Clear any existing interval before creating a new one
+
+		fetchSecureUrl();
+
+		// Refresh URL every 4 minutes (before 5 min expiry)
+		interval = setInterval(fetchSecureUrl, 4 * 60 * 1000);
+
+		return () => {
+			if (interval) {
+				clearInterval(interval);
+			}
+		};
+	}, [id]);
+
 	if (loading) {
 		return (
 			<div className="flex items-center justify-center min-h-screen">
@@ -73,10 +115,13 @@ export default function TemplatePage({ params }: { params: { id: string } }) {
 		);
 	}
 
-	const rawPath = template.cloudStoragePath || "";
-	const pdfUrl = rawPath.startsWith("/api/files/")
-		? rawPath
-		: `/api/files/${rawPath.replace(/^\/?/, "")}`;
+	if (!pdfUrl) {
+		return (
+			<div className="flex items-center justify-center min-h-screen">
+				<div className="animate-spin h-12 w-12 border-b-2 border-blue-600 rounded-full" />
+			</div>
+		);
+	}
 
 	return (
         <div className="p-6">

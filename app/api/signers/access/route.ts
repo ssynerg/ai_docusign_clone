@@ -200,7 +200,7 @@ export async function GET(req: Request) {
       ipAddress,
     });
 
-    // Return successful response with document and signer data
+    // file access will be handled via secure token-based endpoints
     const result = {
       success: true,
       signer: {
@@ -215,8 +215,10 @@ export async function GET(req: Request) {
         id: signer.document.id,
         title: signer.document.title,
         description: signer.document.description,
-        cloudStoragePath: signer.document.cloudStoragePath,
-        provider: signer.document.cloudProvider,
+        // cloudStoragePath: REMOVED for security
+        // cloudStoragePath: signer.document.cloudStoragePath,
+        // provider: REMOVED for security
+        // provider: signer.document.cloudProvider,
         status: signer.document.status,
         signingOrder: signer.document.signingOrder,
         deadline: signer.document.deadline,
