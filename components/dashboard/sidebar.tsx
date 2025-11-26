@@ -47,8 +47,8 @@ export function Sidebar() {
     { name: 'Templates', href: '/dashboard/templates', icon: Clipboard, roles: ['ADMIN', 'SENDER'] },
     { name: 'Signers', href: '/dashboard/signers', icon: Users, roles: ['ADMIN', 'SENDER'] },
     { name: 'Analytics', href: '/dashboard/analytics', icon: BarChart3, roles: ['ADMIN', 'SENDER'] },
-    { name: 'Billing', href: '/dashboard/billing', icon: CreditCard, roles: ['ADMIN', 'SENDER'] },
-    { name: 'Affiliates', href: '/dashboard/affiliates', icon: DollarSign, roles: ['ADMIN', 'SENDER', 'SIGNER'] },
+    { name: 'Billing', href: '/dashboard/billing', icon: CreditCard, roles: ['ADMIN', 'SENDER'], exclude: ['ENTERPRISE'] },
+    { name: 'Affiliates', href: '/dashboard/affiliates', icon: DollarSign, roles: ['ADMIN', 'SENDER', 'SIGNER'], exclude: ['ENTERPRISE', 'ENTERPRISE ADMIN'] },
     { name: 'Admin Panel', href: '/admin', icon: ShieldCheck, roles: ['ADMIN'] },
     { name: 'Settings', href: '/dashboard/settings', icon: Settings, roles: ['ADMIN', 'SENDER', 'SIGNER'] },
   ];
@@ -59,8 +59,19 @@ export function Sidebar() {
     { name: 'Sign Document', href: '/dashboard/sign', icon: PenTool, color: 'bg-purple-600 hover:bg-purple-700', roles: ['ADMIN', 'SENDER', 'SIGNER'] },
   ];
 
-  const filteredNavigation = navigation.filter(item => item.roles.includes(session?.user?.role || 'SIGNER'));
-  const filteredQuickActions = quickActions.filter(item => item.roles.includes(session?.user?.role || 'SIGNER'));
+  const filteredNavigation = () => {
+    let toReturn = navigation.filter(item => item.roles.includes(session?.user?.role || 'SIGNER'));
+    toReturn = toReturn.filter(item => 
+      !(item.exclude?.includes("ENTERPRISE") && session?.user?.subscription?.tier == "ENTERPRISE" && !session?.user?.isEnterpriseAdmin)
+    );
+    toReturn = toReturn.filter(item => 
+      !(item.exclude?.includes("ENTERPRISE ADMIN") && session?.user?.subscription?.tier == "ENTERPRISE" && session?.user?.isEnterpriseAdmin)
+    );
+    return toReturn;
+  }
+  const filteredQuickActions = () => {
+    return quickActions.filter(item => item.roles.includes(session?.user?.role || 'SIGNER'));
+  } 
 
   return (
     <>
@@ -112,7 +123,7 @@ export function Sidebar() {
               Quick Actions
             </h3>
             <div className="space-y-2">
-              {filteredQuickActions.map(action => (
+              {filteredQuickActions().map(action => (
                 <Link
                   key={action.name}
                   href={action.href}
@@ -139,7 +150,7 @@ export function Sidebar() {
             </h3>
           )}
           <div className="space-y-1 flex flex-col">
-            {filteredNavigation.map(item => {
+            {filteredNavigation().map(item => {
               const active = isActiveRoute(item.href);
               return (
                 <Link
