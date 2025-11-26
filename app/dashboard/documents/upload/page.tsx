@@ -96,9 +96,6 @@ export default function UploadDocumentPage() {
     };
 
     // Clear any existing interval before creating a new one
-    if (interval) {
-      clearInterval(interval);
-    }
 
     fetchSecureUrl();
 
