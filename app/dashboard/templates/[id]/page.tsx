@@ -83,9 +83,6 @@ export default function TemplatePage({ params }: { params: { id: string } }) {
 		};
 
 		// Clear any existing interval before creating a new one
-		if (interval) {
-			clearInterval(interval);
-		}
 
 		fetchSecureUrl();
 
