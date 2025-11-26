@@ -187,8 +187,8 @@ function SignPageContent() {
         // Fetch secure URL after signer data is loaded
         await fetchSecureUrl();
 
-        // Refresh URL every 4 minutes (before 5 min expiry)
-        interval = setInterval(fetchSecureUrl, 4 * 60 * 1000);
+        // Refresh URL every 3 minutes (2 min buffer before 5 min expiry)
+        interval = setInterval(fetchSecureUrl, 3 * 60 * 1000);
       } catch (err: any) {
         console.error("Error fetching signer:", err);
         setError(err.message || "Failed to load signing information");
