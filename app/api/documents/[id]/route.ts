@@ -113,7 +113,7 @@ export async function GET(
       updatedAt: document.updatedAt.toISOString(),
       deadline: document.deadline ? document.deadline.toISOString() : null,
       cloudStoragePath: "", // Use /secure-url instead
-      cloudProvider: null, // Internal implementation
+      cloudProvider: CloudProvider.NONE, // Internal implementation
       sender: {
         id: document.sender.id,
         name: document.sender.name ?? "",
