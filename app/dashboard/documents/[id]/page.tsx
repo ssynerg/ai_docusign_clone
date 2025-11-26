@@ -127,9 +127,6 @@ export default function DocumentDetailPage() {
     };
 
     // Clear any existing interval before creating a new one
-    if (interval) {
-      clearInterval(interval);
-    }
 
     fetchSecureUrl();
 
