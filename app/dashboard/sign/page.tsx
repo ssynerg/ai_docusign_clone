@@ -2,37 +2,56 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useSession } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { FileText, Clock, PenTool, Eye } from 'lucide-react';
-import Link from 'next/link';
+import { Clock, PenTool } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 
-export default function SignPage() {
-  const { data: session } = useSession() || {};
-  const [pendingDocuments, setPendingDocuments] = useState<any[]>([]);
+interface pendingDocument {
+  id: string;
+  title: string;
+  sender: { name: string; email: string };
+  sentAt: string;
+  deadline: string | null;
+  token: string;
+}
 
-  // Mock pending documents for now
+export default function SignPage() {
+  const [pendingDocuments, setPendingDocuments] = useState<pendingDocument[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+
   useEffect(() => {
-    setPendingDocuments([
-      {
-        id: '1',
-        title: 'Employment Agreement - Sign Required',
-        sender: { name: 'HR Department', email: 'hr@company.com' },
-        sentAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-        deadline: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString()
-      },
-      {
-        id: '2',
-        title: 'NDA Agreement',
-        sender: { name: 'Legal Team', email: 'legal@company.com' },
-        sentAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
-        deadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+    setLoading(true);
+    async function fetchPendingDocuments() {
+      try {
+        const response = await fetch('/api/signers/pending');
+        if (!response.ok) {
+          console.error('Fetch failed', response.status);
+          return;
+        }
+
+        const data = await response.json();
+
+        setPendingDocuments(data);
+        setLoading(false);
+      } catch (error) {
+        console.error('Error fetching pending documents:', error);
       }
-    ]);
+    }
+
+    fetchPendingDocuments();
   }, []);
+
+  if (loading || !pendingDocuments) {
+    return (
+      <div className="p-6">Loading...</div>
+    );
+  }
+
+  function navigateToSign(token: string) {
+    window.location.href = `/sign/${token}`;
+  }
 
   return (
     <div className="p-6 space-y-6">
@@ -74,20 +93,16 @@ export default function SignPage() {
                       <div className="text-sm text-gray-600 space-y-1">
                         <p>From: {doc.sender.name} ({doc.sender.email})</p>
                         <p>Sent {formatDistanceToNow(new Date(doc.sentAt), { addSuffix: true })}</p>
-                        <p className="text-yellow-600 font-medium">
-                          Due {formatDistanceToNow(new Date(doc.deadline), { addSuffix: true })}
-                        </p>
+                        {doc.deadline &&
+                          <p className="text-yellow-600 font-medium">
+                            Due {formatDistanceToNow(new Date(doc.deadline), { addSuffix: true })}
+                          </p>
+                        }
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center space-x-2">
-                    <Link href={`/dashboard/documents/${doc.id}`}>
-                      <Button variant="outline" size="sm">
-                        <Eye className="w-4 h-4 mr-2" />
-                        Review
-                      </Button>
-                    </Link>
-                    <Button size="sm">
+                    <Button size="sm" onClick={() => navigateToSign(doc.token)}>
                       <PenTool className="w-4 h-4 mr-2" />
                       Sign Now
                     </Button>

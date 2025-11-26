@@ -8,6 +8,7 @@ import Link from "next/link";
 import SignersForm from "@/components/documents/SignersForm";
 import type { Signer } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
+import { Spinner } from "@/components/ui/spinner";
 
 interface TemplateDetails {
 	id: string;
@@ -104,7 +105,7 @@ export default function TemplatePage({ params }: { params: { id: string } }) {
 	if (loading) {
 		return (
 			<div className="flex items-center justify-center min-h-screen">
-				<div className="animate-spin h-12 w-12 border-b-2 border-blue-600 rounded-full" />
+				<Spinner size="lg" />
 			</div>
 		);
 	}

@@ -274,7 +274,7 @@ model Notification {
 model EnterpriseAccount {
   id                String                 @id @default(cuid())
   name              String
-  domain            String                 @unique
+  domain            String?
   contactEmail      String
   contactName       String
   contactPhone      String?
@@ -362,6 +362,7 @@ model EnterpriseRequests {
   message            String?
   submitter          String
   status             EnterpriseStatus     @default(PENDING)
+  stripeCustomerId   String?              @unique
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @default(now())
   EnterpriseAuditLog EnterpriseAuditLog[]

@@ -20,7 +20,7 @@ export function VerifyForm() {
 	const [isSending, setIsSending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [resendCooldown, setResendCooldown] = useState(0);
-	const [codeSent, setCodeSent] = useState(false);
+	const [codeSent, setCodeSent] = useState(true); // Default to true since email is auto-sent on signup
 
 	useEffect(() => {
 		let timer: NodeJS.Timeout | null = null;
@@ -74,7 +74,7 @@ export function VerifyForm() {
 		setError(null);
 		setIsVerifying(true);
 		try {
-			const result = await fetch("/api/auth/verify", {
+				const result = await fetch("/api/auth/verify", {
                 method: "POST",
                 body: JSON.stringify({ code }),
                 headers: {
@@ -89,7 +89,15 @@ export function VerifyForm() {
 				title: "Email verified!",
 				description: "Your account is now verified.",
 			});
-			router.replace("/dashboard");
+			// Redirect based on optional plan param
+			const plan = (params.get("plan") || "").toLowerCase();
+			if (plan === "basic" || plan === "pro") {
+				router.replace(`/dashboard/billing/upgrade?plan=${encodeURIComponent(plan)}`);
+			} else if (plan === "enterprise") {
+				router.replace("/dashboard/billing/enterprise-contact");
+			} else {
+				router.replace("/dashboard");
+			}
 		} catch (err) {
 			setError("Something went wrong. Please try again.");
 		} finally {
@@ -126,8 +134,7 @@ export function VerifyForm() {
 			<Alert className="bg-blue-50 border-blue-200">
 				<MailCheck className="h-4 w-4 text-blue-600" />
 				<AlertDescription className="text-blue-800">
-					You must verify your email before you can use SynergySign
-					services. Click below to receive a 6-digit verification code.
+					We've sent a 6-digit verification code to your email. Please check your inbox (and spam folder) and enter the code below to verify your account.
 				</AlertDescription>
 			</Alert>
 

@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { signIn, signOut, useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -39,19 +39,17 @@ export function LoginForm() {
         redirect: false
       });
 
-      console.log('Sign in result:', result);
-
       if (result?.error) {
         setError('Invalid email or password');
       } else {
-        
         if (session?.user.verified) {
           toast({
             title: 'Welcome back!',
             description: 'Successfully signed in to your account.',
           });
         }
-        router.replace('/dashboard');
+        router.push('/dashboard');
+        router.refresh();
       }
     } catch (error) {
       setError('An unexpected error occurred');

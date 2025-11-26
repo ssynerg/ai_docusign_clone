@@ -19,6 +19,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { ChevronLeft, UserCog, UserPlus } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 interface EnterpriseInfoResponse {
 	id: string;
@@ -53,19 +54,27 @@ export default function EnterpriseDashboardPage() {
 	const [loading, setLoading] = useState(true);
 	const [search, setSearch] = useState("");
 	const { toast } = useToast();
+	const router = useRouter();
 	const session = useSession();
 
 	useEffect(() => {
-		fetch("/api/enterprise/info")
-			.then((response) => response.json())
-			.then((data) => {
-				setEnterpriseInfo(data);
-			})
-			.catch((error) => {
-				console.error("Error fetching enterprise info:", error);
-			})
-			.finally(() => setLoading(false));
-	}, []);
+		//Don't try to fetch until we have session data and know if user is enterprise admin
+		if (!session.data) return;
+		console.log("Session data:", session.data);
+		if (!session.data?.user.isEnterpriseAdmin) router.replace("/dashboard");
+		else {
+			fetch("/api/enterprise/info")
+				.then((response) => response.json())
+				.then((data) => {
+					setEnterpriseInfo(data);
+				})
+				.catch((error) => {
+					console.error("Error fetching enterprise info:", error);
+				})
+				.finally(() => setLoading(false));
+
+		}
+	}, [session]);
 
 	async function removeUser(userId: string) {
 		const res = await fetch("/api/enterprise/usermanagement/remove", {

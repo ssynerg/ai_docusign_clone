@@ -87,12 +87,12 @@ export default function FieldPalette({
   };
 
   return (
-    <Card className="w-64 h-fit sticky top-4">
+    <Card className="w-45 h-fit sticky">
       <CardHeader>
         <CardTitle className="text-lg">Field Palette</CardTitle>
         <p className="text-sm text-gray-600">Drag fields onto the document</p>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-2">
         {/* Signer Assignment */}
         <div>
           <label className="text-sm font-medium mb-2 block">Assign To:</label>
@@ -138,7 +138,7 @@ export default function FieldPalette({
         </div>
 
         {/* Instructions */}
-        <div className="pt-4 border-t text-xs text-gray-500 space-y-1">
+        <div className="pt-2 border-t text-xs text-gray-500 space-y-1">
           <p>• Select a signer above</p>
           <p>• Drag a field type onto the PDF</p>
           <p>• Click fields to edit or delete</p>
