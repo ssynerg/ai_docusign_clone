@@ -31,14 +31,16 @@ export async function uploadFile(buffer: Buffer, fileName: string): Promise<stri
 
 /**
  * Generate a signed URL for downloading a file
+ * @param cloudStoragePath - The S3 key/path
+ * @param expiresIn - Expiry time in seconds (default: 300 for 5 minutes)
  */
-export async function getFileDownloadUrl(cloudStoragePath: string): Promise<string> {
+export async function getFileDownloadUrl(cloudStoragePath: string, expiresIn: number = 300): Promise<string> {
   const command = new GetObjectCommand({
     Bucket: bucketName,
     Key: cloudStoragePath,
   });
 
-  return await getSignedUrl(s3Client, command, { expiresIn: 3600 });
+  return await getSignedUrl(s3Client, command, { expiresIn });
 }
 
 /**

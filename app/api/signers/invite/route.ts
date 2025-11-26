@@ -4,6 +4,7 @@ import { NotificationType } from "@prisma/client";
 import crypto from "crypto";
 import { createNotification } from "@/lib/notifications";
 import { sendEmail } from "@/lib/email";
+import { renderSignatureRequest } from "@/lib/email-templates";
 
 export async function POST(req: Request) {
   try {
@@ -20,6 +21,14 @@ export async function POST(req: Request) {
     // Get the document and update its signing order
     const document = await prisma.document.findUnique({
       where: { id: documentId },
+      include: {
+        sender: {
+          select: {
+            name: true,
+            email: true,
+          },
+        },
+      },
     });
 
     if (!document) {
@@ -131,17 +140,22 @@ export async function POST(req: Request) {
           const signLink = `${process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000"}/sign/${token}`;
           console.log(`Sending email to ${signer.email} → ${signLink}`);
 
+          // Generate professional email using template
+          const emailHtml = renderSignatureRequest({
+            signerName: signer.name || signer.email,
+            documentTitle: document.title,
+            senderName: document.sender?.name || undefined,
+            signLink,
+            isSequential: signingOrder === "SEQUENTIAL",
+            isFirstSigner: i === 0,
+            dueDate: document.deadline || undefined,
+          });
+
           // Send the invite email
           const emailRes = await sendEmail(
             signer.email,
             `Signature Request – ${document.title}`,
-            `
-              <p>Hi ${signer.name || "there"},</p>
-              <p>You've been invited to sign a document on <b>SynergySign</b>.</p>
-              ${signingOrder === "SEQUENTIAL" && i === 0 ? `<p><strong>You are the first signer.</strong> The next signer will be notified once you complete your signature.</p>` : ""}
-              <p><a href="${signLink}" target="_blank">Click here to review and sign the document</a>.</p>
-              <p>Thank you,<br/>SynergySign Team</p>
-            `,
+            emailHtml,
           );
 
           if (!emailRes.success) {

@@ -29,6 +29,7 @@ export async function POST(request: NextRequest) {
       subject,
       message,
       type,
+      undefined, // userId - will be looked up from email in createNotification
       documentId,
       redirectURL
     );

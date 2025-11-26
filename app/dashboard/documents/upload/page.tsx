@@ -42,6 +42,7 @@ export default function UploadDocumentPage() {
 
   const [uploading, setUploading] = useState(false);
   const [ocrRunning, setOcrRunning] = useState(false);
+  const [sending, setSending] = useState(false);
 
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
@@ -54,6 +55,7 @@ export default function UploadDocumentPage() {
 
   const [documentData, setDocumentData] = useState<any>(null);
   const [selectedSignerId, setSelectedSignerId] = useState<string | null>(null);
+  const [pdfUrl, setPdfUrl] = useState<string>("");
 
   const topRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -65,6 +67,53 @@ export default function UploadDocumentPage() {
       .then((data) => setDocuments(data.documents || []))
       .catch(console.error);
   }, []);
+
+  // Fetch secure URL when document changes
+  useEffect(() => {
+    let interval: NodeJS.Timeout | null = null;
+
+    const fetchSecureUrl = async () => {
+      if (!documentData?.id) {
+        setPdfUrl("");
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/documents/${documentData.id}/secure-url`, {
+          credentials: "include",
+        });
+
+        if (!res.ok) {
+          console.error("Failed to fetch secure URL");
+          return;
+        }
+
+        const data = await res.json();
+        setPdfUrl(data.url);
+
+        // Refresh URL every 4 minutes (before 5 min expiry)
+        interval = setInterval(async () => {
+          const refreshRes = await fetch(`/api/documents/${documentData.id}/secure-url`, {
+            credentials: "include",
+          });
+          if (refreshRes.ok) {
+            const refreshData = await refreshRes.json();
+            setPdfUrl(refreshData.url);
+          }
+        }, 4 * 60 * 1000);
+      } catch (err) {
+        console.error("Error fetching secure URL:", err);
+      }
+    };
+
+    fetchSecureUrl();
+
+    return () => {
+      if (interval) {
+        clearInterval(interval);
+      }
+    };
+  }, [documentData?.id]);
 
   // ==========================
   // File change
@@ -264,11 +313,22 @@ export default function UploadDocumentPage() {
   // Save + send invites
   // ==========================
   const handleSave = async () => {
-    if (!selectedDoc) return;
+    if (!documentData) {
+      toast({
+        title: "No document selected",
+        description: "Please select or upload a document first.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (sending) return; // Prevent double-clicks
+
+    setSending(true);
 
     try {
       // Validate field assignments before sending invites
-      const fieldsRes = await fetch(`/api/documents/${selectedDoc.id}/fields`);
+      const fieldsRes = await fetch(`/api/documents/${documentData.id}/fields`);
       const fieldsData = await fieldsRes.json();
       const fields = fieldsData.fields || [];
 
@@ -304,11 +364,11 @@ export default function UploadDocumentPage() {
       }
 
       // Save summary and fields locally
-      await fetch(`/api/documents/${selectedDoc.id}/save`, {
+      await fetch(`/api/documents/${documentData.id}/save`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: selectedDoc.title,
+          title: documentData.title,
           aiSummary: documentData.aiSummary,
         }),
       });
@@ -318,7 +378,7 @@ export default function UploadDocumentPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          documentId: selectedDoc.id,
+          documentId: documentData.id,
           signers,
           signingOrder,
         }),
@@ -329,7 +389,7 @@ export default function UploadDocumentPage() {
 
         // Update field assignments from temp IDs to real signer IDs
         if (createdSigners && createdSigners.length > 0) {
-          const fieldsRes = await fetch(`/api/documents/${selectedDoc.id}/fields`);
+          const fieldsRes = await fetch(`/api/documents/${documentData.id}/fields`);
           const fieldsData = await fieldsRes.json();
           const fields = fieldsData.fields || [];
 
@@ -357,7 +417,7 @@ export default function UploadDocumentPage() {
                 if (matchingSigner) {
                   console.log(`[Field Remapping] Found matching signer: ${matchingSigner.id} (${matchingSigner.email})`);
 
-                  const patchRes = await fetch(`/api/documents/${selectedDoc.id}/fields/${field.id}`, {
+                  const patchRes = await fetch(`/api/documents/${documentData.id}/fields/${field.id}`, {
                     method: "PATCH",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ assignedToId: matchingSigner.id }),
@@ -408,24 +468,27 @@ export default function UploadDocumentPage() {
           toast({ title: "Invites sent" });
         }
 
-        await fetch("/api/dashboard/notifications/create", {
+        await fetch("/api/notify/notifications/create", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email: session?.user?.email,
             subject: "Document Created",
-            message: `Your document "${selectedDoc.title}" has been created and invitations sent.`,
+            message: `Your document "${documentData.title}" has been created and invitations sent.`,
             type: NotificationType.DOCUMENT_SENT,
-            documentId: selectedDoc.id,
+            documentId: documentData.id,
           }),
         });
 
+        setSending(false);
         router.replace("/dashboard/documents");
       } else {
         toast({ title: "Save OK", description: "Invite failed." });
+        setSending(false);
       }
     } catch (err) {
       toast({ title: "Save failed", description: String(err) });
+      setSending(false);
     }
   };
 
@@ -683,9 +746,17 @@ export default function UploadDocumentPage() {
 
                 <Button
                   onClick={handleSave}
-                  className="bg-green-600 text-white"
+                  disabled={sending}
+                  className="bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"
                 >
-                  Save + Send Invites
+                  {sending ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Sending Invites...
+                    </>
+                  ) : (
+                    "Save + Send Invites"
+                  )}
                 </Button>
               </div>
             </div>
