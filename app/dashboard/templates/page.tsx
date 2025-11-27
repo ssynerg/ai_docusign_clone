@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Search, Plus, FileText, MoreVertical, Eye, Copy, Trash, View, ArrowUpFromDot, PencilRuler, ChevronLeft, CopyIcon } from 'lucide-react';
+import { Search, Plus, FileText, MoreVertical, Eye, Copy, Trash, View, ArrowUpFromDot, PencilRuler, ArrowLeft, CopyIcon } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -102,14 +102,21 @@ export default function TemplatesPage() {
   return (
     <div className="p-6 space-y-6">
       <div className="flex justify-between items-center">
-        <Link href="/dashboard">
-          <Button variant="ghost" size="lg" className="mb-2">
-            <ChevronLeft />
-          </Button>
-        </Link>
-        <div className='flex-grow'>
-          <h1 className="text-3xl font-bold text-gray-900">Templates</h1>
-          <p className="text-gray-600 mt-1">Create and manage reusable document templates</p>
+        <div>
+          <div className="flex items-center space-x-4">
+            <Link href="/dashboard">
+              <Button
+                variant="outline"
+                className="px-4 py-6 text-lg font-semibold border-2 rounded-lg"
+              >
+                <ArrowLeft className="w-5 h-8 mr-2" /> Back
+              </Button>
+            </Link>
+            <div className='flex-flex-col'>
+              <h1 className="text-3xl font-bold text-gray-900">Templates</h1>
+              <p className="text-gray-600 mt-1">Create and manage reusable document templates</p>
+            </div>
+          </div>
         </div>
         <Link href="/dashboard/templates/create">
           <Button>

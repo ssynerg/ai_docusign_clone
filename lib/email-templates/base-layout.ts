@@ -5,7 +5,7 @@
 
 export interface BaseEmailLayoutProps {
   preheaderText: string;
-  headerIcon: string;
+  headerIcon?: string;
   headerTitle: string;
   headerSubtitle: string;
   content: string;

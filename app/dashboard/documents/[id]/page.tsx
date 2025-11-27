@@ -13,6 +13,7 @@ import {
   CheckCircle,
   Clock,
   ArrowRight,
+  AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -71,7 +72,10 @@ export default function DocumentDetailPage() {
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [pdfUrl, setPdfUrl] = useState<string>("");
+  const [accessError, setAccessError] = useState<string | null>(null);
 
+  // Fetch document details
   useEffect(() => {
     const fetchDocument = async () => {
       try {
@@ -85,6 +89,55 @@ export default function DocumentDetailPage() {
       }
     };
     if (documentId) fetchDocument();
+  }, [documentId]);
+
+  // Fetch secure PDF URL
+  useEffect(() => {
+    let interval: NodeJS.Timeout | null = null;
+
+    const fetchSecureUrl = async () => {
+      if (!documentId) return;
+      
+      try {
+        const res = await fetch(`/api/documents/${documentId}/secure-url`, {
+          credentials: "include",
+        });
+        
+        if (!res.ok) {
+          const errorData = await res.json().catch(() => ({}));
+          console.error("Failed to fetch secure URL", errorData);
+          
+          if (res.status === 403) {
+            setAccessError("You don't have permission to access this document.");
+          } else if (res.status === 404) {
+            setAccessError("Document not found.");
+          } else {
+            setAccessError("Failed to load document. Please try again.");
+          }
+          return;
+        }
+        
+        const data = await res.json();
+        setPdfUrl(data.url);
+        console.log("[Frontend] Received secure URL:", data.url);
+      } catch (err) {
+        console.error("Error fetching secure URL:", err);
+        setAccessError("Failed to load document. Please try again.");
+      }
+    };
+
+    // Clear any existing interval before creating a new one
+
+    fetchSecureUrl();
+
+    // Refresh URL every 4 minutes (before 5 min expiry)
+    interval = setInterval(fetchSecureUrl, 4 * 60 * 1000);
+
+    return () => {
+      if (interval) {
+        clearInterval(interval);
+      }
+    };
   }, [documentId]);
 
   const handleDownload = async () => {
@@ -144,7 +197,7 @@ export default function DocumentDetailPage() {
       </div>
     );
 
-  if (!document || !document.cloudStoragePath)
+  if (!document)
     return (
       <div className="p-6 text-center">
         <FileText className="w-12 h-12 text-gray-400 mx-auto mb-4" />
@@ -152,6 +205,25 @@ export default function DocumentDetailPage() {
         <Link href="/dashboard/documents">
           <Button>Back</Button>
         </Link>
+      </div>
+    );
+
+  if (accessError)
+    return (
+      <div className="p-6 text-center">
+        <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
+        <h3 className="text-lg font-medium text-gray-900 mb-2">Access Denied</h3>
+        <p className="text-gray-600 mb-4">{accessError}</p>
+        <Link href="/dashboard/documents">
+          <Button>Back to Documents</Button>
+        </Link>
+      </div>
+    );
+
+  if (!pdfUrl)
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="animate-spin h-12 w-12 border-b-2 border-blue-600 rounded-full" />
       </div>
     );
 
@@ -247,23 +319,13 @@ export default function DocumentDetailPage() {
       )}
 
       <div className="w-full h-full p-4">
-        {(() => {
-          const rawPath = document.cloudStoragePath || "";
-          // ✅ Normalize the path
-          const pdfUrl = rawPath.startsWith("/api/files/")
-            ? rawPath
-            : `/api/files/${rawPath.replace(/^\/?/, "")}`;
-
-          return (
-            <PdfFieldOverlay
-              pdfUrl={pdfUrl}
-              documentId={document.id}
-              mode={document.status === 'COMPLETED' ? 'view' : 'edit'}
-              fields={document.fields || []}
-              signers={document.signers}
-            />
-          );
-        })()}
+        <PdfFieldOverlay
+          pdfUrl={pdfUrl}
+          documentId={document.id}
+          mode={document.status === 'COMPLETED' ? 'view' : 'edit'}
+          fields={document.fields || []}
+          signers={document.signers}
+        />
       </div>
     </>
   );

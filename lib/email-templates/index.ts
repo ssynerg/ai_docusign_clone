@@ -24,7 +24,24 @@ export {
 } from './enterprise-request-rejected';
 
 export {
+  renderSignatureRequest,
+  type SignatureRequestData,
+} from './signature-request';
+
+export {
+  renderNextSignerNotification,
+  type NextSignerNotificationData,
+} from './next-signer-notification';
+
+export {
+  renderDocumentCompletion,
+  type DocumentCompletionData,
+  type SignerInfo,
+} from './document-completion';
+
+export {
   renderEnterprisePaymentConfirmation,
   type EnterprisePaymentConfirmationData,
 } from './enterprise-payment-confirmation';
+
 

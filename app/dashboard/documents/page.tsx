@@ -9,22 +9,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import {
   Search,
-  Filter,
   FileText,
-  Download,
   Eye,
   MoreVertical,
   Upload,
   Clock,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
   Archive,
   Delete,
-  DownloadCloud,
   UserPlus,
   DownloadIcon,
-  ChevronLeft
+  ArrowLeft
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -317,8 +311,11 @@ const analyzeDocument = async (docId: string) => {
       <div className="flex justify-between items-center">
         <div className="flex items-center space-x-4">
           <Link href="/dashboard">
-            <Button variant="ghost" size="lg" className="mb-2">
-              <ChevronLeft />
+            <Button
+              variant="outline"
+              className="px-4 py-6 text-lg font-semibold border-2 rounded-lg"
+            >
+              <ArrowLeft className="w-5 h-8 mr-2" /> Back
             </Button>
           </Link>
           <div>
