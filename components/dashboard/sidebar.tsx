@@ -96,14 +96,16 @@ export function Sidebar() {
       >
         {/* HEADER */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200">
-          <div className="flex items-center space-x-2 cursor-pointer">
-            <div className="bg-blue-600 p-2 rounded-lg">
-              <FileSignature className="w-5 h-5 text-white" />
+          <Link href="/dashboard">
+            <div className="flex items-center space-x-2 cursor-pointer">
+              <div className="bg-blue-600 p-2 rounded-lg">
+                <FileSignature className="w-5 h-5 text-white" />
+              </div>
+              {sidebarOpen && (
+                <span className="text-lg font-bold text-gray-900">SynergySign</span>
+              )}
             </div>
-            {sidebarOpen && (
-              <span className="text-lg font-bold text-gray-900">SynergySign</span>
-            )}
-          </div>
+          </Link>
 
           {/* MOBILE CLOSE BUTTON */}
           <Button

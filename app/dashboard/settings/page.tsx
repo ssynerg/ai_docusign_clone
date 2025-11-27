@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Switch } from '@/components/ui/switch';
 import { Separator } from '@/components/ui/separator';
-import { User, Bell, Shield, CreditCard, Mail, ChevronLeft } from 'lucide-react';
+import { User, Bell, Shield, CreditCard, Mail, ArrowLeft } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import Link from 'next/link';
 
@@ -72,8 +72,11 @@ export default function SettingsPage() {
     <div className="p-6 max-w-5xl mx-auto space-y-6">
       <div className="flex items-center space-x-4">
         <Link href="/dashboard">
-          <Button variant="ghost" size="lg" className="mb-2">
-            <ChevronLeft />
+          <Button
+            variant="outline"
+            className="px-4 py-6 text-lg font-semibold border-2 rounded-lg"
+          >
+            <ArrowLeft className="w-5 h-8 mr-2" /> Back
           </Button>
         </Link>
         <div className='flex flex-col'>

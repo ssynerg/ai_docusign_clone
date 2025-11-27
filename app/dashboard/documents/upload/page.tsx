@@ -492,7 +492,7 @@ export default function UploadDocumentPage() {
 
       {/* HEADER */}
       <div className="flex items-center p-2 border-b bg-gray-50">
-        <Link href="/dashboard/documents">
+        <Link href="/dashboard">
           <Button variant="outline" size="sm">
             <ArrowLeft className="w-4 h-4 mr-1" /> Back
           </Button>
