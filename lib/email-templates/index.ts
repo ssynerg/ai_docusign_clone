@@ -23,3 +23,8 @@ export {
   type EnterpriseRequestRejectedData,
 } from './enterprise-request-rejected';
 
+export {
+  renderEnterprisePaymentConfirmation,
+  type EnterprisePaymentConfirmationData,
+} from './enterprise-payment-confirmation';
+

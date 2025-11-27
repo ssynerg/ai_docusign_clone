@@ -70,18 +70,65 @@ function validateTeamSize(teamSizeRange: unknown): ValidationResult {
 export async function POST(request: NextRequest) {
 	try {
 		const session = await getServerSession(authOptions);
-		const userId = session?.user?.id || null;
-		const userEmail = session?.user?.email || null;
-
-		if (!userId || !userEmail) {
-			return NextResponse.json(
-				{ error: "Unauthorized" },
-				{ status: 401 }
-			);
-		}
-
 		const { companyName, contactName, email, teamSizeRange, message } =
 			await request.json();
+
+		// Find or create user for the submitter
+		// If user is logged in, use their ID; otherwise, find or create by email
+		let submitterUserId: string;
+
+		if (session?.user?.id) {
+			// User is logged in - verify they exist
+			const existingUser = await prisma.user.findUnique({
+				where: { id: session.user.id },
+			});
+
+			if (existingUser) {
+				submitterUserId = session.user.id;
+			} else {
+				// User ID from session doesn't exist in DB - find or create by email
+				const userByEmail = await prisma.user.findUnique({
+					where: { email: email.toLowerCase() },
+				});
+
+				if (userByEmail) {
+					submitterUserId = userByEmail.id;
+				} else {
+					// Create a minimal user record for the submitter
+					const newUser = await prisma.user.create({
+						data: {
+							email: email.toLowerCase(),
+							firstName: contactName.split(" ")[0] || contactName,
+							lastName: contactName.split(" ").slice(1).join(" ") || "",
+							role: "SENDER",
+							emailVerified: null, // Will be verified when they set up password
+						},
+					});
+					submitterUserId = newUser.id;
+				}
+			}
+		} else {
+			// User is not logged in - find or create by email
+			const userByEmail = await prisma.user.findUnique({
+				where: { email: email.toLowerCase() },
+			});
+
+			if (userByEmail) {
+				submitterUserId = userByEmail.id;
+			} else {
+				// Create a minimal user record for the submitter
+				const newUser = await prisma.user.create({
+					data: {
+						email: email.toLowerCase(),
+						firstName: contactName.split(" ")[0] || contactName,
+						lastName: contactName.split(" ").slice(1).join(" ") || "",
+						role: "SENDER",
+						emailVerified: null, // Will be verified when they set up password
+					},
+				});
+				submitterUserId = newUser.id;
+			}
+		}
 
 		const teamSizeValidation = validateTeamSize(teamSizeRange);
 		if (!teamSizeValidation.valid) {
@@ -119,7 +166,7 @@ export async function POST(request: NextRequest) {
 					contactEmail: email,
 					teamSize: teamSizeRange,
 					message,
-					submitter: userId,
+					submitter: submitterUserId,
 					status: "PENDING",
 					updatedAt: new Date(),
 				},
@@ -136,13 +183,14 @@ export async function POST(request: NextRequest) {
 					contactEmail: email,
 					teamSize: teamSizeRange,
 					message,
-					submitter: userId,
+					submitter: submitterUserId,
 				},
 			});
 		}
 
+		// Create Stripe customer (but don't create checkout session yet)
+		// Checkout will be created when admin approves the request
 		let stripeCustomerId: string | null = null;
-		let checkoutUrl: string | null = null;
 
 		try {
 			const existingCustomers = await stripe.customers.list({
@@ -158,7 +206,7 @@ export async function POST(request: NextRequest) {
 					email: email,
 					name: contactName,
 					metadata: {
-						userId: userId,
+						userId: submitterUserId,
 						companyName: companyName,
 						purpose: "enterprise_request",
 						customerRequestId: customerRequestId,
@@ -167,41 +215,27 @@ export async function POST(request: NextRequest) {
 			}
 			stripeCustomerId = customer.id;
 
-			// Create Checkout Session in setup mode to collect payment method
-			const checkoutSession = await stripe.checkout.sessions.create({
-				customer: customer.id,
-				mode: "setup",
-				payment_method_types: ["card"],
-				success_url: `${process.env.NEXTAUTH_URL}/dashboard/billing?enterprise_setup=success&request_id=${customerRequestId}`,
-				cancel_url: `${process.env.NEXTAUTH_URL}/dashboard/billing/enterprise-contact?canceled=true`,
-				metadata: {
-					userId: userId,
-					customerRequestId: customerRequestId,
-					purpose: "enterprise_payment_method",
+			// Update request with Stripe customer ID
+			entReq = await prisma.enterpriseRequests.update({
+				where: { id: entReq.id },
+				data: {
+					stripeCustomerId: stripeCustomerId,
 				},
 			});
-
-			checkoutUrl = checkoutSession.url;
 		} catch (stripeError) {
 			console.error(
-				"Failed to create Stripe customer/checkout:",
+				"Failed to create Stripe customer:",
 				stripeError
 			);
 			// Don't fail the request if Stripe customer creation fails
+			// We can create it later when admin approves
 		}
-
-		entReq = await prisma.enterpriseRequests.update({
-			where: { id: entReq.id },
-			data: {
-				stripeCustomerId: stripeCustomerId,
-			},
-		});
 
 		await prisma.enterpriseAuditLog.create({
 			data: {
 				requestId: entReq.id,
 				action: isUpdate ? "UPDATED" : "SUBMITTED",
-				userId,
+				userId: submitterUserId,
 			},
 		});
 
@@ -264,8 +298,7 @@ export async function POST(request: NextRequest) {
 			{
 				success: true,
 				requestId: customerRequestId,
-				stripeCustomerId: stripeCustomerId,
-				checkoutUrl: checkoutUrl,
+				message: "Enterprise request submitted successfully. Our team will review your request and get back to you soon.",
 			},
 			{ status: 200 }
 		);
