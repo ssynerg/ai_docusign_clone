@@ -21,6 +21,8 @@ import {
 } from "@prisma/client";
 import { sendEmail } from "@/lib/email";
 import { createNotification } from "@/lib/notifications";
+import { generateInvitationToken } from "@/lib/invitation-tokens";
+import { renderEnterprisePaymentConfirmation } from "@/lib/email-templates/enterprise-payment-confirmation";
 
 // Disable body parsing, need raw body for webhook signature verification
 export const runtime = "nodejs";
@@ -54,11 +56,141 @@ export async function POST(req: Request) {
 		);
 	}
 
-	try {
+		try {
 		// Handle different event types
 		switch (event.type) {
 			case "checkout.session.completed": {
 				const session = event.data.object as Stripe.Checkout.Session;
+
+				// Handle enterprise initial payment
+				if (session.mode === "payment" && session.metadata?.type === "enterprise_initial_payment") {
+					const requestId = session.metadata.requestId;
+					
+					if (!requestId) {
+						console.error("❌ No request ID in enterprise payment session");
+						break;
+					}
+
+					// Get the enterprise request
+					const enterpriseRequest = await prisma.enterpriseRequests.findUnique({
+						where: { id: requestId },
+					});
+
+					if (!enterpriseRequest) {
+						console.error("❌ Enterprise request not found:", requestId);
+						break;
+					}
+
+					// Check if already processed
+					if (enterpriseRequest.status === "ACTIVATED") {
+						console.log("✅ Enterprise request already activated:", requestId);
+						break;
+					}
+
+					// Get or create enterprise account
+					const emailDomain = enterpriseRequest.contactEmail.split("@")[1];
+					let enterpriseAccount = await prisma.enterpriseAccount.findFirst({
+						where: { domain: emailDomain },
+					});
+
+					if (!enterpriseAccount) {
+						const teamSizeStr = enterpriseRequest.teamSize.toString();
+						const userLimit = parseInt(teamSizeStr) || 25;
+
+						enterpriseAccount = await prisma.enterpriseAccount.create({
+							data: {
+								name: enterpriseRequest.companyName,
+								domain: emailDomain,
+								contactEmail: enterpriseRequest.contactEmail,
+								contactName: enterpriseRequest.contactName,
+								userLimit: userLimit,
+								isActive: true,
+							},
+						});
+					}
+
+					// Check if user exists
+					const existingUser = await prisma.user.findUnique({
+						where: { email: enterpriseRequest.contactEmail.toLowerCase() },
+					});
+
+					// Generate password setup token if user doesn't exist
+					let passwordSetupToken: string | undefined;
+					const expiresAt = new Date();
+					expiresAt.setDate(expiresAt.getDate() + 7);
+
+					if (!existingUser) {
+						const existingInvitation = await prisma.enterpriseInvitation.findFirst({
+							where: {
+								email: enterpriseRequest.contactEmail.toLowerCase(),
+								enterpriseId: enterpriseAccount.id,
+							},
+							orderBy: {
+								createdAt: "desc",
+							},
+						});
+
+						if (existingInvitation) {
+							passwordSetupToken = generateInvitationToken();
+							await prisma.enterpriseInvitation.update({
+								where: { id: existingInvitation.id },
+								data: {
+									token: passwordSetupToken,
+									expiresAt,
+									usedAt: null,
+									userId: null,
+								},
+							});
+						} else {
+							passwordSetupToken = generateInvitationToken();
+							await prisma.enterpriseInvitation.create({
+								data: {
+									token: passwordSetupToken,
+									email: enterpriseRequest.contactEmail.toLowerCase(),
+									enterpriseId: enterpriseAccount.id,
+									expiresAt,
+									invitedBy: enterpriseRequest.submitter,
+								},
+							});
+						}
+					}
+
+					const passwordSetupUrl = passwordSetupToken
+						? `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/enterprise/setup-password?token=${passwordSetupToken}`
+						: undefined;
+
+					// Send confirmation email with password setup link
+					try {
+						const emailTemplate = renderEnterprisePaymentConfirmation({
+							customerRequestId: enterpriseRequest.customerRequestId || "N/A",
+							contactName: enterpriseRequest.contactName,
+							companyName: enterpriseRequest.companyName,
+							teamSizeRange: enterpriseRequest.teamSize,
+							amount: 49.99,
+							passwordSetupUrl,
+						});
+
+						await sendEmail(
+							enterpriseRequest.contactEmail,
+							"Payment Confirmed - Complete Your Enterprise Account Setup",
+							emailTemplate
+						);
+					} catch (emailError) {
+						console.error("❌ Failed to send confirmation email:", emailError);
+					}
+
+					// Update request status to ACTIVATED
+					await prisma.enterpriseRequests.update({
+						where: { id: requestId },
+						data: {
+							status: "ACTIVATED",
+							updatedAt: new Date(),
+						},
+					});
+
+					console.log("✅ Enterprise payment processed and account activated:", requestId);
+					break;
+				}
 
 				// Handle setup mode (payment method update)
 				if (session.mode === "setup") {

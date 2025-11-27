@@ -10,6 +10,7 @@ import {
   renderEnterpriseRequestRejected,
 } from "@/lib/email-templates";
 import { generateInvitationToken } from "@/lib/invitation-tokens";
+import crypto from "crypto";
 
 export async function PATCH(request: NextRequest) {
   try {
@@ -137,54 +138,22 @@ export async function PATCH(request: NextRequest) {
             });
           }
 
-          const existingUser = await prisma.user.findUnique({
-            where: { email: existingRequest.contactEmail.toLowerCase() },
+          // Generate payment token for Stripe checkout
+          const paymentToken = crypto.randomBytes(32).toString('hex');
+          const paymentTokenExpiresAt = new Date();
+          paymentTokenExpiresAt.setDate(paymentTokenExpiresAt.getDate() + 7); // 7 days expiry
+
+          // Store payment token in database
+          await prisma.enterpriseRequests.update({
+            where: { id: requestId },
+            data: {
+              paymentToken,
+              paymentTokenExpiresAt,
+            },
           });
 
-          let passwordSetupToken: string | undefined;
-          const expiresAt = new Date();
-          expiresAt.setDate(expiresAt.getDate() + 7);
-
-          if (!existingUser) {
-            const existingInvitation = await prisma.enterpriseInvitation.findFirst({
-              where: {
-                email: existingRequest.contactEmail.toLowerCase(),
-                enterpriseId: enterpriseAccount.id,
-              },
-              orderBy: {
-                createdAt: 'desc',
-              },
-            });
-
-            if (existingInvitation) {
-              passwordSetupToken = generateInvitationToken();
-              await prisma.enterpriseInvitation.update({
-                where: { id: existingInvitation.id },
-                data: {
-                  token: passwordSetupToken,
-                  expiresAt,
-                  usedAt: null,
-                  userId: null,
-                  invitedBy: session.user.id,
-                },
-              });
-            } else {
-              passwordSetupToken = generateInvitationToken();
-              await prisma.enterpriseInvitation.create({
-                data: {
-                  token: passwordSetupToken,
-                  email: existingRequest.contactEmail.toLowerCase(),
-                  enterpriseId: enterpriseAccount.id,
-                  invitedBy: session.user.id,
-                  expiresAt,
-                },
-              });
-            }
-          }
-
-          const passwordSetupUrl = passwordSetupToken
-            ? `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/enterprise/setup-password?token=${passwordSetupToken}`
-            : undefined;
+          // Create payment link URL
+          const paymentUrl = `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/enterprise/payment?token=${paymentToken}&requestId=${requestId}`;
 
           emailTemplate = renderEnterpriseRequestApproved({
             customerRequestId: existingRequest.customerRequestId || "N/A",
@@ -192,7 +161,7 @@ export async function PATCH(request: NextRequest) {
             companyName: existingRequest.companyName,
             teamSizeRange: existingRequest.teamSize,
             message: existingRequest.message || undefined,
-            passwordSetupUrl,
+            paymentUrl,
           });
         } else {
           emailTemplate = renderEnterpriseRequestRejected({

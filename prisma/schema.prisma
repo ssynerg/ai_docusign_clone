@@ -363,6 +363,8 @@ model EnterpriseRequests {
   submitter          String
   status             EnterpriseStatus     @default(PENDING)
   stripeCustomerId   String?              @unique
+  paymentToken       String?              @unique
+  paymentTokenExpiresAt DateTime?
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @default(now())
   EnterpriseAuditLog EnterpriseAuditLog[]

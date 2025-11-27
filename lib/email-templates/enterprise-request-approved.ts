@@ -12,6 +12,7 @@ export interface EnterpriseRequestApprovedData {
   teamSizeRange: string | number;
   message?: string;
   passwordSetupUrl?: string;
+  paymentUrl?: string;
 }
 
 export function renderEnterpriseRequestApproved(
@@ -23,6 +24,7 @@ export function renderEnterpriseRequestApproved(
     companyName,
     teamSizeRange,
     passwordSetupUrl,
+    paymentUrl,
   } = data;
 
   // Build content HTML
@@ -37,7 +39,23 @@ export function renderEnterpriseRequestApproved(
                 We're pleased to inform you that your enterprise plan request has been <strong style="color:#059669; font-weight:600;">approved</strong>. Your organization <strong style="color:#1f2937;">${companyName}</strong> is now ready to get started with SynergySign Enterprise.
               </p>
 
-              ${passwordSetupUrl ? `
+              ${paymentUrl ? `
+              <!-- Payment CTA -->
+              <div style="background-color:#f0f9ff; border:2px solid #2563eb; border-radius:8px; padding:24px; margin:28px 0;">
+                <h3 style="margin:0 0 12px; font-size:18px; font-weight:700; color:#111827; letter-spacing:-0.2px;">Complete Your Payment</h3>
+                <p style="margin:0 0 16px; font-size:15px; color:#374151; line-height:1.6;">
+                  To activate your enterprise account, please complete your payment of <strong style="color:#2563eb; font-size:18px;">$49.99 USD</strong>. After payment, you'll receive a confirmation email with your password setup link.
+                </p>
+                <p style="margin:0 0 20px; font-size:14px; color:#6b7280; line-height:1.6;">
+                  This payment link will expire in 7 days for security purposes.
+                </p>
+                <div>
+                  <a href="${paymentUrl}" style="display:inline-block; background-color:#2563eb; color:#ffffff; text-decoration:none; font-weight:600; font-size:15px; padding:12px 28px; border-radius:6px; text-align:center;">
+                    Proceed to Payment
+                  </a>
+                </div>
+              </div>
+              ` : passwordSetupUrl ? `
               <!-- Password Setup CTA -->
               <div style="background-color:#ffffff; border:1px solid #e5e7eb; border-radius:8px; padding:24px; margin:28px 0;">
                 <h3 style="margin:0 0 12px; font-size:18px; font-weight:700; color:#111827; letter-spacing:-0.2px;">Complete Your Account Setup</h3>

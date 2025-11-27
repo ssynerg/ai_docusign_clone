@@ -39,3 +39,9 @@ export {
   type SignerInfo,
 } from './document-completion';
 
+export {
+  renderEnterprisePaymentConfirmation,
+  type EnterprisePaymentConfirmationData,
+} from './enterprise-payment-confirmation';
+
+

@@ -49,43 +49,29 @@ export async function GET(request: NextRequest) {
 
     const whereClause: any = {};
 
+    // Build status filter
     if (statusFilter && statusFilter !== "ALL") {
       if (statusFilter === "APPROVED") {
+        // For APPROVED status, only show requests that have active enterprise accounts
         whereClause.status = "APPROVED";
         if (activeEnterpriseEmails.length > 0) {
           whereClause.contactEmail = {
             in: activeEnterpriseEmails,
           };
         } else {
+          // If no active enterprise accounts, return empty result for APPROVED filter
           whereClause.contactEmail = {
             in: [],
           };
         }
       } else {
+        // For other statuses, just filter by status
         whereClause.status = statusFilter;
       }
-    } else {
-      whereClause.OR = [
-        { status: { not: "APPROVED" } },
-        {
-          AND: [
-            { status: "APPROVED" },
-            activeEnterpriseEmails.length > 0
-              ? {
-                  contactEmail: {
-                    in: activeEnterpriseEmails,
-                  },
-                }
-              : {
-                  contactEmail: {
-                    in: [],
-                  },
-                },
-          ],
-        },
-      ];
     }
+    // When statusFilter is "ALL" or not provided, show all requests (no status filter)
 
+    // Add company name filter
     if (companyNameFilter && companyNameFilter.trim() !== "") {
       whereClause.companyName = {
         contains: companyNameFilter,
