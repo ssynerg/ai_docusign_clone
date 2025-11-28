@@ -61,10 +61,16 @@ export async function convertPdfToImages(pdfPath: string): Promise<{ pageNumber:
   const files = await fs.readdir(OCR_TEMP_DIR);
   const images = files
     .filter((f) => f.startsWith(path.basename(outputPrefix)))
-    .map((f) => ({
-      pageNumber: parseInt(f.match(/(\d+)/)?.[0] ?? "1", 10),
-      imagePath: path.join(OCR_TEMP_DIR, f),
-    }));
+    .map((f) => {
+      // Extract page number from filename like: page_1764265467262-1.png
+      // The page number is after the last dash, not the first number (which is timestamp)
+      const match = f.match(/-(\d+)\.png$/);
+      const pageNumber = match ? parseInt(match[1], 10) : 1;
+      return {
+        pageNumber,
+        imagePath: path.join(OCR_TEMP_DIR, f),
+      };
+    });
 
   return images.sort((a, b) => a.pageNumber - b.pageNumber);
 }

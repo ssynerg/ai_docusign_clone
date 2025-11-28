@@ -2,226 +2,240 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { getSubscriptionLimits, canPerformAction } from "@/lib/subscription-limits";
-import { analyzeDocumentHeuristically } from "@/lib/heuristic/document-analyzer";
+import { verify } from "jsonwebtoken";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
-import { verify } from "jsonwebtoken";
 import { getStorageDir } from "@/lib/storage";
 import { scanPDFSecurity, getSecurityRecommendations } from "@/lib/pdf-security";
 
 export const dynamic = "force-dynamic";
 
+const INFERENCE_URL = process.env.INFERENCE_URL || "http://localhost:8000";
+
+// ----------------------------------------
+// GPU OCR (FastAPI) — Using Native FormData
+// ----------------------------------------
+async function runOCR(buffer: Buffer, filename: string) {
+  const blob = new Blob([buffer], { type: "application/pdf" });
+  const form = new FormData();
+  form.append("file", blob, filename);
+
+  const res = await fetch(`${INFERENCE_URL}/ocr`, {
+    method: "POST",
+    body: form,
+  });
+
+  if (!res.ok) {
+    throw new Error(`OCR Error: ${await res.text()}`);
+  }
+
+  return res.json(); // { text: "..." }
+}
+
+// ----------------------------------------
+// GPU SUMMARY (phi-3 via FastAPI)
+// ----------------------------------------
+async function runSummary(content: string) {
+  const res = await fetch(`${INFERENCE_URL}/summarize`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Summary Error: ${await res.text()}`);
+  }
+
+  const data = await res.json();
+  return data.response || data.text || "";
+}
+
+// ----------------------------------------
+// Field Detection (FastAPI with improved detection)
+// ----------------------------------------
+async function runFieldDetection(buffer: Buffer, filename: string) {
+  const blob = new Blob([buffer], { type: "application/pdf" });
+  const form = new FormData();
+  form.append("file", blob, filename);
+
+  const res = await fetch(`${INFERENCE_URL}/detect-fields`, {
+    method: "POST",
+    body: form,
+  });
+
+  if (!res.ok) {
+    console.warn("Field detection failed:", await res.text());
+    return [];
+  }
+
+  const data = await res.json();
+  // Returns: { success: true, pages: [...], total_fields: N }
+
+  // Flatten all pages into single array
+  const allFields = [];
+  for (const page of (data.pages || [])) {
+    for (const field of (page.fields || [])) {
+      allFields.push({
+        ...field,
+        pageNumber: page.page,
+      });
+    }
+  }
+
+  return allFields;
+}
+
+// ----------------------------------------
+// MAIN UPLOAD ROUTE
+// ----------------------------------------
 export async function POST(request: NextRequest) {
   try {
-    // 1️⃣ Auth
+    // 1) AUTH
+    let userId: string | null = null;
     const session = await getServerSession(authOptions);
-    let userId: string | null = session?.user?.id || null;
+    userId = session?.user?.id || null;
 
     if (!userId) {
-      const authHeader = request.headers.get("authorization");
-      if (authHeader?.startsWith("Bearer ")) {
+      const header = request.headers.get("authorization");
+      if (header?.startsWith("Bearer ")) {
         try {
-          const token = authHeader.split(" ")[1];
-          const decoded: any = verify(token, process.env.NEXTAUTH_SECRET!);
+          const decoded: any = verify(
+            header.split(" ")[1],
+            process.env.NEXTAUTH_SECRET!
+          );
           userId = decoded.userId || decoded.id || null;
-        } catch {
-          console.warn("⚠️ Invalid or expired JWT");
-        }
+        } catch {}
       }
     }
 
-    if (!userId)
+    if (!userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-    // 2️⃣ User + subscription
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      include: { subscription: true },
-    });
-
-    if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
-
-    if (!user.subscription)
-      return NextResponse.json(
-        { error: "No active subscription found." },
-        { status: 400 }
-      );
-
-   // 3️⃣ Limit check
-    // const limits = getSubscriptionLimits(user.subscription.tier);
-    // if (
-    //   !canPerformAction(
-    //     user.subscription.tier,
-    //     user.documentsThisMonth,
-    //     limits.documentsPerMonth
-    //   )
-    // ) {
-    //   return NextResponse.json(
-    //     { error: "Document limit reached for your tier." },
-    //     { status: 403 }
-    //   );
-    // }
-
-    // 4️⃣ Parse FormData
-    const formData = await request.formData();
-    const file = formData.get("file") as File;
-    const title = formData.get("title") as string;
-    const description = (formData.get("description") as string) || undefined;
-    const signingOrder = (formData.get("signingOrder") as string) || "PARALLEL";
-
-    if (!file || !title)
-      return NextResponse.json(
-        { error: "Missing required fields: file or title" },
-        { status: 400 }
-      );
-
-    if (file.name.includes("..") || file.name.includes("/")) {
-      return NextResponse.json({ error: "Invalid file name" }, { status: 400 });
     }
 
-    // 6️⃣ Validate file type
-    const allowedTypes = [
-      "application/pdf",
-      "application/msword",
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      "text/plain",
-    ];
-    if (!allowedTypes.includes(file.type)) {
+    // 2) PARSE FORM
+    const form = await request.formData();
+    const file = form.get("file") as File;
+    const title = form.get("title") as string;
+    const description = (form.get("description") as string) || null;
+
+    if (!file || !title) {
       return NextResponse.json(
-        { error: "Only PDF, DOC, DOCX, or TXT files allowed." },
+        { error: "Missing file or title" },
         { status: 400 }
       );
     }
 
-    // 6.5️⃣ Security scan for PDFs
     const buffer = Buffer.from(await file.arrayBuffer());
-    
+
+    // 3) PDF SECURITY SCAN
     if (file.type === "application/pdf") {
-      console.log("🔒 Scanning PDF for security threats...");
-      const securityScan = await scanPDFSecurity(buffer);
-      
-      if (!securityScan.safe) {
-        console.warn("⚠️ Malicious PDF detected:", securityScan.threats);
-        
-        // Log the attempted upload
-        await prisma.auditLog.create({
-          data: {
-            userId,
-            action: "DOCUMENT_CREATED",
-            details: {
-              title,
-              originalFileName: file.name,
-              securityThreats: securityScan.threats,
-              securityWarnings: securityScan.warnings,
-              blocked: true,
-            },
-          },
-        });
-        
+      const scan = await scanPDFSecurity(buffer);
+      if (!scan.safe) {
         return NextResponse.json(
           {
-            error: "Document upload blocked due to security concerns",
-            threats: securityScan.threats,
-            warnings: securityScan.warnings,
-            recommendations: getSecurityRecommendations(securityScan),
+            error: "Document blocked due to security threats",
+            threats: scan.threats,
+            recommendations: getSecurityRecommendations(scan),
           },
           { status: 400 }
         );
       }
-      
-      // Log warnings but allow upload
-      if (securityScan.warnings.length > 0) {
-        console.warn("⚠️ PDF warnings:", securityScan.warnings);
-      }
     }
 
-    // 7️⃣ Save locally (skip S3 for now)
+    // 4) LOCAL STORAGE
+    const sanitized = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const uid = crypto.randomBytes(6).toString("hex");
+    const filename = `${Date.now()}-${uid}-${sanitized}`;
 
-    
-    
-    // Secure, unique filename
-    const sanitizedFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const uniqueId = crypto.randomBytes(6).toString("hex");
-    const localFileName = `${Date.now()}-${uniqueId}-${sanitizedFileName}`;
-    const filePathKey = path.join("documents", localFileName);
-    const localPath = await getStorageDir(
-      filePathKey,
-      "LOCAL"
-    ).then(res => res.path);
+    const key = path.join("documents", filename);
+    const { path: localPath } = await getStorageDir(key, "LOCAL");
+
     await fs.promises.mkdir(path.dirname(localPath), { recursive: true });
-
     await fs.promises.writeFile(localPath, buffer);
-    console.log(`✅ Local file saved: ${localPath}`);
 
-    // Public API-accessible path
-    const cloudStoragePath = filePathKey;
-    console.log("📦 Stored cloudStoragePath:", cloudStoragePath);
-
-    // 7️⃣ Create DB record
-    const document = await prisma.document.create({
+    // 5) DB RECORD
+    const doc = await prisma.document.create({
       data: {
         title,
         description,
-        cloudStoragePath,
+        cloudStoragePath: key,
         originalFileName: file.name,
         fileType: file.type,
         fileSize: file.size,
         senderId: userId,
         status: "DRAFT",
         cloudProvider: "LOCAL",
-        signingOrder: signingOrder as "PARALLEL" | "SEQUENTIAL",
       },
     });
 
-    // 8️⃣ Heuristic analysis (Python worker)
-    let analysis = { summary: null, fields: [] };
-    try {
-      analysis = await analyzeDocumentHeuristically(localPath);
-      console.log("✅ PDF analysis complete");
-    } catch (err) {
-      console.error("❌ PDF Analyzer failed:", err);
+    // 6) OCR TEXT (GPU)
+    const ocr = await runOCR(buffer, file.name);
+    const text = ocr.text || "";
+
+    // 7) SUMMARY (Phi-3 GPU)
+    const summary = await runSummary(text);
+
+    // 8) FIELD DETECTION (FastAPI GPU - improved detection)
+    const fields = await runFieldDetection(buffer, file.name);
+
+    // 9) CREATE DOCUMENT FIELDS IN DATABASE
+    console.log(`Creating ${fields.length} fields in database...`);
+
+    // Map FastAPI field types to Prisma FieldType enum
+    const mapFieldType = (type: string): string => {
+      const typeMap: Record<string, string> = {
+        'SIGNATURE': 'SIGNATURE',
+        'INITIALS': 'INITIALS',
+        'DATE': 'DATE',
+        'CHECKBOX': 'CHECKBOX',
+        'DROPDOWN': 'DROPDOWN',
+        'TEXT': 'TEXT',
+        // Map other types to TEXT
+        'NAME': 'TEXT',
+        'EMAIL': 'TEXT',
+        'PHONE': 'TEXT',
+      };
+      return typeMap[type] || 'TEXT';
+    };
+
+    for (const field of fields) {
+      await prisma.documentField.create({
+        data: {
+          documentId: doc.id,
+          fieldType: mapFieldType(field.fieldType || "TEXT"),
+          label: field.label || field.fieldType || "Unknown",
+          required: field.required || false,
+          pageNumber: field.pageNumber || 1,
+          x: field.x || 0,
+          y: field.y || 0,
+          width: field.width || 100,
+          height: field.height || 30,
+          value: null,
+          assignedToId: null,
+        },
+      });
     }
 
+    // 10) UPDATE DOC
     await prisma.document.update({
-      where: { id: document.id },
+      where: { id: doc.id },
       data: {
-        aiSummary: analysis.summary,
-        suggestedFields: analysis.fields,
+        aiSummary: summary,
+        suggestedFields: fields,
         aiAnalyzedAt: new Date(),
       },
     });
 
-    // 9️⃣ Usage + audit
-    await prisma.user.update({
-      where: { id: userId },
-      data: { documentsThisMonth: { increment: 1 } },
-    });
-
-    await prisma.auditLog.create({
-      data: {
-        documentId: document.id,
-        userId,
-        action: "DOCUMENT_CREATED",
-        details: { title, originalFileName: file.name },
-      },
-    });
-
-    // ✅ Clean JSON response
+    // DONE
     return NextResponse.json({
       success: true,
-      document: {
-        ...document,
-        cloudStoragePath,
-        suggestedFields: analysis.fields,
-      },
+      document: { ...doc, ocr: text, summary, fields },
     });
-
-  } catch (error) {
-    console.error("❌ Upload error:", error);
+  } catch (err) {
+    console.error("UPLOAD FAILED:", err);
     return NextResponse.json(
-      { error: "Failed to upload document" },
+      { error: "Upload failed", details: String(err) },
       { status: 500 }
     );
   }

@@ -3,49 +3,63 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { verify } from "jsonwebtoken";
+import crypto from "crypto";
 
 export const dynamic = "force-dynamic";
+
+// -------------------------
+// Utils
+// -------------------------
 
 async function getPdfParse() {
   const mod = await import("pdf-parse");
   return typeof mod === "function" ? mod : mod.default ?? mod;
 }
 
-async function runOllama(prompt: string) {
-  const url = process.env.OLLAMA_API_URL || "http://localhost:11434";
+function signPayload(payload: string) {
+  const secret = process.env.INFERENCE_HMAC_SECRET!;
+  return crypto
+    .createHmac("sha256", secret)
+    .update(payload)
+    .digest("hex");
+}
 
-  const response = await fetch(`${url}/api/generate`, {
+async function inferenceCall(endpoint: string, body: any) {
+  const url = process.env.INFERENCE_API_URL || "http://localhost:8000";
+
+  const payload = JSON.stringify(body);
+  const signature = signPayload(payload);
+
+  const res = await fetch(`${url}${endpoint}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...(process.env.OLLAMA_API_KEY
-        ? { Authorization: `Bearer ${process.env.OLLAMA_API_KEY}` }
-        : {}),
+      "x-synergy-signature": signature,
     },
-    body: JSON.stringify({
-      model: "llama3.1",   // change to your desired model
-      prompt,
-      stream: false,
-    }),
+    body: payload,
   });
 
-  if (!response.ok) {
-    throw new Error(`Ollama error: ${await response.text()}`);
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`Inference server error: ${err}`);
   }
 
-  const data = await response.json();
-  return data.response || "";
+  return res.json();
 }
+
+// -------------------------
+// Main Handler
+// -------------------------
 
 export async function POST(request: NextRequest) {
   try {
     let userId: string | null = null;
 
-    // 1️⃣ Session auth
+    // 1️⃣ NextAuth
     const session = await getServerSession(authOptions);
     userId = session?.user?.id ?? null;
 
-    // 2️⃣ Bearer token auth fallback
+    // 2️⃣ Bearer token fallback
     if (!userId) {
       const header = request.headers.get("authorization");
       if (header?.startsWith("Bearer ")) {
@@ -57,15 +71,21 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!userId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
-    // 3️⃣ Parse inputs
+    // 3️⃣ FormData / Document input
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
     const documentId = formData.get("documentId") as string | null;
 
-    if (!file && !documentId)
-      return NextResponse.json({ error: "Provide file or documentId" }, { status: 400 });
+    if (!file && !documentId) {
+      return NextResponse.json(
+        { error: "Provide either a file or a documentId" },
+        { status: 400 }
+      );
+    }
 
     let text = "";
 
@@ -73,44 +93,58 @@ export async function POST(request: NextRequest) {
       const buffer = Buffer.from(await file.arrayBuffer());
       const pdfParse = await getPdfParse();
       const pdfData = await pdfParse(buffer);
-      text = pdfData.text.slice(0, 12000);
-    } else if (documentId) {
-      const doc = await prisma.document.findUnique({ where: { id: documentId } });
-      if (!doc)
-        return NextResponse.json({ error: "Document not found" }, { status: 404 });
 
-      text = `Title: ${doc.title}\nDescription: ${doc.description ?? ""}`;
+      // Take up to 15k chars for inference
+      text = pdfData.text.slice(0, 15000);
+    } else {
+      const doc = await prisma.document.findUnique({
+        where: { id: documentId },
+      });
+
+      if (!doc) {
+        return NextResponse.json(
+          { error: "Document not found" },
+          { status: 404 }
+        );
+      }
+
+      text = `
+Title: ${doc.title}
+Description: ${doc.description ?? ""}
+`;
     }
 
-    // 4️⃣ Build prompt
-    const prompt = `
-Analyze the following document.
-Return:
-- Title or Subject
-- Summary
-- Key entities/signers
-- Important dates/clauses
-- Document type
-- Recommended next actions
+    // 4️⃣ Build inference prompt
+    const analysisPrompt = `
+Analyze the following document text.
+Return a JSON object containing:
+- title
+- summary
+- key_entities
+- signers
+- critical_dates
+- document_type
+- recommended_actions
 
 Document text:
 ${text}
 `;
 
-    // 5️⃣ Call Ollama
-    const result = await runOllama(`
-System: You are a precise, clear document analysis assistant.
-User: ${prompt}
-`);
+    // 5️⃣ Call remote inference server
+    const inferenceResult = await inferenceCall("/summarize", {
+      prompt: analysisPrompt,
+    });
 
-    // 6️⃣ Save result (if docId provided)
+    const resultText = inferenceResult?.result ?? inferenceResult?.summary ?? "";
+
+    // 6️⃣ Save into DB if needed
     let updatedDoc = null;
     if (documentId) {
       updatedDoc = await prisma.document.update({
         where: { id: documentId },
         data: {
-          aiFullAnalysis: result,
-          aiSummary: result.slice(0, 500),
+          aiFullAnalysis: resultText,
+          aiSummary: resultText.slice(0, 500),
           aiAnalyzedAt: new Date(),
         },
       });
@@ -118,13 +152,17 @@ User: ${prompt}
 
     return NextResponse.json({
       success: true,
-      result,
+      result: resultText,
+      raw: inferenceResult,
       document: updatedDoc,
     });
   } catch (err) {
-    console.error("AI analysis failed:", err);
+    console.error("Document inference failed:", err);
     return NextResponse.json(
-      { error: "Document analysis failed", details: String(err) },
+      {
+        error: "Document analysis failed",
+        details: String(err),
+      },
       { status: 500 }
     );
   }

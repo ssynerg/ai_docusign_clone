@@ -3,60 +3,67 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { verify } from "jsonwebtoken";
+import crypto from "crypto";
 
 export const dynamic = "force-dynamic";
 
-// pdf-parse safe loader
+/**
+ * HMAC Signer for secure inference calls
+ */
+function signPayload(payload: string) {
+  const secret = process.env.INFERENCE_HMAC_SECRET!;
+  return crypto.createHmac("sha256", secret).update(payload).digest("hex");
+}
+
+/**
+ * Call to remote inference server (IO.net GPU)
+ */
+async function inferenceCall(endpoint: string, body: any) {
+  const url = process.env.INFERENCE_API_URL || "http://localhost:8000";
+  const json = JSON.stringify(body);
+  const signature = signPayload(json);
+
+  const res = await fetch(`${url}${endpoint}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-synergy-signature": signature,
+    },
+    body: json,
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Inference error: ${text}`);
+  }
+
+  return res.json();
+}
+
+/**
+ * Safe PDF parse loader
+ */
 async function getPdfParse() {
   const mod = await import("pdf-parse");
   return typeof mod === "function" ? mod : mod.default ?? mod;
 }
 
-// 🔥 OLLAMA CLIENT
-async function runOllama(prompt: string) {
-  const url = process.env.OLLAMA_API_URL || "http://localhost:11434";
-
-  const response = await fetch(`${url}/api/generate`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(process.env.OLLAMA_API_KEY
-        ? { Authorization: `Bearer ${process.env.OLLAMA_API_KEY}` }
-        : {}),
-    },
-    body: JSON.stringify({
-      model: "llama3.1",   // 🔥 change to your preferred model
-      prompt,
-      stream: false,
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Ollama error: ${await response.text()}`);
-  }
-
-  const data = await response.json();
-  return data.response?.trim() ?? "";
-}
-
 export async function POST(request: NextRequest) {
   try {
     //
-    // 1️⃣ AUTHENTICATION (unchanged)
+    // 1️⃣ AUTH
     //
     const session = await getServerSession(authOptions);
-    let userId: string | null = session?.user?.id || null;
+    let userId = session?.user?.id ?? null;
 
     if (!userId) {
-      const authHeader = request.headers.get("authorization");
-      if (authHeader?.startsWith("Bearer ")) {
+      const header = request.headers.get("authorization");
+      if (header?.startsWith("Bearer ")) {
         try {
-          const token = authHeader.split(" ")[1];
+          const token = header.split(" ")[1];
           const decoded: any = verify(token, process.env.NEXTAUTH_SECRET!);
           userId = decoded.userId || decoded.id || null;
-        } catch (err) {
-          console.warn("Invalid or expired JWT:", err);
-        }
+        } catch {}
       }
     }
 
@@ -65,7 +72,7 @@ export async function POST(request: NextRequest) {
     }
 
     //
-    // 2️⃣ Parse input
+    // 2️⃣ Input
     //
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
@@ -73,79 +80,89 @@ export async function POST(request: NextRequest) {
 
     if (!file && !documentId) {
       return NextResponse.json(
-        { error: "Provide either a file or a documentId." },
+        { error: "Provide a file or a documentId" },
         { status: 400 }
       );
     }
 
     //
-    // 3️⃣ Extract text (same logic)
+    // 3️⃣ Extract Text from PDF
     //
     let text = "";
 
     if (file) {
       const buffer = Buffer.from(await file.arrayBuffer());
       const pdfParse = await getPdfParse();
-      const pdfData = await pdfParse(buffer);
-      text = pdfData.text.slice(0, 12000);
-    } else if (documentId) {
+      const parsed = await pdfParse(buffer);
+
+      text = parsed.text.slice(0, 15000);
+    } else {
       const doc = await prisma.document.findUnique({
         where: { id: documentId },
       });
+
       if (!doc) {
-        return NextResponse.json(
-          { error: "Document not found" },
-          { status: 404 }
-        );
+        return NextResponse.json({ error: "Document not found" }, { status: 404 });
       }
 
-      text = `Document metadata:
+      text = `
 Title: ${doc.title}
 Description: ${doc.description ?? ""}
-Content preview unavailable (stored metadata only).`;
+(No stored PDF content)
+`;
     }
 
     //
-    // 4️⃣ Build field detection prompt for OLLAMA
+    // 4️⃣ Build inference request
     //
     const prompt = `
-You are an AI trained in document structure analysis.
-Identify all fields a user may need to fill out in a PDF (signature, date, initials, printed name, email, checkboxes).
+You are an AI specialized in PDF signature-field detection.
 
-Return ONLY VALID JSON:
+Given the text of a document, produce JSON describing expected form fields.
+Field types include:
+- signature
+- date
+- initials
+- printed_name
+- address
+- checkbox
+- email
+- phone
+
+Your JSON MUST follow this structure:
+
 [
   {
     "label": "Signature",
     "type": "signature",
     "page": 1,
-    "x": 120,
-    "y": 720,
+    "x": 100,
+    "y": 600,
     "width": 200,
     "height": 40
   }
 ]
 
-Rules:
-- Return plain JSON ONLY.
-- No markdown.
-- No extra text.
-- If positions are unknown, estimate based on order in text.
-- Detect things like: signature, printed name, date, initials, address, email, phone.
+Notes:
+- Return JSON ONLY. No markdown.
+- If coordinates are unknown, estimate relative ordering.
+- Use page=1 if unknown.
+- Prefer "signature", "date", "initials" as types.
+- Ensure valid JSON array, no trailing commas.
 
 Document text:
 ${text}
-`;
+    `;
 
     //
-    // 5️⃣ OLLAMA — generate JSON
+    // 5️⃣ GPU Inference call
     //
-    const raw = await runOllama(prompt);
+    const response = await inferenceCall("/fields", { prompt });
 
     let fields = [];
     try {
-      fields = JSON.parse(raw);
-    } catch (err) {
-      console.warn("Ollama returned non-JSON:", raw);
+      fields = JSON.parse(response?.result ?? "[]");
+    } catch {
       fields = [];
     }
 
@@ -153,6 +170,7 @@ ${text}
     // 6️⃣ Save to DB
     //
     let updatedDoc = null;
+
     if (documentId) {
       updatedDoc = await prisma.document.update({
         where: { id: documentId },
@@ -164,19 +182,20 @@ ${text}
     }
 
     //
-    // 7️⃣ RETURN
+    // 7️⃣ Return
     //
     return NextResponse.json({
       success: true,
       fields,
+      raw: response,
       document: updatedDoc,
     });
-  } catch (err) {
-    console.error("Field detection failed:", err);
+  } catch (error) {
+    console.error("FIELD DETECTION ERROR:", error);
     return NextResponse.json(
       {
         error: "Field detection failed",
-        details: err instanceof Error ? err.message : String(err),
+        details: String(error),
       },
       { status: 500 }
     );

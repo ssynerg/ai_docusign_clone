@@ -691,7 +691,7 @@ export default function UploadDocumentPage() {
                 {/* Summary */}
                 <Card>
                   <CardHeader>
-                    <CardTitle>Heuristic Summary</CardTitle>
+                    <CardTitle>Document Summary</CardTitle>
                   </CardHeader>
                   <CardContent>
                     <Textarea

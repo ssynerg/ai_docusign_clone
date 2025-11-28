@@ -1,5 +1,5 @@
 /**
- * OCR endpoint using OpenCV preprocessing for better accuracy
+ * OCR endpoint using FastAPI GPU detection
  * POST /api/documents/[id]/ocr
  */
 
@@ -8,12 +8,13 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { FieldType } from "@prisma/client";
-import { runOCRWithOpenCV } from "@/lib/ocr-utils-opencv";
 import path from "path";
 import fs from "fs/promises";
 import os from "os";
 
 export const dynamic = "force-dynamic";
+
+const INFERENCE_URL = process.env.INFERENCE_URL || "http://localhost:8000";
 
 // Helper to resolve PDF path
 async function resolvePdfPath(cloudStoragePath: string): Promise<string> {
@@ -40,7 +41,7 @@ async function resolvePdfPath(cloudStoragePath: string): Promise<string> {
   throw new Error(`PDF not found`);
 }
 
-// Background OCR processing function
+// Background OCR processing function using FastAPI
 async function processOCRInBackground(
   documentId: string,
   pdfPath: string,
@@ -49,28 +50,70 @@ async function processOCRInBackground(
   try {
     console.log(`📄 Background OCR processing started for ${documentId}`);
 
-    // Run OCR with OpenCV preprocessing
-    const result = await runOCRWithOpenCV(pdfPath);
+    // Read PDF file
+    const pdfBuffer = await fs.readFile(pdfPath);
+    const blob = new Blob([pdfBuffer], { type: "application/pdf" });
+    const form = new FormData();
+    form.append("file", blob, path.basename(pdfPath));
+
+    // Call FastAPI for field detection
+    const res = await fetch(`${INFERENCE_URL}/detect-fields`, {
+      method: "POST",
+      body: form,
+    });
+
+    if (!res.ok) {
+      throw new Error(`FastAPI detection failed: ${await res.text()}`);
+    }
+
+    const data = await res.json();
+
+    // Flatten all pages into single array
+    const allFields = [];
+    for (const page of (data.pages || [])) {
+      for (const field of (page.fields || [])) {
+        allFields.push({
+          ...field,
+          pageNumber: page.page,
+        });
+      }
+    }
+
+    console.log(`✓ FastAPI detected ${allFields.length} fields`);
 
     // Delete existing fields
     await prisma.documentField.deleteMany({
       where: { documentId },
     });
 
+    // Map FastAPI field types to Prisma FieldType enum
+    const mapFieldType = (type: string): FieldType => {
+      const typeMap: Record<string, FieldType> = {
+        'SIGNATURE': 'SIGNATURE',
+        'INITIALS': 'INITIALS',
+        'DATE': 'DATE',
+        'CHECKBOX': 'CHECKBOX',
+        'DROPDOWN': 'DROPDOWN',
+        'TEXT': 'TEXT',
+      };
+      // Map NAME, EMAIL, PHONE, etc. to TEXT
+      return typeMap[type] || 'TEXT';
+    };
+
     // Create new fields
     const createdFields = [];
-    for (const field of result.fields) {
+    for (const field of allFields) {
       const created = await prisma.documentField.create({
         data: {
           documentId,
-          fieldType: field.fieldType as FieldType,
-          label: field.label,
-          required: field.fieldType === "SIGNATURE" || field.fieldType === "INITIALS",
+          fieldType: mapFieldType(field.fieldType || "TEXT"),
+          label: field.label || field.fieldType || "Unknown",
+          required: field.required || false,
           pageNumber: field.pageNumber || 1,
-          x: field.x,
-          y: field.y,
-          width: field.width,
-          height: field.height,
+          x: field.x || 0,
+          y: field.y || 0,
+          width: field.width || 100,
+          height: field.height || 30,
           value: null,
           assignedToId: null,
         },
@@ -78,11 +121,10 @@ async function processOCRInBackground(
       createdFields.push(created);
     }
 
-    // Update document with summary
+    // Update document
     await prisma.document.update({
       where: { id: documentId },
       data: {
-        summary: result.text.slice(0, 500),
         aiDetectedAt: new Date(),
       },
     });
@@ -94,9 +136,9 @@ async function processOCRInBackground(
         userId,
         action: "FIELD_ADDED",
         details: {
-          source: "OCR_OPENCV",
+          source: "FASTAPI_GPU",
           fieldsDetected: createdFields.length,
-          pagesProcessed: result.pageCount,
+          totalPages: data.pages?.length || 0,
         },
       },
     });
