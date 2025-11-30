@@ -105,7 +105,9 @@ class AuthViewModel @Inject constructor(
             
             authRepository.signup(email, password, firstName, lastName, companyName)
                 .onSuccess { user ->
-                    // After signup, auto-login
+                    // Note: Email verification may be required before login
+                    // The server will send a verification email automatically
+                    // For now, attempt auto-login - server will enforce verification if needed
                     login(email, password)
                 }
                 .onFailure { exception ->

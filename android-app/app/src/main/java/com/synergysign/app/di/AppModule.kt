@@ -39,8 +39,9 @@ object AppModule {
     @Provides
     @Singleton
     fun provideUnauthorizedInterceptor(
-        tokenRepository: TokenRepository
-    ): UnauthorizedInterceptor = UnauthorizedInterceptor(tokenRepository)
+        tokenRepository: TokenRepository,
+        authInterceptor: AuthInterceptor
+    ): UnauthorizedInterceptor = UnauthorizedInterceptor(tokenRepository, authInterceptor)
 
     @Provides
     @Singleton

@@ -106,8 +106,8 @@ dependencies {
     // Biometric
     implementation("androidx.biometric:biometric:1.1.0")
     
-    // PDF Viewer
-    implementation("io.github.nicobao:pdf-viewer-jetpack:1.0.0")
+    // PDF Viewer - using established library
+    implementation("com.github.barteksc:android-pdf-viewer:3.2.0-beta.1")
     
     // Splash Screen
     implementation("androidx.core:core-splashscreen:1.0.1")
