@@ -1,12 +1,16 @@
 package com.synergysign.app.di
 
 import android.content.Context
+import androidx.room.Room
+import com.google.gson.Gson
 import com.synergysign.app.data.api.ApiConfig
 import com.synergysign.app.data.api.ApiService
 import com.synergysign.app.data.api.AuthInterceptor
 import com.synergysign.app.data.api.UnauthorizedInterceptor
+import com.synergysign.app.data.local.*
 import com.synergysign.app.data.repository.AuthRepository
 import com.synergysign.app.data.repository.DocumentRepository
+import com.synergysign.app.data.repository.OfflineRepository
 import com.synergysign.app.data.repository.TokenRepository
 import dagger.Module
 import dagger.Provides
@@ -23,6 +27,10 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
+
+    @Provides
+    @Singleton
+    fun provideGson(): Gson = Gson()
 
     @Provides
     @Singleton
@@ -91,4 +99,61 @@ object AppModule {
     fun provideDocumentRepository(
         apiService: ApiService
     ): DocumentRepository = DocumentRepository(apiService)
+
+    // ==================== Room Database ====================
+
+    @Provides
+    @Singleton
+    fun provideSynergySignDatabase(
+        @ApplicationContext context: Context
+    ): SynergySignDatabase {
+        return Room.databaseBuilder(
+            context,
+            SynergySignDatabase::class.java,
+            "synergysign_database"
+        )
+            .fallbackToDestructiveMigration()
+            .build()
+    }
+
+    @Provides
+    fun provideDocumentDao(database: SynergySignDatabase): DocumentDao {
+        return database.documentDao()
+    }
+
+    @Provides
+    fun provideSignerDao(database: SynergySignDatabase): SignerDao {
+        return database.signerDao()
+    }
+
+    @Provides
+    fun provideFieldDao(database: SynergySignDatabase): FieldDao {
+        return database.fieldDao()
+    }
+
+    @Provides
+    fun providePendingActionDao(database: SynergySignDatabase): PendingActionDao {
+        return database.pendingActionDao()
+    }
+
+    @Provides
+    fun provideCachedPdfDao(database: SynergySignDatabase): CachedPdfDao {
+        return database.cachedPdfDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideOfflineRepository(
+        documentDao: DocumentDao,
+        signerDao: SignerDao,
+        fieldDao: FieldDao,
+        pendingActionDao: PendingActionDao,
+        cachedPdfDao: CachedPdfDao
+    ): OfflineRepository = OfflineRepository(
+        documentDao,
+        signerDao,
+        fieldDao,
+        pendingActionDao,
+        cachedPdfDao
+    )
 }

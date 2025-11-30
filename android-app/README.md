@@ -10,8 +10,10 @@ A native Android app built with Kotlin for the SynergySign e-signature platform.
 - **Networking**: Retrofit + OkHttp
 - **Dependency Injection**: Hilt
 - **Async**: Kotlin Coroutines + Flow
-- **Local Storage**: DataStore (encrypted)
+- **Local Storage**: DataStore (encrypted) + Room Database
 - **Navigation**: Jetpack Navigation Compose
+- **Push Notifications**: Firebase Cloud Messaging
+- **Background Sync**: WorkManager
 
 ## 📋 Prerequisites
 
@@ -19,6 +21,7 @@ A native Android app built with Kotlin for the SynergySign e-signature platform.
 - JDK 17
 - Android SDK 34
 - Kotlin 1.9+
+- Firebase project (for push notifications)
 
 ## 🚀 Getting Started
 
@@ -29,7 +32,13 @@ cd android-app
 # Open the folder in Android Studio
 ```
 
-### 2. Configure API Base URL
+### 2. Configure Firebase
+
+1. Create a Firebase project at [Firebase Console](https://console.firebase.google.com)
+2. Add an Android app with package name `com.synergysign.app`
+3. Download `google-services.json` and place it in `app/`
+
+### 3. Configure API Base URL
 
 Update the base URL in `app/src/main/java/com/synergysign/app/data/api/ApiConfig.kt`:
 
@@ -43,7 +52,7 @@ object ApiConfig {
 }
 ```
 
-### 3. Build and Run
+### 4. Build and Run
 
 1. Connect an Android device or start an emulator
 2. Click "Run" in Android Studio or use:
@@ -60,37 +69,31 @@ app/src/main/java/com/synergysign/app/
 │   │   ├── ApiConfig.kt
 │   │   ├── ApiService.kt
 │   │   └── AuthInterceptor.kt
+│   ├── local/               # Room database
+│   │   └── SynergySignDatabase.kt
 │   ├── repository/          # Repository implementations
 │   │   ├── AuthRepository.kt
-│   │   └── DocumentRepository.kt
+│   │   ├── DocumentRepository.kt
+│   │   └── OfflineRepository.kt
 │   └── model/               # Data Transfer Objects
 │       └── ApiModels.kt
+├── service/                 # Background services
+│   ├── SynergySignFirebaseMessagingService.kt
+│   └── SyncWorker.kt
 ├── presentation/            # UI layer
 │   ├── auth/                # Login/Signup screens
-│   │   ├── LoginScreen.kt
-│   │   ├── SignupScreen.kt
-│   │   └── AuthViewModel.kt
 │   ├── dashboard/           # Dashboard screen
-│   │   ├── DashboardScreen.kt
-│   │   └── DashboardViewModel.kt
 │   ├── documents/           # Document list
-│   │   ├── DocumentListScreen.kt
-│   │   └── DocumentListViewModel.kt
 │   ├── upload/              # Document upload
-│   │   ├── UploadScreen.kt
-│   │   └── UploadViewModel.kt
 │   ├── viewer/              # PDF viewing & field placement
-│   │   ├── PdfViewerScreen.kt
-│   │   ├── PdfViewerViewModel.kt
-│   │   ├── FieldPlacementScreen.kt
-│   │   └── FieldPlacementViewModel.kt
 │   ├── signature/           # Signature capture
-│   │   └── SignatureCaptureScreen.kt
+│   ├── biometric/           # Biometric auth settings
+│   ├── verification/        # Email verification
+│   ├── templates/           # Document templates
+│   ├── history/             # Audit trail
+│   ├── sharing/             # Deep links & sharing
 │   ├── common/              # Shared components
-│   │   └── DocumentCard.kt
 │   └── theme/               # Material theme
-│       ├── Color.kt
-│       └── Theme.kt
 ├── di/                      # Dependency injection
 │   └── AppModule.kt
 └── SynergySignApp.kt        # Application class
@@ -98,24 +101,63 @@ app/src/main/java/com/synergysign/app/
 
 ## 🔑 Features
 
+### Core E-Sign Features
 - [x] User authentication (Login/Signup)
 - [x] Dashboard with statistics
-- [x] Document list with filtering
-- [x] Document detail view
-- [x] Secure token storage
-- [x] Pull-to-refresh
+- [x] Document list with filtering & search
 - [x] Document upload (PDF picker)
-- [x] PDF viewing
+- [x] PDF viewing with zoom
 - [x] Signature capture canvas
-- [x] Field placement on documents
-- [ ] Push notifications
+- [x] Field placement (Signature, Initials, Date, Text, Checkbox)
+
+### Production Polish
+- [x] Push notifications (Firebase Cloud Messaging)
+- [x] Biometric authentication (Fingerprint/Face)
+- [x] Offline mode with local caching
+- [x] App splash screen
+
+### Optional Enhancements
+- [x] Email verification flow UI
+- [x] Document sharing via deep links
+- [x] Template selection for new documents
+- [x] Audit trail/history view
+
+## 🔔 Push Notifications
+
+The app supports push notifications for:
+- **Signing requests** - When you're invited to sign
+- **Document completed** - When all parties have signed
+- **Document viewed** - When someone views your document
+- **Reminders** - Signing deadline reminders
+
+## 🔐 Biometric Authentication
+
+Enable fingerprint/face unlock for:
+- Quick app login
+- Confirming signature actions
+- Accessing sensitive documents
+
+## 📡 Offline Mode
+
+Documents are cached locally for offline access:
+- View previously loaded documents
+- Queue signatures for sync when online
+- Automatic background sync via WorkManager
+
+## 🔗 Deep Links
+
+The app handles these URL schemes:
+- `synergysign://document/{id}` - Open document
+- `synergysign://sign/{id}` - Sign document
+- `https://synergysign.app/document/{id}` - Web deep link
 
 ## 🔒 Security
 
 - JWT tokens stored in EncryptedSharedPreferences
 - Certificate pinning (optional, configure in OkHttp)
-- Biometric authentication ready (via BiometricPrompt)
+- Biometric authentication via BiometricPrompt
 - ProGuard/R8 obfuscation enabled for release builds
+- HTTPS-only in production (via network_security_config.xml)
 
 ## 📱 Building for Release
 
@@ -135,9 +177,12 @@ The app connects to the SynergySign REST API. Key endpoints:
 |----------|--------|-------------|
 | `/auth/signup` | POST | Create account |
 | `/auth/callback/credentials` | POST | Login |
+| `/auth/verify` | POST | Verify email |
 | `/documents` | GET | List documents |
 | `/documents/{id}` | GET | Document details |
 | `/documents/upload` | POST | Upload document |
+| `/documents/{id}/sign` | POST | Sign a field |
+| `/templates` | GET | List templates |
 | `/dashboard/stats` | GET | Dashboard statistics |
 
 ## 🤝 Contributing

@@ -3,6 +3,7 @@ package com.synergysign.app.data.repository
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -29,6 +30,8 @@ class TokenRepository @Inject constructor(
         private val USER_EMAIL_KEY = stringPreferencesKey("user_email")
         private val USER_NAME_KEY = stringPreferencesKey("user_name")
         private val USER_ROLE_KEY = stringPreferencesKey("user_role")
+        private val FCM_TOKEN_KEY = stringPreferencesKey("fcm_token")
+        private val BIOMETRIC_ENABLED_KEY = booleanPreferencesKey("biometric_enabled")
     }
 
     // Access Token
@@ -86,6 +89,36 @@ class TokenRepository @Inject constructor(
         return !getAccessToken().isNullOrEmpty()
     }
 
+    // FCM Token for push notifications
+    suspend fun saveFcmToken(token: String) {
+        context.dataStore.edit { prefs ->
+            prefs[FCM_TOKEN_KEY] = token
+        }
+    }
+
+    suspend fun getFcmToken(): String? {
+        return context.dataStore.data.first()[FCM_TOKEN_KEY]
+    }
+
+    val fcmTokenFlow: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[FCM_TOKEN_KEY]
+    }
+
+    // Biometric settings
+    suspend fun setBiometricEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[BIOMETRIC_ENABLED_KEY] = enabled
+        }
+    }
+
+    suspend fun isBiometricEnabled(): Boolean {
+        return context.dataStore.data.first()[BIOMETRIC_ENABLED_KEY] ?: false
+    }
+
+    val biometricEnabledFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[BIOMETRIC_ENABLED_KEY] ?: false
+    }
+
     // Clear all tokens and user data
     suspend fun clearTokens() {
         context.dataStore.edit { prefs ->
@@ -94,6 +127,7 @@ class TokenRepository @Inject constructor(
             prefs.remove(USER_EMAIL_KEY)
             prefs.remove(USER_NAME_KEY)
             prefs.remove(USER_ROLE_KEY)
+            // Keep FCM token and biometric settings
         }
     }
 }
