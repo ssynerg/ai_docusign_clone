@@ -183,7 +183,7 @@ private fun PdfPage(
                             // Convert tap position to relative coordinates (0-1)
                             val relativeX = offset.x / size.width
                             val relativeY = offset.y / size.height
-                            onAddField(relativeX.toFloat(), relativeY.toFloat())
+                            onAddField(relativeX, relativeY)
                         }
                     }
                 }

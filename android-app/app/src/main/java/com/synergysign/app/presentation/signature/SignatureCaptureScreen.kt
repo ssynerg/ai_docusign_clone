@@ -5,6 +5,7 @@ import android.util.Base64
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,7 +20,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -228,9 +228,7 @@ fun SignatureCaptureScreen(
                                         color = if (strokeColor == color) Blue500 else Color.Gray,
                                         shape = RoundedCornerShape(20.dp)
                                     )
-                                    .pointerInput(Unit) {
-                                        detectDragGestures { _, _ -> }
-                                    }
+                                    .clickable { strokeColor = color }
                             ) {
                                 if (strokeColor == color) {
                                     Icon(

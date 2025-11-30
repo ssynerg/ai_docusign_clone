@@ -108,14 +108,25 @@ class PdfViewerViewModel @Inject constructor(
                     tempFile,
                     ParcelFileDescriptor.MODE_READ_ONLY
                 )
-                pdfRenderer = PdfRenderer(parcelFileDescriptor!!)
+                
+                val renderer = parcelFileDescriptor?.let { PdfRenderer(it) }
+                if (renderer == null) {
+                    withContext(Dispatchers.Main) {
+                        _state.value = _state.value.copy(
+                            isLoading = false,
+                            error = "Failed to open PDF"
+                        )
+                    }
+                    return@withContext
+                }
+                pdfRenderer = renderer
 
-                val pageCount = pdfRenderer!!.pageCount
+                val pageCount = renderer.pageCount
                 val pages = mutableListOf<Bitmap>()
 
                 // Render each page
                 for (i in 0 until pageCount) {
-                    val page = pdfRenderer!!.openPage(i)
+                    val page = renderer.openPage(i)
                     
                     // Calculate scaled dimensions (2x for better quality)
                     val scale = 2f

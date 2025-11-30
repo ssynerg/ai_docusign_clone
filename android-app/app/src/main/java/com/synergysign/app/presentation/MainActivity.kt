@@ -26,6 +26,7 @@ import com.synergysign.app.presentation.dashboard.DashboardViewModel
 import com.synergysign.app.presentation.documents.DocumentListScreen
 import com.synergysign.app.presentation.documents.DocumentListViewModel
 import com.synergysign.app.presentation.signature.SignatureCaptureScreen
+import com.synergysign.app.presentation.signature.SignatureViewModel
 import com.synergysign.app.presentation.theme.SynergySignTheme
 import com.synergysign.app.presentation.upload.UploadScreen
 import com.synergysign.app.presentation.upload.UploadViewModel
@@ -293,15 +294,21 @@ fun SynergySignApp(
         ) { backStackEntry ->
             val documentId = backStackEntry.arguments?.getString("documentId") ?: return@composable
             val fieldId = backStackEntry.arguments?.getString("fieldId") ?: return@composable
+            val signatureViewModel: SignatureViewModel = hiltViewModel()
+            val signatureState by signatureViewModel.state.collectAsState()
 
             SignatureCaptureScreen(
                 fieldLabel = "Sign Document",
                 onSignatureComplete = { signatureBase64 ->
-                    // TODO: Submit signature to API
-                    navController.popBackStack()
+                    signatureViewModel.submitSignature(signatureBase64)
                 },
                 onCancel = { navController.popBackStack() }
             )
+
+            // Navigate back on successful signature submission
+            if (signatureState.submitSuccess) {
+                navController.popBackStack()
+            }
         }
     }
 }
