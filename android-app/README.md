@@ -74,7 +74,15 @@ app/src/main/java/com/synergysign/app/
 │   ├── repository/          # Repository implementations
 │   │   ├── AuthRepository.kt
 │   │   ├── DocumentRepository.kt
-│   │   └── OfflineRepository.kt
+│   │   ├── OfflineRepository.kt
+│   │   ├── AnalyticsRepository.kt
+│   │   ├── UserRepository.kt
+│   │   ├── BillingRepository.kt
+│   │   ├── AffiliateRepository.kt
+│   │   ├── SignersRepository.kt
+│   │   ├── SettingsRepository.kt
+│   │   ├── AiRepository.kt
+│   │   └── EnterpriseRepository.kt
 │   └── model/               # Data Transfer Objects
 │       └── ApiModels.kt
 ├── service/                 # Background services
@@ -92,6 +100,15 @@ app/src/main/java/com/synergysign/app/
 │   ├── templates/           # Document templates
 │   ├── history/             # Audit trail
 │   ├── sharing/             # Deep links & sharing
+│   ├── analytics/           # Analytics dashboard with charts
+│   ├── profile/             # Profile management
+│   ├── billing/             # Subscription & billing
+│   ├── affiliates/          # Affiliate program
+│   ├── signers/             # Signers/contacts management
+│   ├── settings/            # App settings
+│   ├── ai/                  # AI features (summary, classification)
+│   ├── enterprise/          # Team management & branding
+│   ├── bulk/                # Bulk document operations
 │   ├── common/              # Shared components
 │   └── theme/               # Material theme
 ├── di/                      # Dependency injection
@@ -115,6 +132,27 @@ app/src/main/java/com/synergysign/app/
 - [x] Biometric authentication (Fingerprint/Face)
 - [x] Offline mode with local caching
 - [x] App splash screen
+
+### Web App Feature Parity
+- [x] Analytics dashboard with charts (document metrics, trends)
+- [x] Profile management (edit name, email, photo, password)
+- [x] Billing & Subscription (plan upgrades, payment methods, invoices)
+- [x] Affiliate program (referral links, earnings tracking, payouts)
+- [x] Signers/contacts management (save frequently used signers, groups)
+- [x] Settings (notifications, timezone, theme, offline mode)
+
+### AI Features
+- [x] Document classification (Contract, NDA, Invoice, etc.)
+- [x] AI-powered document summarization
+- [x] Smart field detection (auto-suggest signature placements)
+- [x] Signer extraction from document text
+- [x] Keyword extraction
+
+### Enterprise Features
+- [x] Team management (invite members, assign roles)
+- [x] Bulk operations (send multiple documents at once)
+- [x] Custom branding (logo, colors, email templates)
+- [x] Role-based access control
 
 ### Optional Enhancements
 - [x] Email verification flow UI
