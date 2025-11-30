@@ -85,7 +85,9 @@ export interface DocumentSigner {
 
 export interface DocumentField {
   id: string;
-  type: 'Signature' | 'Date' | 'Name' | 'Email' | 'Text';
+  fieldType: string;
+  label?: string;
+  required?: boolean;
   pageNumber: number;
   x: number;
   y: number;
@@ -93,9 +95,6 @@ export interface DocumentField {
   height: number;
   value?: string | null;
   assignedToId?: string | null;
-  fieldType?: string;
-  label?: string;
-  required?: boolean;
 }
 
 export interface DocumentsResponse {
@@ -212,7 +211,8 @@ class ApiService {
   }
 
   async login(data: LoginData): Promise<AuthResponse> {
-    // NextAuth uses a different flow - we'll use the credentials callback
+    // This calls the NextAuth credentials endpoint on the server
+    // The server handles session creation and returns the user with access token
     const response = await this.client.post('/auth/callback/credentials', {
       email: data.email,
       password: data.password,

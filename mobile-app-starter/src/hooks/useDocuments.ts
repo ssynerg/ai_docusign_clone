@@ -59,8 +59,10 @@ export function useDocuments(initialParams?: DocumentQueryParams) {
     fetchDocuments(updatedParams);
   }, [params, fetchDocuments]);
 
+  // Fetch documents on initial mount only
   useEffect(() => {
     fetchDocuments();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return {
@@ -103,8 +105,10 @@ export function useDocument(documentId: string | null) {
     fetchDocument();
   }, [fetchDocument]);
 
+  // Fetch document when documentId changes
   useEffect(() => {
     fetchDocument();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [documentId]);
 
   return {

@@ -155,16 +155,20 @@ export function AuthProvider({ children }: AuthProviderProps) {
     try {
       await api.verifyEmail(code);
 
-      // Update user state to reflect verified status
-      if (state.user) {
-        const updatedUser = { ...state.user, verified: true };
-        await SecureStore.setItemAsync('userData', JSON.stringify(updatedUser));
-        setState((prev) => ({
-          ...prev,
-          user: updatedUser,
-          isLoading: false,
-        }));
-      }
+      // Update user state to reflect verified status using functional update
+      setState((prev) => {
+        if (prev.user) {
+          const updatedUser = { ...prev.user, verified: true };
+          // Save updated user to secure storage
+          SecureStore.setItemAsync('userData', JSON.stringify(updatedUser));
+          return {
+            ...prev,
+            user: updatedUser,
+            isLoading: false,
+          };
+        }
+        return { ...prev, isLoading: false };
+      });
     } catch (error: any) {
       const errorMessage = error.response?.data?.error || error.message || 'Verification failed';
       setState((prev) => ({
@@ -174,7 +178,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }));
       throw new Error(errorMessage);
     }
-  }, [state.user]);
+  }, []);
 
   const clearError = useCallback(() => {
     setState((prev) => ({ ...prev, error: null }));

@@ -85,7 +85,6 @@ export interface DocumentSigner {
 
 export interface DocumentField {
   id: string;
-  type: 'Signature' | 'Date' | 'Name' | 'Email' | 'Text' | 'Checkbox' | 'Initials';
   fieldType: FieldType;
   label: string;
   required: boolean;
