@@ -11,10 +11,12 @@ import { FieldType } from "@prisma/client";
 import path from "path";
 import fs from "fs/promises";
 import os from "os";
+import FormData from "form-data";
+import fetch from "node-fetch";
 
 export const dynamic = "force-dynamic";
 
-const INFERENCE_URL = process.env.INFERENCE_URL || "http://localhost:8000";
+const INFERENCE_URL = process.env.INFERENCE_API_URL || "http://localhost:8000";
 
 // Helper to resolve PDF path
 async function resolvePdfPath(cloudStoragePath: string): Promise<string> {
@@ -52,14 +54,21 @@ async function processOCRInBackground(
 
     // Read PDF file
     const pdfBuffer = await fs.readFile(pdfPath);
-    const blob = new Blob([pdfBuffer], { type: "application/pdf" });
+    const filename = path.basename(pdfPath);
+
+    // Use form-data package for proper Node.js multipart upload
     const form = new FormData();
-    form.append("file", blob, path.basename(pdfPath));
+    form.append("file", pdfBuffer, {
+      filename: filename,
+      contentType: "application/pdf",
+      knownLength: pdfBuffer.length,
+    });
 
     // Call FastAPI for field detection
     const res = await fetch(`${INFERENCE_URL}/detect-fields`, {
       method: "POST",
       body: form,
+      headers: form.getHeaders(),
     });
 
     if (!res.ok) {

@@ -109,7 +109,14 @@ export function SignupForm() {
           title: 'Account created successfully!',
           description: 'We\'ve sent a verification code to your email. Please check your inbox and enter the code to verify your account.',
         });
-        const verifyUrl = `/auth/verify?email=${encodeURIComponent(formData.email)}${validPlan ? `&plan=${encodeURIComponent(validPlan)}` : ''}`;
+        // Build verify URL with plan parameter or fromReferral flag
+        let verifyUrl = `/auth/verify?email=${encodeURIComponent(formData.email)}`;
+        if (validPlan) {
+          verifyUrl += `&plan=${encodeURIComponent(validPlan)}`;
+        } else if (formData.referralCode) {
+          // Users from affiliate links should choose a paid plan
+          verifyUrl += `&fromReferral=true`;
+        }
         router.replace(verifyUrl);
       }
     } catch (error) {

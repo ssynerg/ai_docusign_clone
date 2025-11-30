@@ -24,6 +24,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import PdfFieldOverlay from "@/components/documents/PdfFieldOverlay";
+import FieldPalette from "@/components/documents/FieldPalette";
 import { CloudProvider } from "@prisma/client";
 
 interface DocumentField {
@@ -74,6 +75,7 @@ export default function DocumentDetailPage() {
   const [saving, setSaving] = useState(false);
   const [pdfUrl, setPdfUrl] = useState<string>("");
   const [accessError, setAccessError] = useState<string | null>(null);
+  const [selectedSignerId, setSelectedSignerId] = useState<string | null>(null);
 
   // Fetch document details
   useEffect(() => {
@@ -318,14 +320,33 @@ export default function DocumentDetailPage() {
         </Card>
       )}
 
-      <div className="w-full h-full p-4">
-        <PdfFieldOverlay
-          pdfUrl={pdfUrl}
-          documentId={document.id}
-          mode={document.status === 'COMPLETED' ? 'view' : 'edit'}
-          fields={document.fields || []}
-          signers={document.signers}
-        />
+      {/* Field Palette and PDF Viewer Layout */}
+      <div className="flex gap-4">
+        {/* Field Palette - Only show in edit mode */}
+        {document.status !== 'COMPLETED' && (
+          <div className="w-64 flex-shrink-0">
+            <FieldPalette
+              signers={document.signers.map(s => ({
+                id: s.id,
+                name: s.name || s.email,
+                email: s.email
+              }))}
+              selectedSignerId={selectedSignerId}
+              onSignerChange={setSelectedSignerId}
+            />
+          </div>
+        )}
+
+        {/* PDF Viewer */}
+        <div className="flex-1 min-w-0">
+          <PdfFieldOverlay
+            pdfUrl={pdfUrl}
+            documentId={document.id}
+            mode={document.status === 'COMPLETED' ? 'view' : 'edit'}
+            fields={document.fields || []}
+            signers={document.signers}
+          />
+        </div>
       </div>
     </>
   );

@@ -8,26 +8,34 @@ import path from "path";
 import crypto from "crypto";
 import { getStorageDir } from "@/lib/storage";
 import { scanPDFSecurity, getSecurityRecommendations } from "@/lib/pdf-security";
+import FormData from "form-data";
+import fetch from "node-fetch";
 
 export const dynamic = "force-dynamic";
 
-const INFERENCE_URL = process.env.INFERENCE_URL || "http://localhost:8000";
+const INFERENCE_URL = process.env.INFERENCE_API_URL || "http://localhost:8000";
 
 // ----------------------------------------
-// GPU OCR (FastAPI) — Using Native FormData
+// GPU OCR (FastAPI) — Using form-data with node-fetch
 // ----------------------------------------
 async function runOCR(buffer: Buffer, filename: string) {
-  const blob = new Blob([buffer], { type: "application/pdf" });
   const form = new FormData();
-  form.append("file", blob, filename);
+  form.append("file", buffer, {
+    filename: filename,
+    contentType: "application/pdf",
+    knownLength: buffer.length,
+  });
 
   const res = await fetch(`${INFERENCE_URL}/ocr`, {
     method: "POST",
     body: form,
+    headers: form.getHeaders(),
   });
 
   if (!res.ok) {
-    throw new Error(`OCR Error: ${await res.text()}`);
+    const errorText = await res.text();
+    console.error("OCR Error Response:", errorText);
+    throw new Error(`OCR Error: ${errorText}`);
   }
 
   return res.json(); // { text: "..." }
@@ -55,21 +63,26 @@ async function runSummary(content: string) {
 // Field Detection (FastAPI with improved detection)
 // ----------------------------------------
 async function runFieldDetection(buffer: Buffer, filename: string) {
-  const blob = new Blob([buffer], { type: "application/pdf" });
   const form = new FormData();
-  form.append("file", blob, filename);
+  form.append("file", buffer, {
+    filename: filename,
+    contentType: "application/pdf",
+    knownLength: buffer.length,
+  });
 
   const res = await fetch(`${INFERENCE_URL}/detect-fields`, {
     method: "POST",
     body: form,
+    headers: form.getHeaders(),
   });
 
   if (!res.ok) {
-    console.warn("Field detection failed:", await res.text());
+    const errorText = await res.text();
+    console.warn("Field detection failed:", errorText);
     return [];
   }
 
-  const data = await res.json();
+  const data: any = await res.json();
   // Returns: { success: true, pages: [...], total_fields: N }
 
   // Flatten all pages into single array
@@ -169,15 +182,32 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // 6) OCR TEXT (GPU)
-    const ocr = await runOCR(buffer, file.name);
-    const text = ocr.text || "";
+    // 6) OCR TEXT (GPU) - gracefully handle failures
+    let text = "";
+    try {
+      const ocr = await runOCR(buffer, file.name);
+      text = ocr.text || "";
+    } catch (ocrError) {
+      console.warn("OCR failed, continuing without OCR:", ocrError);
+    }
 
-    // 7) SUMMARY (Phi-3 GPU)
-    const summary = await runSummary(text);
+    // 7) SUMMARY (Phi-3 GPU) - gracefully handle failures
+    let summary = "";
+    try {
+      if (text) {
+        summary = await runSummary(text);
+      }
+    } catch (summaryError) {
+      console.warn("Summary generation failed, continuing without summary:", summaryError);
+    }
 
-    // 8) FIELD DETECTION (FastAPI GPU - improved detection)
-    const fields = await runFieldDetection(buffer, file.name);
+    // 8) FIELD DETECTION (FastAPI GPU - improved detection) - gracefully handle failures
+    let fields: any[] = [];
+    try {
+      fields = await runFieldDetection(buffer, file.name);
+    } catch (fieldError) {
+      console.warn("Field detection failed, continuing without auto-detection:", fieldError);
+    }
 
     // 9) CREATE DOCUMENT FIELDS IN DATABASE
     console.log(`Creating ${fields.length} fields in database...`);

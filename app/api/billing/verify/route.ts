@@ -56,10 +56,27 @@ export async function POST(req: Request) {
       priceId = checkout.line_items.data[0].price!.id as string;
     }
 
-    // Map priceId -> expected tier
+    // Map priceId -> expected tier (check all billing cycles)
     let expectedTier: "BASIC" | "PRO" | null = null;
-    if (priceId === process.env.STRIPE_PRO_PRICE_ID) expectedTier = "PRO";
-    else if (priceId === process.env.STRIPE_BASIC_PRICE_ID) expectedTier = "BASIC";
+
+    // Check Pro tier price IDs
+    if (
+      priceId === process.env.STRIPE_PRO_PRICE_ID ||
+      priceId === process.env.STRIPE_PRO_MONTHLY_PRICE_ID ||
+      priceId === process.env.STRIPE_PRO_QUARTERLY_PRICE_ID ||
+      priceId === process.env.STRIPE_PRO_ANNUAL_PRICE_ID
+    ) {
+      expectedTier = "PRO";
+    }
+    // Check Basic tier price IDs
+    else if (
+      priceId === process.env.STRIPE_BASIC_PRICE_ID ||
+      priceId === process.env.STRIPE_BASIC_MONTHLY_PRICE_ID ||
+      priceId === process.env.STRIPE_BASIC_QUARTERLY_PRICE_ID ||
+      priceId === process.env.STRIPE_BASIC_ANNUAL_PRICE_ID
+    ) {
+      expectedTier = "BASIC";
+    }
 
     // Read current DB subscription (verification only, no writes)
     const dbSubscription = await prisma.subscription.findUnique({

@@ -333,6 +333,19 @@ export async function POST(req: Request) {
 					}
 				}
 
+				// Check if there's a pending tier change for downgrade
+				const pendingTier = user.subscription?.pendingTier;
+				if (pendingTier && user.subscription?.currentPeriodEnd) {
+					const now = new Date();
+					const periodEnd = new Date(user.subscription.currentPeriodEnd);
+
+					// If we're at the end of the period, apply the pending tier
+					if (now >= periodEnd) {
+						tier = pendingTier as "BASIC" | "PRO";
+						console.log(`✅ Applying pending tier change to ${tier} for user ${user.id}`);
+					}
+				}
+
 				let latestActiveSubscription: Stripe.Subscription;
 				// Keep only the most recently created active subscription; cancel older ones with proration
 				try {
@@ -397,6 +410,7 @@ export async function POST(req: Request) {
 									period.start * 1000
 								),
 								currentPeriodEnd: new Date(period.end * 1000),
+								pendingTier: null, // Clear pending tier after applying
 							},
 							create: {
 								userId: user.id,

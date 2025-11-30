@@ -119,7 +119,16 @@ export const authOptions: NextAuthOptions = {
         try {
           const dbUser = await prisma.user.findUnique({
             where: { id: token.userId as string },
-            include: { subscription: true },
+            include: {
+              subscription: true,
+              enterprise: {
+                select: {
+                  id: true,
+                  subscription: true,
+                  administratorId: true,
+                },
+              },
+            },
           });
           if (dbUser) {
             token.email = dbUser.email;
@@ -127,13 +136,23 @@ export const authOptions: NextAuthOptions = {
             token.verified = dbUser.emailVerified ? true : false;
             token.enterpriseId = dbUser.enterpriseId ?? null;
             // Note: isEnterpriseAdmin cannot be changed without re-login
-            token.subscription = dbUser.subscription
-              ? {
-                  tier: dbUser.subscription.tier as SubscriptionTier,
-                  status: dbUser.subscription.status as SubscriptionStatus,
-                  currentPeriodEnd: dbUser.subscription.currentPeriodEnd ?? null,
-                }
-              : undefined;
+
+            // If user is in an enterprise, use the enterprise's subscription
+            if (dbUser.enterprise && dbUser.enterprise.subscription) {
+              token.subscription = {
+                tier: dbUser.enterprise.subscription.tier as SubscriptionTier,
+                status: dbUser.enterprise.subscription.status as SubscriptionStatus,
+                currentPeriodEnd: dbUser.enterprise.subscription.currentPeriodEnd ?? null,
+              };
+            } else if (dbUser.subscription) {
+              token.subscription = {
+                tier: dbUser.subscription.tier as SubscriptionTier,
+                status: dbUser.subscription.status as SubscriptionStatus,
+                currentPeriodEnd: dbUser.subscription.currentPeriodEnd ?? null,
+              };
+            } else {
+              token.subscription = undefined;
+            }
           }
         } catch (e) {
           // Swallow errors to avoid breaking auth; token remains unchanged

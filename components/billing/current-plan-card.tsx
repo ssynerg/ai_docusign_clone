@@ -42,7 +42,8 @@ export function CurrentPlanCard({ onBillingStatusChange }: CurrentPlanCardProps)
     cardBrand: 'Visa',
     last4: '****',
     expMonth: 12,
-    expYear: 2035
+    expYear: 2035,
+    pendingTier: null as string | null,
   });
 
   useEffect(() => {
@@ -70,13 +71,14 @@ export function CurrentPlanCard({ onBillingStatusChange }: CurrentPlanCardProps)
           plan: data.subscription?.tier || 'Free',
           status: billingStatus,
           nextBillingDate:
-            (data.subscription?.currentPeriodEnd 
+            (data.subscription?.currentPeriodEnd
             ? new Date(data.subscription.currentPeriodEnd)
             : new Date(Date.now())),
           cardBrand: data.paymentMethod?.brand || 'Unknown',
           last4: data.paymentMethod?.last4 || '****',
           expMonth: data.paymentMethod?.expMonth || 12,
           expYear: data.paymentMethod?.expYear || 2024,
+          pendingTier: data.subscription?.pendingTier || null,
         });
 
         onBillingStatusChange?.(billingStatus);
@@ -197,6 +199,13 @@ export function CurrentPlanCard({ onBillingStatusChange }: CurrentPlanCardProps)
                   <span>•••• •••• •••• {currentBillingInfo.last4}</span>
                 )}
               </div>
+              {currentBillingInfo.pendingTier && !loading && (
+                <div className="mt-3 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                  <p className="text-sm text-yellow-800">
+                    <strong>Scheduled Change:</strong> Your plan will change to <strong>{currentBillingInfo.pendingTier}</strong> on {format(currentBillingInfo.nextBillingDate, 'PPP')}
+                  </p>
+                </div>
+              )}
             </div>
             <div className="space-x-2">
               <Button 

@@ -1,14 +1,30 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import DocumentViewer from "@/components/document/viewer";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Send } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import SignersForm from "@/components/documents/SignersForm";
+import PdfFieldOverlay from "@/components/documents/PdfFieldOverlay";
+import FieldPalette from "@/components/documents/FieldPalette";
 import type { Signer } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
 import { Spinner } from "@/components/ui/spinner";
+
+interface TemplateField {
+	id: string;
+	fieldType: string;
+	label: string;
+	required: boolean;
+	pageNumber: number | null;
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	value: string | null;
+	assignedToId: string | null;
+}
 
 interface TemplateDetails {
 	id: string;
@@ -19,14 +35,19 @@ interface TemplateDetails {
 	updatedAt: string;
 	cloudStoragePath: string;
 	cloudProvider: string;
+	fields?: TemplateField[];
 }
 
 export default function TemplatePage({ params }: { params: { id: string } }) {
 	const [template, setTemplate] = useState<TemplateDetails | null>(null);
 	const [signers, setSigners] = useState<Signer[]>([{ email: "", name: "" }]);
 	const [loading, setLoading] = useState(true);
+	const [sending, setSending] = useState(false);
 	const [pdfUrl, setPdfUrl] = useState<string>("");
+	const [selectedSignerId, setSelectedSignerId] = useState<string | null>(null);
+	const [fieldsKey, setFieldsKey] = useState(0);
 	const { toast } = useToast();
+	const router = useRouter();
 	const { id } = params;
 
 	useEffect(() => {
@@ -82,8 +103,6 @@ export default function TemplatePage({ params }: { params: { id: string } }) {
 			}
 		};
 
-		// Clear any existing interval before creating a new one
-
 		fetchSecureUrl();
 
 		// Refresh URL every 4 minutes (before 5 min expiry)
@@ -95,6 +114,75 @@ export default function TemplatePage({ params }: { params: { id: string } }) {
 			}
 		};
 	}, [id]);
+
+	const handleSendToSigners = async () => {
+		// Validate signers
+		const validSigners = signers.filter((s) => s.email.trim() !== "");
+
+		if (validSigners.length === 0) {
+			toast({
+				title: "Validation Error",
+				description: "Please add at least one signer with a valid email",
+				variant: "destructive",
+			});
+			return;
+		}
+
+		// Check for valid email format
+		const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+		const invalidEmails = validSigners.filter((s) => !emailRegex.test(s.email));
+
+		if (invalidEmails.length > 0) {
+			toast({
+				title: "Validation Error",
+				description: "Please ensure all signers have valid email addresses",
+				variant: "destructive",
+			});
+			return;
+		}
+
+		setSending(true);
+		try {
+			const response = await fetch(`/api/templates/${id}/use`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					signers: validSigners,
+					title: `Document from ${template?.name}`,
+					description: template?.description || "",
+				}),
+			});
+
+			if (!response.ok) {
+				const errorData = await response.json().catch(() => ({}));
+				throw new Error(errorData.error || "Failed to create document from template");
+			}
+
+			const { documentId } = await response.json();
+
+			toast({
+				title: "Success",
+				description: "Document created successfully!",
+			});
+
+			// Redirect to the new document
+			router.push(`/dashboard/documents/${documentId}`);
+		} catch (error) {
+			const errorMessage = error instanceof Error ? error.message : "Failed to send document";
+			toast({
+				title: "Error",
+				description: errorMessage,
+				variant: "destructive",
+			});
+		} finally {
+			setSending(false);
+		}
+	};
+
+	const handleFieldsUpdate = () => {
+		// Increment key to force PdfFieldOverlay to refresh fields
+		setFieldsKey((prev) => prev + 1);
+	};
 
 	if (loading) {
 		return (
@@ -123,39 +211,81 @@ export default function TemplatePage({ params }: { params: { id: string } }) {
 		);
 	}
 
+	// Map signers to format needed by PdfFieldOverlay
+	const mappedSigners = signers
+		.filter((s) => s.email.trim() !== "")
+		.map((s, index) => ({
+			id: `signer-${index}`,
+			name: s.name || s.email,
+			email: s.email,
+		}));
+
 	return (
-        <div className="p-6">
-            <div className="flex items-center space-x-2 mb-4">
-                <Link href="/dashboard/templates">
-                    <Button variant="ghost" size="lg">
-                        <ChevronLeft />
-                    </Button>
-                </Link>
-                <div className="flex flex-col space-y-1">
-                    <h1 className="text-2xl font-bold">Template: {template.name}</h1>
-                    <p className="ms-1 text-sm text-gray-600">{template.description}</p>
-                </div>
-            </div>
-            <div className="flex flex-col lg:flex-row gap-6 h-[calc(100vh-180px)]">
-                {/* Left side - Document Viewer */}
-                <div className="flex-1 min-w-0">
-                    <div className="w-full h-full">
-                        <DocumentViewer
-                            location={pdfUrl}
-                            provider={template.cloudProvider}
-                        />
-                    </div>
-                </div>
-                {/* Right side - Signers Form */}
-                <div className="w-full lg:w-96 flex-shrink-0">
-                    <SignersForm
-                        signers={signers}
-                        onSignersChange={setSigners}
-                        title="Template Signers"
-                        description="People who will sign documents created from this template"
-                    />
-                </div>
-            </div>
-        </div>
+		<div className="p-6">
+			<div className="flex items-center justify-between mb-4">
+				<div className="flex items-center space-x-2">
+					<Link href="/dashboard/templates">
+						<Button variant="ghost" size="lg">
+							<ChevronLeft />
+						</Button>
+					</Link>
+					<div className="flex flex-col space-y-1">
+						<h1 className="text-2xl font-bold">Template: {template.name}</h1>
+						<p className="ms-1 text-sm text-gray-600">{template.description}</p>
+					</div>
+				</div>
+				<Button
+					onClick={handleSendToSigners}
+					disabled={sending || signers.filter(s => s.email.trim() !== "").length === 0}
+					className="bg-blue-600 hover:bg-blue-700"
+				>
+					{sending ? (
+						<>
+							<Spinner size="sm" className="mr-2" />
+							Creating...
+						</>
+					) : (
+						<>
+							<Send className="w-4 h-4 mr-2" />
+							Send to Signers
+						</>
+					)}
+				</Button>
+			</div>
+
+			<div className="flex gap-4 h-[calc(100vh-180px)]">
+				{/* Field Palette - Left Side */}
+				<div className="w-64 flex-shrink-0">
+					<FieldPalette
+						signers={mappedSigners}
+						selectedSignerId={selectedSignerId}
+						onSignerChange={setSelectedSignerId}
+					/>
+				</div>
+
+				{/* PDF Viewer - Center */}
+				<div className="flex-1 min-w-0">
+					<PdfFieldOverlay
+						key={fieldsKey}
+						documentId={id}
+						pdfUrl={pdfUrl}
+						mode="edit"
+						signers={mappedSigners}
+						onFieldsUpdate={handleFieldsUpdate}
+						isTemplate={true}
+					/>
+				</div>
+
+				{/* Signers Form - Right Side */}
+				<div className="w-80 flex-shrink-0">
+					<SignersForm
+						signers={signers}
+						onSignersChange={setSigners}
+						title="Template Signers"
+						description="People who will sign documents created from this template"
+					/>
+				</div>
+			</div>
+		</div>
 	);
 }

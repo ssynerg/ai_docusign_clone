@@ -50,7 +50,7 @@ export async function GET(
     const template = await prisma.template.findUnique({
       where: { id: templateId },
       include: {
-        user: true,
+        creator: true,
       },
     });
 
@@ -74,7 +74,7 @@ export async function GET(
     let authReason = "";
 
     // 1. Template creator can always access
-    if (template.userId === userId) {
+    if (template.creatorId === userId) {
       authorized = true;
       authReason = "Template creator";
     }
