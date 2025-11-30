@@ -12,9 +12,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.synergysign.app.presentation.auth.AuthEvent
 import com.synergysign.app.presentation.auth.AuthViewModel
 import com.synergysign.app.presentation.auth.LoginScreen
@@ -23,7 +25,14 @@ import com.synergysign.app.presentation.dashboard.DashboardScreen
 import com.synergysign.app.presentation.dashboard.DashboardViewModel
 import com.synergysign.app.presentation.documents.DocumentListScreen
 import com.synergysign.app.presentation.documents.DocumentListViewModel
+import com.synergysign.app.presentation.signature.SignatureCaptureScreen
 import com.synergysign.app.presentation.theme.SynergySignTheme
+import com.synergysign.app.presentation.upload.UploadScreen
+import com.synergysign.app.presentation.upload.UploadViewModel
+import com.synergysign.app.presentation.viewer.FieldPlacementScreen
+import com.synergysign.app.presentation.viewer.FieldPlacementViewModel
+import com.synergysign.app.presentation.viewer.PdfViewerScreen
+import com.synergysign.app.presentation.viewer.PdfViewerViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -52,6 +61,15 @@ sealed class Screen(val route: String) {
         fun createRoute(documentId: String) = "document/$documentId"
     }
     object Upload : Screen("upload")
+    object PdfViewer : Screen("pdf-viewer/{documentId}") {
+        fun createRoute(documentId: String) = "pdf-viewer/$documentId"
+    }
+    object FieldPlacement : Screen("field-placement/{documentId}") {
+        fun createRoute(documentId: String) = "field-placement/$documentId"
+    }
+    object SignatureCapture : Screen("signature/{documentId}/{fieldId}") {
+        fun createRoute(documentId: String, fieldId: String) = "signature/$documentId/$fieldId"
+    }
 }
 
 @Composable
@@ -130,13 +148,13 @@ fun SynergySignApp(
                 userName = authState.user?.name ?: authState.user?.email,
                 onRefresh = { dashboardViewModel.refresh() },
                 onDocumentClick = { documentId ->
-                    // TODO: Navigate to document detail
+                    navController.navigate(Screen.PdfViewer.createRoute(documentId))
                 },
                 onViewAllDocuments = {
                     navController.navigate(Screen.Documents.route)
                 },
                 onUploadDocument = {
-                    // TODO: Navigate to upload screen
+                    navController.navigate(Screen.Upload.route)
                 },
                 onLogout = {
                     authViewModel.onEvent(AuthEvent.Logout)
@@ -157,7 +175,7 @@ fun SynergySignApp(
                 onRefresh = { documentsViewModel.refresh() },
                 onLoadMore = { documentsViewModel.loadMore() },
                 onDocumentClick = { documentId ->
-                    // TODO: Navigate to document detail
+                    navController.navigate(Screen.PdfViewer.createRoute(documentId))
                 },
                 onStatusFilter = { status ->
                     documentsViewModel.setStatusFilter(status)
@@ -169,8 +187,120 @@ fun SynergySignApp(
                     navController.popBackStack()
                 },
                 onUpload = {
-                    // TODO: Navigate to upload screen
+                    navController.navigate(Screen.Upload.route)
                 }
+            )
+        }
+
+        // Upload Screen
+        composable(Screen.Upload.route) {
+            val uploadViewModel: UploadViewModel = hiltViewModel()
+            val uploadState by uploadViewModel.state.collectAsState()
+
+            UploadScreen(
+                state = uploadState,
+                onSelectFile = { uri -> uploadViewModel.selectFile(uri) },
+                onTitleChange = { uploadViewModel.setTitle(it) },
+                onDescriptionChange = { uploadViewModel.setDescription(it) },
+                onUpload = { uploadViewModel.upload() },
+                onBack = { navController.popBackStack() },
+                onClearError = { uploadViewModel.clearError() }
+            )
+
+            // Navigate to field placement after successful upload
+            if (uploadState.uploadSuccess && uploadState.uploadedDocumentId != null) {
+                navController.navigate(Screen.FieldPlacement.createRoute(uploadState.uploadedDocumentId!!)) {
+                    popUpTo(Screen.Upload.route) { inclusive = true }
+                }
+            }
+        }
+
+        // PDF Viewer Screen
+        composable(
+            route = Screen.PdfViewer.route,
+            arguments = listOf(navArgument("documentId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val documentId = backStackEntry.arguments?.getString("documentId") ?: return@composable
+            val viewerViewModel: PdfViewerViewModel = hiltViewModel()
+            val viewerState by viewerViewModel.state.collectAsState()
+
+            // Load document if not already loaded
+            if (viewerState.documentId != documentId) {
+                viewerViewModel.loadDocument(documentId)
+            }
+
+            PdfViewerScreen(
+                state = viewerState,
+                onBack = { navController.popBackStack() },
+                onFieldClick = { field ->
+                    if (field.fieldType.uppercase() == "SIGNATURE" && field.value == null) {
+                        navController.navigate(Screen.SignatureCapture.createRoute(documentId, field.id))
+                    }
+                },
+                onAddField = { _, _, _ -> },
+                onPageChange = { page -> viewerViewModel.setCurrentPage(page) },
+                isEditMode = false
+            )
+        }
+
+        // Field Placement Screen
+        composable(
+            route = Screen.FieldPlacement.route,
+            arguments = listOf(navArgument("documentId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val documentId = backStackEntry.arguments?.getString("documentId") ?: return@composable
+            val fieldViewModel: FieldPlacementViewModel = hiltViewModel()
+            val fieldState by fieldViewModel.state.collectAsState()
+
+            // Load document if not already loaded
+            if (fieldState.documentId != documentId) {
+                fieldViewModel.loadDocument(documentId)
+            }
+
+            FieldPlacementScreen(
+                fields = fieldState.fields,
+                signers = fieldState.signers,
+                currentPage = fieldState.currentPage,
+                pageWidth = 595f,
+                pageHeight = 842f,
+                onAddField = { type, x, y, assignedToId ->
+                    fieldViewModel.addField(type, x, y, assignedToId)
+                },
+                onUpdateField = { fieldId, x, y ->
+                    fieldViewModel.updateFieldPosition(fieldId, x, y)
+                },
+                onRemoveField = { fieldId ->
+                    fieldViewModel.removeField(fieldId)
+                },
+                onSave = { fieldViewModel.saveFields() },
+                onBack = { navController.popBackStack() },
+                isSaving = fieldState.isSaving
+            )
+
+            // Navigate back on successful save
+            if (fieldState.saveSuccess) {
+                navController.popBackStack()
+            }
+        }
+
+        // Signature Capture Screen
+        composable(
+            route = Screen.SignatureCapture.route,
+            arguments = listOf(
+                navArgument("documentId") { type = NavType.StringType },
+                navArgument("fieldId") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val documentId = backStackEntry.arguments?.getString("documentId") ?: return@composable
+            val fieldId = backStackEntry.arguments?.getString("fieldId") ?: return@composable
+
+            SignatureCaptureScreen(
+                fieldLabel = "Sign Document",
+                onSignatureComplete = { signatureBase64 ->
+                    // TODO: Submit signature to API
+                    navController.popBackStack()
+                },
+                onCancel = { navController.popBackStack() }
             )
         }
     }

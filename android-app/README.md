@@ -65,23 +65,31 @@ app/src/main/java/com/synergysign/app/
 │   │   └── DocumentRepository.kt
 │   └── model/               # Data Transfer Objects
 │       └── ApiModels.kt
-├── domain/                  # Domain layer
-│   ├── model/               # Domain models
-│   │   └── Models.kt
-│   └── usecase/             # Business logic use cases
-│       └── UseCases.kt
 ├── presentation/            # UI layer
 │   ├── auth/                # Login/Signup screens
 │   │   ├── LoginScreen.kt
+│   │   ├── SignupScreen.kt
 │   │   └── AuthViewModel.kt
 │   ├── dashboard/           # Dashboard screen
-│   │   └── DashboardScreen.kt
-│   ├── documents/           # Document management
+│   │   ├── DashboardScreen.kt
+│   │   └── DashboardViewModel.kt
+│   ├── documents/           # Document list
 │   │   ├── DocumentListScreen.kt
-│   │   └── DocumentDetailScreen.kt
+│   │   └── DocumentListViewModel.kt
+│   ├── upload/              # Document upload
+│   │   ├── UploadScreen.kt
+│   │   └── UploadViewModel.kt
+│   ├── viewer/              # PDF viewing & field placement
+│   │   ├── PdfViewerScreen.kt
+│   │   ├── PdfViewerViewModel.kt
+│   │   ├── FieldPlacementScreen.kt
+│   │   └── FieldPlacementViewModel.kt
+│   ├── signature/           # Signature capture
+│   │   └── SignatureCaptureScreen.kt
 │   ├── common/              # Shared components
-│   │   └── Components.kt
+│   │   └── DocumentCard.kt
 │   └── theme/               # Material theme
+│       ├── Color.kt
 │       └── Theme.kt
 ├── di/                      # Dependency injection
 │   └── AppModule.kt
@@ -96,9 +104,10 @@ app/src/main/java/com/synergysign/app/
 - [x] Document detail view
 - [x] Secure token storage
 - [x] Pull-to-refresh
-- [ ] Document upload
-- [ ] PDF viewing
-- [ ] Signature capture
+- [x] Document upload (PDF picker)
+- [x] PDF viewing
+- [x] Signature capture canvas
+- [x] Field placement on documents
 - [ ] Push notifications
 
 ## 🔒 Security

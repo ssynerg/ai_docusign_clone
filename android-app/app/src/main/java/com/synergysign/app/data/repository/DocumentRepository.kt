@@ -199,4 +199,50 @@ class DocumentRepository @Inject constructor(
             Result.failure(e)
         }
     }
+
+    /**
+     * Save/update document fields
+     */
+    suspend fun saveFields(
+        documentId: String,
+        fields: List<FieldData>
+    ): Result<List<DocumentField>> = withContext(Dispatchers.IO) {
+        try {
+            val response = apiService.saveFields(documentId, SaveFieldsRequest(fields))
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.success(response.body()!!.fields)
+            } else {
+                val errorMessage = response.errorBody()?.string() ?: "Failed to save fields"
+                Result.failure(Exception(errorMessage))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Sign a field with signature image
+     */
+    suspend fun signField(
+        documentId: String,
+        fieldId: String,
+        signatureImage: String // Base64 encoded
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val response = apiService.signField(
+                documentId,
+                SignFieldRequest(fieldId, signatureImage)
+            )
+            
+            if (response.isSuccessful && response.body()?.success == true) {
+                Result.success(true)
+            } else {
+                val errorMessage = response.errorBody()?.string() ?: "Failed to sign"
+                Result.failure(Exception(errorMessage))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
