@@ -323,6 +323,46 @@ export async function deleteFile(
   }
 }
 
+/**
+ * Copy a file from one storage location to another
+ */
+export async function copyFile(
+  sourceStoragePath: string,
+  destStoragePath: string,
+  provider: CloudProvider,
+): Promise<void> {
+  console.log(`Copying file from ${sourceStoragePath} to ${destStoragePath}`);
+
+  // Get the source file buffer
+  const fileBuffer = await getFileBuffer(sourceStoragePath, provider);
+
+  // Write to destination
+  switch (provider) {
+    case CloudProvider.LOCAL:
+      const destDir = path.dirname(path.join(LOCAL_STORAGE_PATH, destStoragePath));
+      await mkdir(destDir, { recursive: true });
+      const destFilePath = path.join(LOCAL_STORAGE_PATH, destStoragePath);
+      await writeFile(destFilePath, fileBuffer);
+      console.log(`File copied to local storage: ${destFilePath}`);
+      return;
+    case CloudProvider.AWS:
+      if (!s3Client) throw new Error("S3 not configured");
+      const s3Key = `${folderPrefix}${destStoragePath}`;
+      const command = new PutObjectCommand({
+        Bucket: bucketName,
+        Key: s3Key,
+        Body: fileBuffer,
+      });
+      await s3Client.send(command);
+      console.log(`File copied to S3: ${s3Key}`);
+      return;
+    case CloudProvider.AZURE:
+    case CloudProvider.GOOGLE:
+    default:
+      throw Error("❌ Currently unsupported cloud provider for file copy");
+  }
+}
+
 // Helper functions
 async function getS3SignedUrl(
   storagePath: string,

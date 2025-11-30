@@ -24,28 +24,68 @@ export default function UpgradeSuccess() {
 			}
 
 			try {
-				// 1) Verify the Checkout Session (read-only; webhook updates DB)
-				const res = await fetch(`/api/billing/verify`, {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ session_id: sessionId }),
-				});
-				if (!res.ok) {
-					throw new Error(`Verification failed: ${res.status}`);
-				}
-				const data: {
-					success: boolean;
-					synced: boolean;
-					dbSubscription?: { tier?: string; status?: string; currentPeriodEnd?: string | null };
-					expected?: { tier?: string | null };
-				} = await res.json();
+				// Poll the verify endpoint until the subscription is synced
+				// This ensures the webhook has finished updating the database
+				let synced = false;
+				let attempts = 0;
+				const maxAttempts = 10; // Max 10 seconds (10 attempts * 1 second)
 
-				// 2) Ask NextAuth to refresh JWT/session from DB (webhook should have updated it)
+				while (!synced && attempts < maxAttempts) {
+					const res = await fetch(`/api/billing/verify`, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ session_id: sessionId }),
+					});
+
+					if (!res.ok) {
+						throw new Error(`Verification failed: ${res.status}`);
+					}
+
+					const data: {
+						success: boolean;
+						synced: boolean;
+						dbSubscription?: { tier?: string; status?: string; currentPeriodEnd?: string | null };
+						expected?: { tier?: string | null };
+					} = await res.json();
+
+					if (data.synced) {
+						synced = true;
+						break;
+					}
+
+					// Wait 1 second before polling again
+					await new Promise(resolve => setTimeout(resolve, 1000));
+					attempts++;
+				}
+
+				// If not synced after max attempts, manually sync (for test mode without webhooks)
+				if (!synced) {
+					console.warn("Webhook hasn't processed payment yet, attempting manual sync...");
+
+					const manualSyncRes = await fetch(`/api/billing/manual-sync`, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ session_id: sessionId }),
+					});
+
+					if (!manualSyncRes.ok) {
+						console.error("Manual sync failed:", await manualSyncRes.text());
+					} else {
+						console.log("✅ Manual sync successful");
+					}
+				}
+
+				// Ask NextAuth to refresh JWT/session from DB
 				await update?.({});
 
-				// 3) Refresh the router to update any server components using the session
+				// Refresh the router to update any server components using the session
 				router.refresh();
 				setStatus("success");
+
+				// Auto-redirect to dashboard after 2 seconds
+				setTimeout(() => {
+					router.push("/dashboard");
+				}, 2000);
 			} catch (err) {
 				console.error("Failed to refresh session after upgrade:", err);
 				setStatus("error");
@@ -53,7 +93,7 @@ export default function UpgradeSuccess() {
 		};
 
 		refreshSession();
-	}, [sessionId]);
+	}, [sessionId, update, router]);
 
 	if (status === "loading") {
 		return (
@@ -116,8 +156,8 @@ export default function UpgradeSuccess() {
 							<li>• Your first payment will be processed today</li>
 						</ul>
 					</div>
-					<p className="text-sm text-gray-700 mt-2">
-						Your subscription may take a few minutes to reflect across all services. Please be patient but if the problem persists, contact our support team.
+					<p className="text-sm text-gray-600 mt-2 italic">
+						Redirecting you to the dashboard in 2 seconds...
 					</p>
 				</CardContent>
 				<CardFooter className="flex gap-3">

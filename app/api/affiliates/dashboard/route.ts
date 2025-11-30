@@ -58,8 +58,7 @@ export async function GET() {
     );
 
     const totalReferrals = user.referrals.length;
-    const weeklyEarnings = activeReferrals.length * 2; // $2 per active referral per week
-    const nextPayoutDate = getNextMonday();
+    const nextPayoutDate = getNextFriday();
 
     return NextResponse.json({
       referralCode: user.referralCode,
@@ -67,7 +66,7 @@ export async function GET() {
       totalReferrals,
       activeReferrals: activeReferrals.length,
       totalEarnings: user.totalEarnings,
-      weeklyEarnings,
+      pendingEarnings: user.pendingEarnings,
       nextPayoutDate,
       hasPaymentInfo: !!(user.stripeAccountId || user.payoutEmail),
       payoutMethod: user.payoutMethod,
@@ -93,12 +92,12 @@ export async function GET() {
   }
 }
 
-function getNextMonday() {
+function getNextFriday() {
   const today = new Date();
-  const dayOfWeek = today.getDay();
-  const daysUntilMonday = dayOfWeek === 0 ? 1 : 8 - dayOfWeek;
-  const nextMonday = new Date(today);
-  nextMonday.setDate(today.getDate() + daysUntilMonday);
-  nextMonday.setHours(0, 0, 0, 0);
-  return nextMonday;
+  const dayOfWeek = today.getDay(); // 0 = Sunday, 5 = Friday
+  const daysUntilFriday = dayOfWeek <= 5 ? 5 - dayOfWeek : 6;
+  const nextFriday = new Date(today);
+  nextFriday.setDate(today.getDate() + daysUntilFriday);
+  nextFriday.setHours(0, 0, 0, 0);
+  return nextFriday;
 }

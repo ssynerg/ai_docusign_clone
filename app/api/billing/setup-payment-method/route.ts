@@ -44,12 +44,13 @@ export async function POST(req: Request) {
     }
 
     // Create a Checkout Session in setup mode to collect payment method
+    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || process.env.NEXTAUTH_URL || "http://localhost:3000";
     const checkoutSession = await stripe.checkout.sessions.create({
       customer: customerId,
       mode: "setup",
       payment_method_types: ["card"],
-      success_url: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/dashboard/billing?payment_method_updated=true`,
-      cancel_url: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/dashboard/billing`,
+      success_url: `${baseUrl}/dashboard/billing?payment_method_updated=true`,
+      cancel_url: `${baseUrl}/dashboard/billing`,
       metadata: {
         userId: user.id,
         subscriptionId: user.subscription?.stripeSubscriptionId || "",

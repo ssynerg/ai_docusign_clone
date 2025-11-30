@@ -42,7 +42,7 @@ interface AffiliateDashboardData {
   totalReferrals: number;
   activeReferrals: number;
   totalEarnings: number;
-  weeklyEarnings: number;
+  pendingEarnings: number;
   nextPayoutDate: string;
   hasPaymentInfo: boolean;
   payoutMethod: string;
@@ -172,7 +172,7 @@ export default function AffiliateDashboardPage() {
           <div className="flex flex-col">
             <h1 className="text-3xl font-bold mb-2">Affiliate Program</h1>
             <p className="text-muted-foreground">
-              Earn $2 per week for every active paid referral. Payouts are processed automatically every Monday.
+              Earn $2 per month for every active paid referral. Payouts are processed automatically every Friday.
             </p>
           </div>
         </div>
@@ -274,11 +274,11 @@ export default function AffiliateDashboardPage() {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Weekly Earnings</CardTitle>
+            <CardTitle className="text-sm font-medium">Pending Earnings</CardTitle>
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">${data.weeklyEarnings.toFixed(2)}</div>
+            <div className="text-2xl font-bold">${data.pendingEarnings.toFixed(2)}</div>
             <p className="text-xs text-muted-foreground">Next payout: {new Date(data.nextPayoutDate).toLocaleDateString()}</p>
           </CardContent>
         </Card>

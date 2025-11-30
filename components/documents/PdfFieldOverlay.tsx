@@ -17,7 +17,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Loader2, Pen, Calendar, Type, Check, User, ChevronDown } from 'lucide-react';
+import { Loader2, Pen, Calendar, Type, Check, User, ChevronDown, X } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 
 // PDF.js worker configuration
@@ -69,6 +69,7 @@ interface PdfFieldOverlayProps {
   currentSignerId?: string;
   onFieldsUpdate?: () => void;
   fields?: DocumentField[];
+  isTemplate?: boolean; // If true, use template API endpoints
 }
 
 // Field type colors
@@ -98,6 +99,7 @@ export default function PdfFieldOverlay({
   currentSignerId,
   onFieldsUpdate,
   fields: initialFields,
+  isTemplate = false,
 }: PdfFieldOverlayProps) {
   // Defensive checks for required props
   if (!documentId) {
@@ -251,13 +253,14 @@ export default function PdfFieldOverlay({
 
     // Otherwise fetch from API
     try {
-      const res = await fetch(`/api/documents/${documentId}/fields`);
+      const baseUrl = isTemplate ? `/api/templates/${documentId}/fields` : `/api/documents/${documentId}/fields`;
+      const res = await fetch(baseUrl);
       const data = await res.json();
       setFields(data.fields || []);
     } catch (e) {
       console.error('Field load error:', e);
     }
-  }, [documentId, initialFields]);
+  }, [documentId, initialFields, isTemplate]);
 
   useEffect(() => {
     loadFields();
@@ -324,7 +327,8 @@ export default function PdfFieldOverlay({
   const handleAssignSigner = async (fieldId: string, signerId: string) => {
     try {
       // Save assignment (including temp IDs like temp-0, temp-1) to database
-      const response = await fetch(`/api/documents/${documentId}/fields/${fieldId}`, {
+      const baseUrl = isTemplate ? `/api/templates/${documentId}/fields/${fieldId}` : `/api/documents/${documentId}/fields/${fieldId}`;
+      const response = await fetch(baseUrl, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ assignedToId: signerId || null }),
@@ -348,6 +352,40 @@ export default function PdfFieldOverlay({
       alert(`Error assigning signer: ${err instanceof Error ? err.message : 'Unknown error'}`);
     }
   };
+
+  // ======================================================
+  // Delete Field
+  // ======================================================
+  const deleteField = useCallback(async (fieldId: string) => {
+    try {
+      const baseUrl = isTemplate ? `/api/templates/${documentId}/fields/${fieldId}` : `/api/documents/${documentId}/fields/${fieldId}`;
+      await fetch(baseUrl, {
+        method: 'DELETE',
+      });
+
+      setFields((prev) => prev.filter((f) => f.id !== fieldId));
+      setSelectedField(null);
+      onFieldsUpdate?.();
+    } catch (err) {
+      console.error('Delete field error:', err);
+    }
+  }, [documentId, onFieldsUpdate, isTemplate]);
+
+  // ======================================================
+  // Keyboard Delete Handler
+  // ======================================================
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (mode === 'edit' && selectedField && (e.key === 'Delete' || e.key === 'Backspace')) {
+        // Prevent default browser back navigation on Backspace
+        e.preventDefault();
+        deleteField(selectedField.id);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mode, selectedField, deleteField]);
 
   // ======================================================
   // Field Click Handler
@@ -513,23 +551,6 @@ export default function PdfFieldOverlay({
   };
 
   // ======================================================
-  // Delete Field
-  // ======================================================
-  const deleteField = async (fieldId: string) => {
-    try {
-      await fetch(`/api/documents/${documentId}/fields/${fieldId}`, {
-        method: 'DELETE',
-      });
-
-      setFields((prev) => prev.filter((f) => f.id !== fieldId));
-      setSelectedField(null);
-      onFieldsUpdate?.();
-    } catch (err) {
-      console.error('Delete field error:', err);
-    }
-  };
-
-  // ======================================================
   // Drag and Drop - Drop New Field from Palette
   // ======================================================
   const handleDrop = async (e: React.DragEvent) => {
@@ -558,7 +579,8 @@ export default function PdfFieldOverlay({
       const pdfY = dropY / scale;
 
       // Create field via API
-      const res = await fetch(`/api/documents/${documentId}/fields/create`, {
+      const baseUrl = isTemplate ? `/api/templates/${documentId}/fields/create` : `/api/documents/${documentId}/fields/create`;
+      const res = await fetch(baseUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -633,7 +655,8 @@ export default function PdfFieldOverlay({
 
     // Update field position in database
     try {
-      const response = await fetch(`/api/documents/${documentId}/fields/${draggedFieldId}`, {
+      const baseUrl = isTemplate ? `/api/templates/${documentId}/fields/${draggedFieldId}` : `/api/documents/${documentId}/fields/${draggedFieldId}`;
+      const response = await fetch(baseUrl, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -706,7 +729,8 @@ export default function PdfFieldOverlay({
 
     // Update field size in database
     try {
-      const response = await fetch(`/api/documents/${documentId}/fields/${resizingField}`, {
+      const baseUrl = isTemplate ? `/api/templates/${documentId}/fields/${resizingField}` : `/api/documents/${documentId}/fields/${resizingField}`;
+      const response = await fetch(baseUrl, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -992,6 +1016,20 @@ export default function PdfFieldOverlay({
                       </div>
                     )}
 
+                    {/* Delete Button (Edit Mode Only) */}
+                    {mode === 'edit' && (
+                      <button
+                        className="absolute -top-2 -right-2 w-5 h-5 bg-red-500 hover:bg-red-600 text-white rounded-full flex items-center justify-center shadow-md z-30 transition-colors"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteField(field.id);
+                        }}
+                        title="Delete field"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+
                     {/* Assigned Signer Badge (Edit Mode) */}
                     {mode === 'edit' && assignedSigner && (
                       <div className="absolute -bottom-5 left-0 z-20">
@@ -1125,73 +1163,6 @@ export default function PdfFieldOverlay({
           </div>
         </div>
       </div>
-
-      {/* === Field Details Panel (Edit Mode) === */}
-      {mode === 'edit' && selectedField && (
-        <div className="p-4 border rounded-lg bg-white shadow-sm">
-          <h3 className="font-semibold mb-3">Field Details</h3>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="text-sm text-gray-600">Type</label>
-              <p className="font-medium">{selectedField.fieldType}</p>
-            </div>
-            <div>
-              <label className="text-sm text-gray-600">Label</label>
-              <p className="font-medium">{selectedField.label}</p>
-            </div>
-            <div>
-              <label className="text-sm text-gray-600">Position</label>
-              <p className="font-medium">
-                ({Math.round(selectedField.x)}, {Math.round(selectedField.y)})
-              </p>
-            </div>
-            <div>
-              <label className="text-sm text-gray-600">Size</label>
-              <p className="font-medium">
-                {Math.round(selectedField.width)} x {Math.round(selectedField.height)}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4">
-            <label className="text-sm text-gray-600 block mb-2">Assign to Signer</label>
-            <Select
-              value={selectedField.assignedToId || '__unassigned__'}
-              onValueChange={(v) => handleAssignSigner(selectedField.id, v === '__unassigned__' ? '' : v)}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select a signer..." />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__unassigned__">Unassigned</SelectItem>
-                {signers.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    {s.name || s.email}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="mt-4 flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setSelectedField(null)}
-            >
-              Close
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => deleteField(selectedField.id)}
-            >
-              Delete Field
-            </Button>
-          </div>
-        </div>
-      )}
 
       {/* === Field Summary === */}
       <div className="text-sm text-gray-600">

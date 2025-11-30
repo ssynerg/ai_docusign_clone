@@ -1,0 +1,817 @@
+[1mdiff --git a/prisma/schema.prisma b/prisma/schema.prisma[m
+[1mindex 297ff06..ec954cb 100644[m
+[1m--- a/prisma/schema.prisma[m
+[1m+++ b/prisma/schema.prisma[m
+[36m@@ -10,7 +10,7 @@[m [mdatasource db {[m
+ }[m
+ [m
+ model Account {[m
+[31m-  id                String  @id @default(cuid())[m
+[32m+[m[32m  id                String  @id[m
+   userId            String[m
+   type              String[m
+   provider          String[m
+[36m@@ -22,177 +22,92 @@[m [mmodel Account {[m
+   scope             String?[m
+   id_token          String?[m
+   session_state     String?[m
+[31m-  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)[m
+[32m+[m[32m  users             users   @relation(fields: [userId], references: [id], onDelete: Cascade)[m
+ [m
+   @@unique([provider, providerAccountId])[m
+ }[m
+ [m
+ model Session {[m
+[31m-  id           String   @id @default(cuid())[m
+[32m+[m[32m  id           String   @id[m
+   sessionToken String   @unique[m
+   userId       String[m
+   expires      DateTime[m
+[31m-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)[m
+[32m+[m[32m  users        users    @relation(fields: [userId], references: [id], onDelete: Cascade)[m
+ }[m
+ [m
+ model VerificationToken {[m
+[31m-  id       String   @id @default(cuid())[m
+[31m-  userId   String[m
+   token    String   @unique[m
+   expires  DateTime[m
+   attempts Int      @default(0)[m
+[32m+[m[32m  id       String   @id[m
+   used     Boolean  @default(false)[m
+[31m-  user     User     @relation(fields: [userId], references: [id])[m
+[32m+[m[32m  userId   String[m
+[32m+[m[32m  users    users    @relation(fields: [userId], references: [id])[m
+ [m
+   @@unique([id, token])[m
+ }[m
+ [m
+[31m-model AccountAuditLog {[m
+[31m-  id        String       @id @default(cuid())[m
+[32m+[m[32mmodel account_audit_log {[m
+[32m+[m[32m  id        String       @id[m
+   userId    String[m
+   event     AccountEvent[m
+   timestamp DateTime     @default(now())[m
+[31m-  user      User         @relation(fields: [userId], references: [id])[m
+[31m-[m
+[31m-  @@map("account_audit_log")[m
+[31m-}[m
+[31m-[m
+[31m-model User {[m
+[31m-  id                 String               @id @default(cuid())[m
+[31m-  name               String?[m
+[31m-  email              String               @unique[m
+[31m-  emailVerified      DateTime?[m
+[31m-  image              String?[m
+[31m-  password           String?[m
+[31m-  firstName          String?[m
+[31m-  lastName           String?[m
+[31m-  companyName        String?[m
+[31m-  role               UserRole             @default(SENDER)[m
+[31m-  createdAt          DateTime             @default(now())[m
+[31m-  updatedAt          DateTime             @updatedAt[m
+[31m-  documentsThisMonth Int                  @default(0)[m
+[31m-  signersThisMonth   Int                  @default(0)[m
+[31m-  lastResetDate      DateTime             @default(now())[m
+[31m-  enterpriseId       String?[m
+[31m-  pricingOverride    Boolean              @default(false)[m
+[31m-  referralCode       String               @unique @default(cuid())[m
+[31m-  referredById       String?[m
+[31m-  totalEarnings      Float                @default(0)[m
+[31m-  pendingEarnings    Float                @default(0)[m
+[31m-  payoutEmail        String?[m
+[31m-  payoutMethod       String?[m
+[31m-  stripeAccountId    String?[m
+[31m-  accounts           Account[][m
+[31m-  sessions           Session[][m
+[31m-  VerificationToken  VerificationToken[][m
+[31m-  AccountAuditLog    AccountAuditLog[][m
+[31m-  affiliateEarnings  AffiliateEarning[][m
+[31m-  payouts            AffiliatePayout[][m
+[31m-  auditLogs          AuditLog[][m
+[31m-  signedDocuments    DocumentSigner[][m
+[31m-  sentDocuments      Document[]           @relation("DocumentSender")[m
+[31m-  administratorOf    EnterpriseAccount?   @relation("EnterpriseAdmin")[m
+[31m-  EnterpriseAuditLog EnterpriseAuditLog[][m
+[31m-  EnterpriseRequests EnterpriseRequests[][m
+[31m-  notifications      Notification[][m
+[31m-  subscription       Subscription?[m
+[31m-  templates          Template[][m
+[31m-  enterprise         EnterpriseAccount?   @relation("EnterpriseMembers", fields: [enterpriseId], references: [id])[m
+[31m-  referredBy         User?                @relation("Referrals", fields: [referredById], references: [id])[m
+[31m-  referrals          User[]               @relation("Referrals")[m
+[31m-[m
+[31m-  @@map("users")[m
+[31m-}[m
+[31m-[m
+[31m-model Subscription {[m
+[31m-  id                   String             @id @default(cuid())[m
+[31m-  userId               String             @unique[m
+[31m-  tier                 SubscriptionTier   @default(FREE)[m
+[31m-  status               SubscriptionStatus @default(TRIAL)[m
+[31m-  stripeSubscriptionId String?            @unique[m
+[31m-  stripePriceId        String?[m
+[31m-  currentPeriodStart   DateTime?[m
+[31m-  currentPeriodEnd     DateTime?[m
+[31m-  cancelAtPeriodEnd    Boolean            @default(false)[m
+[31m-  trialEndsAt          DateTime?[m
+[31m-  createdAt            DateTime           @default(now())[m
+[31m-  updatedAt            DateTime           @updatedAt[m
+[31m-  enterprise           EnterpriseAccount?[m
+[31m-  user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)[m
+[32m+[m[32m  users     users        @relation(fields: [userId], references: [id])[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32mmodel affiliate_earnings {[m
+[32m+[m[32m  id                String             @id[m
+[32m+[m[32m  affiliateId       String[m
+[32m+[m[32m  referredUserId    String[m
+[32m+[m[32m  amount            Float[m
+[32m+[m[32m  weekStart         DateTime[m
+[32m+[m[32m  weekEnd           DateTime[m
+[32m+[m[32m  isPaid            Boolean            @default(false)[m
+[32m+[m[32m  payoutId          String?[m
+[32m+[m[32m  createdAt         DateTime           @default(now())[m
+[32m+[m[32m  updatedAt         DateTime[m
+[32m+[m[32m  users             users              @relation(fields: [affiliateId], references: [id])[m
+[32m+[m[32m  affiliate_payouts affiliate_payouts? @relation(fields: [payoutId], references: [id])[m
+ [m
+[31m-  @@map("subscriptions")[m
+[32m+[m[32m  @@unique([affiliateId, referredUserId, weekStart])[m
+ }[m
+ [m
+[31m-model Document {[m
+[31m-  id                 String           @id @default(cuid())[m
+[31m-  title              String[m
+[31m-  description        String?[m
+[31m-  cloudStoragePath   String[m
+[31m-  cloudProvider      CloudProvider    @default(LOCAL)[m
+[31m-  originalFileName   String[m
+[31m-  fileType           String[m
+[31m-  fileSize           Int[m
+[31m-  archived           Boolean          @default(false)[m
+[31m-  status             DocumentStatus   @default(DRAFT)[m
+[31m-  signingOrder       SigningOrder     @default(PARALLEL)[m
+[31m-  deadline           DateTime?[m
+[31m-  completedAt        DateTime?[m
+[31m-  senderId           String[m
+[31m-  templateId         String?[m
+[31m-  summary            String?[m
+[31m-  suggestedFields    Json?[m
+[31m-  createdAt          DateTime         @default(now())[m
+[31m-  updatedAt          DateTime         @updatedAt[m
+[31m-  aiAnalysis         String?[m
+[31m-  aiSummary          String?[m
+[31m-  aiKeywords         String[][m
+[31m-  aiAnalyzedAt       DateTime?[m
+[31m-  aiFullAnalysis     String?[m
+[31m-  aiDetectedAt       DateTime?[m
+[31m-  signedDocumentPath String?[m
+[31m-  documentHash       String?[m
+[31m-  signedAt           DateTime?[m
+[31m-  auditLogs          AuditLog[][m
+[31m-  fields             DocumentField[][m
+[31m-  signers            DocumentSigner[][m
+[31m-  sender             User             @relation("DocumentSender", fields: [senderId], references: [id])[m
+[31m-  template           Template?        @relation(fields: [templateId], references: [id])[m
+[31m-  notifications      Notification[][m
+[31m-[m
+[31m-  @@map("documents")[m
+[31m-}[m
+[31m-[m
+[31m-model DocumentSigner {[m
+[31m-  id             String       @id @default(cuid())[m
+[31m-  documentId     String[m
+[31m-  userId         String?[m
+[31m-  email          String[m
+[31m-  name           String[m
+[31m-  token          String?      @unique[m
+[31m-  tokenExpiresAt DateTime?[m
+[31m-  order          Int          @default(0)[m
+[31m-  status         SignerStatus @default(PENDING)[m
+[31m-  signedAt       DateTime?[m
+[31m-  declinedAt     DateTime?[m
+[31m-  reminderCount  Int          @default(0)[m
+[31m-  lastReminder   DateTime?[m
+[31m-  signatureData  Json?[m
+[31m-  ipAddress      String?[m
+[31m-  userAgent      String?[m
+[31m-  createdAt      DateTime     @default(now())[m
+[31m-  updatedAt      DateTime     @updatedAt[m
+[31m-  auditLogs      AuditLog[][m
+[31m-  document       Document     @relation(fields: [documentId], references: [id], onDelete: Cascade)[m
+[31m-  user           User?        @relation(fields: [userId], references: [id])[m
+[32m+[m[32mmodel affiliate_payouts {[m
+[32m+[m[32m  id                 String               @id[m
+[32m+[m[32m  userId             String[m
+[32m+[m[32m  amount             Float[m
+[32m+[m[32m  weekStart          DateTime[m
+[32m+[m[32m  weekEnd            DateTime[m
+[32m+[m[32m  payoutMethod       String?[m
+[32m+[m[32m  status             PayoutStatus         @default(PENDING)[m
+[32m+[m[32m  failureReason      String?[m
+[32m+[m[32m  transactionId      String?[m
+[32m+[m[32m  notes              String?[m
+[32m+[m[32m  processedAt        DateTime?[m
+[32m+[m[32m  createdAt          DateTime             @default(now())[m
+[32m+[m[32m  updatedAt          DateTime[m
+[32m+[m[32m  affiliate_earnings affiliate_earnings[][m
+[32m+[m[32m  users              users                @relation(fields: [userId], references: [id])[m
+[32m+[m[32m}[m
+ [m
+[31m-  @@unique([documentId, email])[m
+[31m-  @@map("document_signers")[m
+[32m+[m[32mmodel audit_logs {[m
+[32m+[m[32m  id               String            @id[m
+[32m+[m[32m  documentId       String?[m
+[32m+[m[32m  documentSignerId String?[m
+[32m+[m[32m  userId           String?[m
+[32m+[m[32m  action           AuditAction[m
+[32m+[m[32m  details          Json?[m
+[32m+[m[32m  ipAddress        String?[m
+[32m+[m[32m  userAgent        String?[m
+[32m+[m[32m  timestamp        DateTime          @default(now())[m
+[32m+[m[32m  documents        documents?        @relation(fields: [documentId], references: [id])[m
+[32m+[m[32m  document_signers document_signers? @relation(fields: [documentSignerId], references: [id])[m
+[32m+[m[32m  users            users?            @relation(fields: [userId], references: [id])[m
+ }[m
+ [m
+[31m-model DocumentField {[m
+[31m-  id           String    @id @default(cuid())[m
+[32m+[m[32mmodel document_fields {[m
+[32m+[m[32m  id           String    @id[m
+   documentId   String[m
+[31m-  signerId     String?[m
+   fieldType    FieldType[m
+   label        String[m
+   required     Boolean   @default(true)[m
+[36m@@ -204,192 +119,271 @@[m [mmodel DocumentField {[m
+   value        String?[m
+   options      Json?[m
+   createdAt    DateTime  @default(now())[m
+[31m-  updatedAt    DateTime  @updatedAt[m
+[32m+[m[32m  updatedAt    DateTime[m
+   assignedToId String?[m
+[31m-  document     Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)[m
+[31m-[m
+[31m-  @@map("document_fields")[m
+[31m-}[m
+[31m-[m
+[31m-model Template {[m
+[31m-  id               String        @id @default(cuid())[m
+[31m-  name             String[m
+[31m-  description      String?[m
+[31m-  cloudStoragePath String[m
+[31m-  cloudProvider    CloudProvider @default(LOCAL)[m
+[31m-  originalFileName String[m
+[31m-  fileType         String        @default("")[m
+[31m-  fileSize         Int           @default(0)[m
+[31m-  creatorId        String[m
+[31m-  isPublic         Boolean       @default(false)[m
+[31m-  usageCount       Int           @default(0)[m
+[31m-  fields           Json?[m
+[31m-  createdAt        DateTime      @default(now())[m
+[31m-  updatedAt        DateTime      @updatedAt[m
+[31m-  documents        Document[][m
+[31m-  creator          User          @relation(fields: [creatorId], references: [id])[m
+[32m+[m[32m  signerId     String?[m
+[32m+[m[32m  documents    documents @relation(fields: [documentId], references: [id], onDelete: Cascade)[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32mmodel document_signers {[m
+[32m+[m[32m  id            String       @id[m
+[32m+[m[32m  documentId    String[m
+[32m+[m[32m  userId        String?[m
+[32m+[m[32m  email         String[m
+[32m+[m[32m  name          String[m
+[32m+[m[32m  order         Int          @default(0)[m
+[32m+[m[32m  status        SignerStatus @default(PENDING)[m
+[32m+[m[32m  signedAt      DateTime?[m
+[32m+[m[32m  declinedAt    DateTime?[m
+[32m+[m[32m  reminderCount Int          @default(0)[m
+[32m+[m[32m  lastReminder  DateTime?[m
+[32m+[m[32m  signatureData Json?[m
+[32m+[m[32m  ipAddress     String?[m
+[32m+[m[32m  userAgent     String?[m
+[32m+[m[32m  createdAt     DateTime     @default(now())[m
+[32m+[m[32m  updatedAt     DateTime[m
+[32m+[m[32m  token         String?      @unique[m
+[32m+[m[32m  audit_logs    audit_logs[][m
+[32m+[m[32m  documents     documents    @relation(fields: [documentId], references: [id], onDelete: Cascade)[m
+[32m+[m[32m  users         users?       @relation(fields: [userId], references: [id])[m
+ [m
+[31m-  @@map("templates")[m
+[32m+[m[32m  @@unique([documentId, email])[m
+ }[m
+ [m
+[31m-model AuditLog {[m
+[31m-  id               String          @id @default(cuid())[m
+[31m-  documentId       String?[m
+[31m-  documentSignerId String?[m
+[31m-  userId           String?[m
+[31m-  action           AuditAction[m
+[31m-  details          Json?[m
+[31m-  ipAddress        String?[m
+[31m-  userAgent        String?[m
+[31m-  timestamp        DateTime        @default(now())[m
+[31m-  document         Document?       @relation(fields: [documentId], references: [id])[m
+[31m-  documentSigner   DocumentSigner? @relation(fields: [documentSignerId], references: [id])[m
+[31m-  user             User?           @relation(fields: [userId], references: [id])[m
+[31m-[m
+[31m-  @@map("audit_logs")[m
+[32m+[m[32mmodel documents {[m
+[32m+[m[32m  id                 String             @id[m
+[32m+[m[32m  title              String[m
+[32m+[m[32m  description        String?[m
+[32m+[m[32m  cloudStoragePath   String[m
+[32m+[m[32m  originalFileName   String[m
+[32m+[m[32m  fileType           String[m
+[32m+[m[32m  fileSize           Int[m
+[32m+[m[32m  status             DocumentStatus     @default(DRAFT)[m
+[32m+[m[32m  signingOrder       SigningOrder       @default(PARALLEL)[m
+[32m+[m[32m  deadline           DateTime?[m
+[32m+[m[32m  completedAt        DateTime?[m
+[32m+[m[32m  senderId           String[m
+[32m+[m[32m  templateId         String?[m
+[32m+[m[32m  summary            String?[m
+[32m+[m[32m  suggestedFields    Json?[m
+[32m+[m[32m  createdAt          DateTime           @default(now())[m
+[32m+[m[32m  updatedAt          DateTime[m
+[32m+[m[32m  aiAnalysis         String?[m
+[32m+[m[32m  aiAnalyzedAt       DateTime?[m
+[32m+[m[32m  aiKeywords         String[][m
+[32m+[m[32m  aiSummary          String?[m
+[32m+[m[32m  aiDetectedAt       DateTime?[m
+[32m+[m[32m  aiFullAnalysis     String?[m
+[32m+[m[32m  cloudProvider      CloudProvider      @default(LOCAL)[m
+[32m+[m[32m  archived           Boolean            @default(false)[m
+[32m+[m[32m  documentHash       String?[m
+[32m+[m[32m  signedAt           DateTime?[m
+[32m+[m[32m  signedDocumentPath String?[m
+[32m+[m[32m  audit_logs         audit_logs[][m
+[32m+[m[32m  document_fields    document_fields[][m
+[32m+[m[32m  document_signers   document_signers[][m
+[32m+[m[32m  users              users              @relation(fields: [senderId], references: [id])[m
+[32m+[m[32m  templates          templates?         @relation(fields: [templateId], references: [id])[m
+[32m+[m[32m  notifications      notifications[][m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32mmodel enterprise_accounts {[m
+[32m+[m[32m  id                                               String                   @id[m
+[32m+[m[32m  name                                             String[m
+[32m+[m[32m  domain                                           String                   @unique[m
+[32m+[m[32m  contactEmail                                     String[m
+[32m+[m[32m  contactName                                      String[m
+[32m+[m[32m  contactPhone                                     String?[m
+[32m+[m[32m  userLimit                                        Int                      @default(25)[m
+[32m+[m[32m  currentUserCount                                 Int                      @default(0)[m
+[32m+[m[32m  contractStartDate                                DateTime?[m
+[32m+[m[32m  contractEndDate                                  DateTime?[m
+[32m+[m[32m  isActive                                         Boolean                  @default(true)[m
+[32m+[m[32m  notes                                            String?[m
+[32m+[m[32m  customPricing                                    String?[m
+[32m+[m[32m  createdAt                                        DateTime                 @default(now())[m
+[32m+[m[32m  updatedAt                                        DateTime[m
+[32m+[m[32m  administratorId                                  String?                  @unique[m
+[32m+[m[32m  subscriptionId                                   String?                  @unique[m
+[32m+[m[32m  users_enterprise_accounts_administratorIdTousers users?                   @relation("enterprise_accounts_administratorIdTousers", fields: [administratorId], references: [id])[m
+[32m+[m[32m  subscriptions                                    subscriptions?           @relation(fields: [subscriptionId], references: [id])[m
+[32m+[m[32m  enterprise_invitations                           enterprise_invitations[][m
+[32m+[m[32m  users_users_enterpriseIdToenterprise_accounts    users[]                  @relation("users_enterpriseIdToenterprise_accounts")[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32mmodel enterprise_audit_log {[m
+[32m+[m[32m  id                  String              @id[m
+[32m+[m[32m  requestId           String[m
+[32m+[m[32m  userId              String[m
+[32m+[m[32m  action              String[m
+[32m+[m[32m  timestamp           DateTime            @default(now())[m
+[32m+[m[32m  notes               String?[m
+[32m+[m[32m  enterprise_requests enterprise_requests @relation(fields: [requestId], references: [id])[m
+[32m+[m[32m  users               users               @relation(fields: [userId], references: [id])[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32mmodel enterprise_invitations {[m
+[32m+[m[32m  id                  String              @id[m
+[32m+[m[32m  token               String              @unique[m
+[32m+[m[32m  email               String[m
+[32m+[m[32m  enterpriseId        String[m
+[32m+[m[32m  invitedBy           String[m
+[32m+[m[32m  expiresAt           DateTime[m
+[32m+[m[32m  usedAt              DateTime?[m
+[32m+[m[32m  userId              String?[m
+[32m+[m[32m  createdAt           DateTime            @default(now())[m
+[32m+[m[32m  enterprise_accounts enterprise_accounts @relation(fields: [enterpriseId], references: [id], onDelete: Cascade)[m
+[32m+[m
+[32m+[m[32m  @@index([email, enterpriseId], map: "enterprise_inv_email_idx")[m
+[32m+[m[32m  @@index([token], map: "enterprise_inv_token_idx")[m
+[32m+[m[32m  @@index([email, enterpriseId])[m
+[32m+[m[32m  @@index([token])[m
+ }[m
+ [m
+[31m-model Notification {[m
+[31m-  id           String             @id @default(cuid())[m
+[32m+[m[32mmodel enterprise_requests {[m
+[32m+[m[32m  id                   String                 @id[m
+[32m+[m[32m  companyName          String[m
+[32m+[m[32m  message              String?[m
+[32m+[m[32m  status               EnterpriseStatus       @default(PENDING)[m
+[32m+[m[32m  createdAt            DateTime               @default(now())[m
+[32m+[m[32m  updatedAt            DateTime               @default(now())[m
+[32m+[m[32m  contactEmail         String[m
+[32m+[m[32m  contactName          String[m
+[32m+[m[32m  submitter            String[m
+[32m+[m[32m  teamSize             String[m
+[32m+[m[32m  customerRequestId    String?                @unique[m
+[32m+[m[32m  enterprise_audit_log enterprise_audit_log[][m
+[32m+[m[32m  users                users                  @relation(fields: [submitter], references: [id])[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32mmodel notifications {[m
+[32m+[m[32m  id           String             @id[m
+   documentId   String?[m
+[31m-  redirectURL  String?[m
+   userId       String?[m
+   email        String[m
+   type         NotificationType[m
+   status       NotificationStatus @default(PENDING)[m
+[31m-  read         Boolean            @default(false)[m
+   subject      String[m
+   message      String[m
+   scheduledFor DateTime?[m
+   sentAt       DateTime?[m
+   errorMessage String?[m
+   createdAt    DateTime           @default(now())[m
+[31m-  updatedAt    DateTime           @updatedAt[m
+[31m-  document     Document?          @relation(fields: [documentId], references: [id])[m
+[31m-  user         User?              @relation(fields: [userId], references: [id])[m
+[31m-[m
+[31m-  @@map("notifications")[m
+[31m-}[m
+[31m-[m
+[31m-model EnterpriseAccount {[m
+[31m-  id                String                 @id @default(cuid())[m
+[31m-  name              String[m
+[31m-  domain            String?[m
+[31m-  contactEmail      String[m
+[31m-  contactName       String[m
+[31m-  contactPhone      String?[m
+[31m-  administratorId   String?                @unique[m
+[31m-  userLimit         Int                    @default(25)[m
+[31m-  currentUserCount  Int                    @default(0)[m
+[31m-  contractStartDate DateTime?[m
+[31m-  contractEndDate   DateTime?[m
+[31m-  isActive          Boolean                @default(true)[m
+[31m-  notes             String?[m
+[31m-  customPricing     String?[m
+[31m-  subscriptionId    String?                @unique[m
+[31m-  createdAt         DateTime               @default(now())[m
+[31m-  updatedAt         DateTime               @updatedAt[m
+[31m-  administrator     User?                  @relation("EnterpriseAdmin", fields: [administratorId], references: [id])[m
+[31m-  subscription      Subscription?          @relation(fields: [subscriptionId], references: [id])[m
+[31m-  invitations       EnterpriseInvitation[][m
+[31m-  users             User[]                 @relation("EnterpriseMembers")[m
+[31m-[m
+[31m-  @@map("enterprise_accounts")[m
+[31m-}[m
+[31m-[m
+[31m-model EnterpriseInvitation {[m
+[31m-  id           String            @id @default(cuid())[m
+[31m-  token        String            @unique[m
+[31m-  email        String[m
+[31m-  enterpriseId String[m
+[31m-  invitedBy    String[m
+[31m-  expiresAt    DateTime[m
+[31m-  usedAt       DateTime?[m
+[31m-  userId       String?[m
+[31m-  createdAt    DateTime          @default(now())[m
+[31m-  enterprise   EnterpriseAccount @relation(fields: [enterpriseId], references: [id], onDelete: Cascade)[m
+[31m-[m
+[31m-  @@index([token])[m
+[31m-  @@index([email, enterpriseId])[m
+[31m-  @@map("enterprise_invitations")[m
+[31m-}[m
+[31m-[m
+[31m-model AffiliateEarning {[m
+[31m-  id             String           @id @default(cuid())[m
+[31m-  affiliateId    String[m
+[31m-  referredUserId String[m
+[31m-  amount         Float[m
+[31m-  weekStart      DateTime[m
+[31m-  weekEnd        DateTime[m
+[31m-  isPaid         Boolean          @default(false)[m
+[31m-  payoutId       String?[m
+[31m-  createdAt      DateTime         @default(now())[m
+[31m-  updatedAt      DateTime         @updatedAt[m
+[31m-  affiliate      User             @relation(fields: [affiliateId], references: [id])[m
+[31m-  payout         AffiliatePayout? @relation(fields: [payoutId], references: [id])[m
+[31m-[m
+[31m-  @@unique([affiliateId, referredUserId, weekStart])[m
+[31m-  @@map("affiliate_earnings")[m
+[31m-}[m
+[31m-[m
+[31m-model AffiliatePayout {[m
+[31m-  id            String             @id @default(cuid())[m
+[31m-  userId        String[m
+[31m-  amount        Float[m
+[31m-  weekStart     DateTime[m
+[31m-  weekEnd       DateTime[m
+[31m-  payoutMethod  String?[m
+[31m-  status        PayoutStatus       @default(PENDING)[m
+[31m-  failureReason String?[m
+[31m-  transactionId String?[m
+[31m-  notes         String?[m
+[31m-  processedAt   DateTime?[m
+[31m-  createdAt     DateTime           @default(now())[m
+[31m-  updatedAt     DateTime           @updatedAt[m
+[31m-  earnings      AffiliateEarning[][m
+[31m-  user          User               @relation(fields: [userId], references: [id])[m
+[31m-[m
+[31m-  @@map("affiliate_payouts")[m
+[31m-}[m
+[31m-[m
+[31m-model EnterpriseRequests {[m
+[31m-  id                 String               @id @default(cuid())[m
+[31m-  customerRequestId  String?              @unique[m
+[31m-  companyName        String[m
+[31m-  contactName        String[m
+[31m-  contactEmail       String[m
+[31m-  teamSize           String[m
+[31m-  message            String?[m
+[31m-  submitter          String[m
+[31m-  status             EnterpriseStatus     @default(PENDING)[m
+[31m-  stripeCustomerId   String?              @unique[m
+[31m-  createdAt          DateTime             @default(now())[m
+[31m-  updatedAt          DateTime             @default(now())[m
+[31m-  EnterpriseAuditLog EnterpriseAuditLog[][m
+[31m-  submitUser         User                 @relation(fields: [submitter], references: [id])[m
+[32m+[m[32m  updatedAt    DateTime[m
+[32m+[m[32m  read         Boolean            @default(false)[m
+[32m+[m[32m  redirectURL  String?[m
+[32m+[m[32m  documents    documents?         @relation(fields: [documentId], references: [id])[m
+[32m+[m[32m  users        users?             @relation(fields: [userId], references: [id])[m
+[32m+[m[32m}[m
+ [m
+[31m-  @@map("enterprise_requests")[m
+[32m+[m[32mmodel subscriptions {[m
+[32m+[m[32m  id                   String               @id[m
+[32m+[m[32m  userId               String               @unique[m
+[32m+[m[32m  tier                 SubscriptionTier     @default(FREE)[m
+[32m+[m[32m  status               SubscriptionStatus   @default(TRIAL)[m
+[32m+[m[32m  stripeSubscriptionId String?              @unique[m
+[32m+[m[32m  stripePriceId        String?[m
+[32m+[m[32m  currentPeriodStart   DateTime?[m
+[32m+[m[32m  currentPeriodEnd     DateTime?[m
+[32m+[m[32m  cancelAtPeriodEnd    Boolean              @default(false)[m
+[32m+[m[32m  trialEndsAt          DateTime?[m
+[32m+[m[32m  createdAt            DateTime             @default(now())[m
+[32m+[m[32m  updatedAt            DateTime[m
+[32m+[m[32m  enterprise_accounts  enterprise_accounts?[m
+[32m+[m[32m  users                users                @relation(fields: [userId], references: [id], onDelete: Cascade)[m
+ }[m
+ [m
+[31m-model EnterpriseAuditLog {[m
+[31m-  id        String             @id @default(cuid())[m
+[31m-  requestId String[m
+[31m-  userId    String[m
+[31m-  action    String[m
+[31m-  timestamp DateTime           @default(now())[m
+[31m-  notes     String?[m
+[31m-  request   EnterpriseRequests @relation(fields: [requestId], references: [id])[m
+[31m-  user      User               @relation(fields: [userId], references: [id])[m
+[32m+[m[32mmodel templates {[m
+[32m+[m[32m  id               String        @id[m
+[32m+[m[32m  name             String[m
+[32m+[m[32m  description      String?[m
+[32m+[m[32m  cloudStoragePath String[m
+[32m+[m[32m  originalFileName String[m
+[32m+[m[32m  creatorId        String[m
+[32m+[m[32m  isPublic         Boolean       @default(false)[m
+[32m+[m[32m  usageCount       Int           @default(0)[m
+[32m+[m[32m  fields           Json?[m
+[32m+[m[32m  createdAt        DateTime      @default(now())[m
+[32m+[m[32m  updatedAt        DateTime[m
+[32m+[m[32m  cloudProvider    CloudProvider @default(LOCAL)[m
+[32m+[m[32m  fileSize         Int           @default(0)[m
+[32m+[m[32m  fileType         String        @default("")[m
+[32m+[m[32m  documents        documents[][m
+[32m+[m[32m  users            users         @relation(fields: [creatorId], references: [id])[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32mmodel users {[m
+[32m+[m[32m  id                                                             String                 @id[m
+[32m+[m[32m  name                                                           String?[m
+[32m+[m[32m  email                                                          String                 @unique[m
+[32m+[m[32m  emailVerified                                                  DateTime?[m
+[32m+[m[32m  image                                                          String?[m
+[32m+[m[32m  password                                                       String?[m
+[32m+[m[32m  firstName                                                      String?[m
+[32m+[m[32m  lastName                                                       String?[m
+[32m+[m[32m  companyName                                                    String?[m
+[32m+[m[32m  role                                                           UserRole               @default(SENDER)[m
+[32m+[m[32m  createdAt                                                      DateTime               @default(now())[m
+[32m+[m[32m  updatedAt                                                      DateTime[m
+[32m+[m[32m  documentsThisMonth                                             Int                    @default(0)[m
+[32m+[m[32m  signersThisMonth                                               Int                    @default(0)[m
+[32m+[m[32m  lastResetDate                                                  DateTime               @default(now())[m
+[32m+[m[32m  enterpriseId                                                   String?[m
+[32m+[m[32m  pricingOverride                                                Boolean                @default(false)[m
+[32m+[m[32m  referralCode                                                   String                 @unique[m
+[32m+[m[32m  referredById                                                   String?[m
+[32m+[m[32m  totalEarnings                                                  Float                  @default(0)[m
+[32m+[m[32m  pendingEarnings                                                Float                  @default(0)[m
+[32m+[m[32m  payoutEmail                                                    String?[m
+[32m+[m[32m  payoutMethod                                                   String?[m
+[32m+[m[32m  stripeAccountId                                                String?[m
+[32m+[m[32m  Account                                                        Account[][m
+[32m+[m[32m  Session                                                        Session[][m
+[32m+[m[32m  VerificationToken                                              VerificationToken[][m
+[32m+[m[32m  account_audit_log                                              account_audit_log[][m
+[32m+[m[32m  affiliate_earnings                                             affiliate_earnings[][m
+[32m+[m[32m  affiliate_payouts                                              affiliate_payouts[][m
+[32m+[m[32m  audit_logs                                                     audit_logs[][m
+[32m+[m[32m  document_signers                                               document_signers[][m
+[32m+[m[32m  documents                                                      documents[][m
+[32m+[m[32m  enterprise_accounts_enterprise_accounts_administratorIdTousers enterprise_accounts?   @relation("enterprise_accounts_administratorIdTousers")[m
+[32m+[m[32m  enterprise_audit_log                                           enterprise_audit_log[][m
+[32m+[m[32m  enterprise_requests                                            enterprise_requests[][m
+[32m+[m[32m  notifications                                                  notifications[][m
+[32m+[m[32m  subscriptions                                                  subscriptions?[m
+[32m+[m[32m  templates                                                      templates[][m
+[32m+[m[32m  enterprise_accounts_users_enterpriseIdToenterprise_accounts    enterprise_accounts?   @relation("users_enterpriseIdToenterprise_accounts", fields: [enterpriseId], references: [id])[m
+[32m+[m[32m  users                                                          users?                 @relation("usersTousers", fields: [referredById], references: [id])[m
+[32m+[m[32m  other_users                                                    users[]                @relation("usersTousers")[m
+[32m+[m[32m}[m
+ [m
+[31m-  @@map("enterprise_audit_log")[m
+[32m+[m[32menum AccountEvent {[m
+[32m+[m[32m  LOGGED_IN[m
+[32m+[m[32m  LOGGED_OUT[m
+[32m+[m[32m  REGISTERED[m
+[32m+[m[32m  VERIFIED[m
+[32m+[m[32m  FAILED_LOG_IN[m
+[32m+[m[32m  FAILED_VERIFICATION[m
+[32m+[m[32m  TOKEN_DEACTIVATED[m
+ }[m
+ [m
+[31m-enum UserRole {[m
+[31m-  SENDER[m
+[31m-  SIGNER[m
+[31m-  ADMIN[m
+[31m-  CORPORATE[m
+[31m-  SYSTEM_ADMIN[m
+[32m+[m[32menum AuditAction {[m
+[32m+[m[32m  DOCUMENT_CREATED[m
+[32m+[m[32m  DOCUMENT_SENT[m
+[32m+[m[32m  DOCUMENT_VIEWED[m
+[32m+[m[32m  DOCUMENT_SIGNED[m
+[32m+[m[32m  DOCUMENT_COMPLETED[m
+[32m+[m[32m  DOCUMENT_DECLINED[m
+[32m+[m[32m  SIGNER_ADDED[m
+[32m+[m[32m  SIGNER_REMOVED[m
+[32m+[m[32m  FIELD_ADDED[m
+[32m+[m[32m  FIELD_UPDATED[m
+[32m+[m[32m  REMINDER_SENT[m
+[32m+[m[32m  TEMPLATE_CREATED[m
+[32m+[m[32m  TEMPLATE_USED[m
+[32m+[m[32m  DOCUMENT_UPDATED[m
+[32m+[m[32m  FILE_ACCESSED[m
+[32m+[m[32m  DOCUMENT_ACCESS_DENIED[m
+ }[m
+ [m
+ enum CloudProvider {[m
+[36m@@ -399,20 +393,6 @@[m [menum CloudProvider {[m
+   GOOGLE[m
+ }[m
+ [m
+[31m-enum SubscriptionTier {[m
+[31m-  FREE[m
+[31m-  BASIC[m
+[31m-  PRO[m
+[31m-  ENTERPRISE[m
+[31m-}[m
+[31m-[m
+[31m-enum SubscriptionStatus {[m
+[31m-  ACTIVE[m
+[31m-  INACTIVE[m
+[31m-  CANCELLED[m
+[31m-  TRIAL[m
+[31m-}[m
+[31m-[m
+ enum DocumentStatus {[m
+   DRAFT[m
+   SENT[m
+[36m@@ -421,15 +401,12 @@[m [menum DocumentStatus {[m
+   EXPIRED[m
+ }[m
+ [m
+[31m-enum SigningOrder {[m
+[31m-  SEQUENTIAL[m
+[31m-  PARALLEL[m
+[31m-}[m
+[31m-[m
+[31m-enum SignerStatus {[m
+[32m+[m[32menum EnterpriseStatus {[m
+   PENDING[m
+[31m-  COMPLETED[m
+[31m-  DECLINED[m
+[32m+[m[32m  DISCUSSION[m
+[32m+[m[32m  APPROVED[m
+[32m+[m[32m  REJECTED[m
+[32m+[m[32m  ACTIVATED[m
+ }[m
+ [m
+ enum FieldType {[m
+[36m@@ -441,23 +418,11 @@[m [menum FieldType {[m
+   DROPDOWN[m
+ }[m
+ [m
+[31m-enum AuditAction {[m
+[31m-  DOCUMENT_CREATED[m
+[31m-  DOCUMENT_SENT[m
+[31m-  DOCUMENT_VIEWED[m
+[31m-  DOCUMENT_SIGNED[m
+[31m-  DOCUMENT_COMPLETED[m
+[31m-  DOCUMENT_DECLINED[m
+[31m-  DOCUMENT_UPDATED[m
+[31m-  SIGNER_ADDED[m
+[31m-  SIGNER_REMOVED[m
+[31m-  FIELD_ADDED[m
+[31m-  FIELD_UPDATED[m
+[31m-  REMINDER_SENT[m
+[31m-  TEMPLATE_CREATED[m
+[31m-  TEMPLATE_USED[m
+[31m-  FILE_ACCESSED[m
+[31m-  DOCUMENT_ACCESS_DENIED[m
+[32m+[m[32menum NotificationStatus {[m
+[32m+[m[32m  PENDING[m
+[32m+[m[32m  SENT[m
+[32m+[m[32m  DELIVERED[m
+[32m+[m[32m  FAILED[m
+ }[m
+ [m
+ enum NotificationType {[m
+[36m@@ -471,13 +436,6 @@[m [menum NotificationType {[m
+   OTHER[m
+ }[m
+ [m
+[31m-enum NotificationStatus {[m
+[31m-  PENDING[m
+[31m-  SENT[m
+[31m-  DELIVERED[m
+[31m-  FAILED[m
+[31m-}[m
+[31m-[m
+ enum PayoutStatus {[m
+   PENDING[m
+   PROCESSING[m
+[36m@@ -485,20 +443,35 @@[m [menum PayoutStatus {[m
+   FAILED[m
+ }[m
+ [m
+[31m-enum EnterpriseStatus {[m
+[32m+[m[32menum SignerStatus {[m
+   PENDING[m
+[31m-  DISCUSSION[m
+[31m-  APPROVED[m
+[31m-  REJECTED[m
+[31m-  ACTIVATED[m
+[32m+[m[32m  COMPLETED[m
+[32m+[m[32m  DECLINED[m
+ }[m
+ [m
+[31m-enum AccountEvent {[m
+[31m-  LOGGED_IN[m
+[31m-  LOGGED_OUT[m
+[31m-  REGISTERED[m
+[31m-  VERIFIED[m
+[31m-  FAILED_LOG_IN[m
+[31m-  FAILED_VERIFICATION[m
+[31m-  TOKEN_DEACTIVATED[m
+[32m+[m[32menum SigningOrder {[m
+[32m+[m[32m  SEQUENTIAL[m
+[32m+[m[32m  PARALLEL[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32menum SubscriptionStatus {[m
+[32m+[m[32m  ACTIVE[m
+[32m+[m[32m  INACTIVE[m
+[32m+[m[32m  CANCELLED[m
+[32m+[m[32m  TRIAL[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32menum SubscriptionTier {[m
+[32m+[m[32m  FREE[m
+[32m+[m[32m  BASIC[m
+[32m+[m[32m  PRO[m
+[32m+[m[32m  ENTERPRISE[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32menum UserRole {[m
+[32m+[m[32m  SENDER[m
+[32m+[m[32m  SIGNER[m
+[32m+[m[32m  ADMIN[m
+[32m+[m[32m  CORPORATE[m
+[32m+[m[32m  SYSTEM_ADMIN[m
+ }[m

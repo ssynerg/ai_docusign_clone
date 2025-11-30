@@ -1,115 +1,101 @@
-/**
- * Secure endpoint to create a Stripe Checkout Session for subscription upgrades
- * 
- * Security measures:
- * - User authentication required
- * - No card data handled by our server (PCI compliance)
- * - Uses Stripe Checkout for secure payment processing
- * - Creates or retrieves Stripe customer
- * - Returns checkout session URL for redirect
- */
-
+// app/api/billing/subscription/set/route.tsx
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { createCheckoutSession, createOrGetCustomer, getPriceId, BillingCycle, SubscriptionTier, stripe } from "@/lib/stripe";
+import {
+  createCheckoutSession,
+  createOrGetCustomer,
+  getPriceId,
+  BillingCycle,
+  SubscriptionTier,
+} from "@/lib/stripe";
 
 export async function POST(req: Request) {
   try {
-    // 1. Authenticate the user
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    
-    const { plan, billingCycle } = await req.json();
-        
-    // 2. Validate plan parameter
-    if (!plan || (plan !== "basic" && plan !== "pro")) {
-      return NextResponse.json(
-        { error: "Invalid plan. Must be 'basic' or 'pro'" },
-        { status: 400 }
-      );
+
+    const { plan, billingCycle = "monthly" } = await req.json();
+
+    if (!["basic", "pro"].includes(plan?.toLowerCase())) {
+      return NextResponse.json({ error: "Invalid plan" }, { status: 400 });
     }
-    
-    // 2a. Validate billing cycle parameter
-    if (billingCycle && !["monthly", "quarterly", "annual"].includes(billingCycle)) {
-      return NextResponse.json(
-        { error: "Invalid billing cycle. Must be 'monthly', 'quarterly', or 'annual'" },
-        { status: 400 }
-      );
-    }
-    
-    // 3. Get user from database
+
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        stripeAccountId: true,
-      },
+      include: { subscription: true },
     });
-    
-    if (!user || !user.email) {
-      return NextResponse.json(
-        { error: "User not found" },
-        { status: 404 }
-      );
-    }
-    
-    // 4. Create or get Stripe customer
-    let customerId = user.stripeAccountId;
-    
-    if (!customerId) {
-      const customer = await createOrGetCustomer(
-        user.email,
-        user.name || user.email,
-        user.id
-      );
-      customerId = customer.id;
 
-      // Update user with Stripe customer ID
+    if (!user?.email) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    // Ensure customer exists
+    if (!user.stripeAccountId) {
+      const customer = await createOrGetCustomer(user.email, user.name || "", user.id);
       await prisma.user.update({
         where: { id: user.id },
-        data: { stripeAccountId: customerId },
+        data: { stripeAccountId: customer.id },
       });
+      user.stripeAccountId = customer.id;
     }
 
-    // 5. Get the correct price ID based on tier and billing cycle
-    const tier = plan.toUpperCase() as SubscriptionTier;
-    const priceId = getPriceId(tier, billingCycle as BillingCycle);
+    const priceId = getPriceId(
+      plan.toUpperCase() as SubscriptionTier,
+      billingCycle.toLowerCase() as BillingCycle
+    );
 
-    // 6. Create Stripe Checkout Session
-    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+    if (!priceId) {
+      console.error("Missing Stripe price ID for", plan, billingCycle);
+      return NextResponse.json(
+        { success: false, error: `Price ID not configured for ${plan} ${billingCycle}` },
+        { status: 500 }
+      );
+    }
+
+    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXTAUTH_URL || "http://localhost:3000";
+
+    console.log("Creating checkout session:", {
+      customerId: user.stripeAccountId,
+      priceId,
+      userId: user.id,
+      baseUrl
+    });
+
     const checkoutSession = await createCheckoutSession(
-      customerId,
+      user.stripeAccountId!,
       priceId,
       user.id,
       `${baseUrl}/dashboard/billing/upgrade/success?session_id={CHECKOUT_SESSION_ID}`,
       `${baseUrl}/dashboard/billing/upgrade/cancel`
     );
 
-    // Update the user's subscription status in the database upon successful checkout
-    if (!session) {
-      throw new Error("Failed to create Stripe Checkout session");
-    }    
-    
-    // 8. Return the checkout URL to frontend
+    console.log("Checkout session created:", checkoutSession.id);
+
     return NextResponse.json({
       success: true,
-      checkoutUrl: checkoutSession.url,
       sessionId: checkoutSession.id,
+      url: checkoutSession.url
     });
 
-  } catch (error) {
-    console.error("Error creating checkout session:", error);
+  } catch (error: any) {
+    console.error("STRIPE CHECKOUT ERROR:", error);
+    console.error("Error details:", {
+      message: error?.message,
+      type: error?.type,
+      code: error?.code,
+      statusCode: error?.statusCode
+    });
+
     return NextResponse.json(
-      { error: "Failed to create checkout session" },
+      {
+        success: false,
+        error: error?.message || "Checkout failed",
+        details: process.env.NODE_ENV === 'development' ? error?.message : undefined
+      },
       { status: 500 }
     );
   }

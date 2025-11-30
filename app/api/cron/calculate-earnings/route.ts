@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 
 /**
- * Weekly cron job to calculate affiliate earnings.
+ * Monthly cron job to calculate affiliate earnings.
+ * Should run on the 1st of each month.
+ * Earnings are $2 per month per active paid referral.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -12,8 +14,8 @@ export async function GET(request: NextRequest) {
     }
 
     const now = new Date();
-    const weekStart = getStartOfWeek(now);
-    const weekEnd = getEndOfWeek(now);
+    const monthStart = getStartOfMonth(now);
+    const monthEnd = getEndOfMonth(now);
 
     const usersWithReferrals = await prisma.user.findMany({
       where: {
@@ -46,10 +48,10 @@ export async function GET(request: NextRequest) {
       for (const referral of user.referrals) {
         const existing = await prisma.affiliateEarning.findUnique({
           where: {
-            affiliateId_referredUserId_weekStart: {
+            affiliateId_referredUserId_monthStart: {
               affiliateId: user.id,
               referredUserId: referral.id,
-              weekStart,
+              monthStart,
             },
           },
         });
@@ -60,8 +62,8 @@ export async function GET(request: NextRequest) {
               affiliateId: user.id,
               referredUserId: referral.id,
               amount: 2.0,
-              weekStart,
-              weekEnd,
+              monthStart,
+              monthEnd,
               isPaid: false,
             },
           });
@@ -83,8 +85,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       message: `Created ${totalEarningsCreated} earnings totaling $${totalAmount.toFixed(2)}`,
-      weekStart: weekStart.toISOString(),
-      weekEnd: weekEnd.toISOString(),
+      monthStart: monthStart.toISOString(),
+      monthEnd: monthEnd.toISOString(),
     });
   } catch (err) {
     console.error("Error calculating affiliate earnings:", err);
@@ -115,19 +117,12 @@ export async function POST(request: NextRequest) {
 /**
  * Helpers
  */
-function getStartOfWeek(date: Date) {
+function getStartOfMonth(date: Date) {
   const d = new Date(date);
-  const day = d.getUTCDay();
-  const diff = d.getUTCDate() - day + (day === 0 ? -6 : 1);
-  const start = new Date(d.setUTCDate(diff));
-  start.setUTCHours(0, 0, 0, 0);
-  return start;
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1, 0, 0, 0, 0));
 }
 
-function getEndOfWeek(date: Date) {
-  const start = getStartOfWeek(date);
-  const end = new Date(start);
-  end.setUTCDate(start.getUTCDate() + 6);
-  end.setUTCHours(23, 59, 59, 999);
-  return end;
+function getEndOfMonth(date: Date) {
+  const d = new Date(date);
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0, 23, 59, 59, 999));
 }

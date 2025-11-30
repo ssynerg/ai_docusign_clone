@@ -89,12 +89,17 @@ export function VerifyForm() {
 				title: "Email verified!",
 				description: "Your account is now verified.",
 			});
-			// Redirect based on optional plan param
+			// Redirect based on optional plan param or referral status
 			const plan = (params.get("plan") || "").toLowerCase();
+			const fromReferral = params.get("fromReferral") === "true";
+
 			if (plan === "basic" || plan === "pro") {
 				router.replace(`/dashboard/billing/upgrade?plan=${encodeURIComponent(plan)}`);
 			} else if (plan === "enterprise") {
 				router.replace("/dashboard/billing/enterprise-contact");
+			} else if (fromReferral) {
+				// Users from affiliate links must choose a paid plan
+				router.replace("/dashboard/billing/upgrade");
 			} else {
 				router.replace("/dashboard");
 			}

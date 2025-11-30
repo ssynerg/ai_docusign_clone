@@ -114,6 +114,7 @@ model Subscription {
   currentPeriodStart   DateTime?
   currentPeriodEnd     DateTime?
   cancelAtPeriodEnd    Boolean            @default(false)
+  pendingTier          SubscriptionTier?  // Scheduled tier change at end of period
   trialEndsAt          DateTime?
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
@@ -319,8 +320,8 @@ model AffiliateEarning {
   affiliateId    String
   referredUserId String
   amount         Float
-  weekStart      DateTime
-  weekEnd        DateTime
+  monthStart     DateTime
+  monthEnd       DateTime
   isPaid         Boolean          @default(false)
   payoutId       String?
   createdAt      DateTime         @default(now())
@@ -328,7 +329,7 @@ model AffiliateEarning {
   affiliate      User             @relation(fields: [affiliateId], references: [id])
   payout         AffiliatePayout? @relation(fields: [payoutId], references: [id])
 
-  @@unique([affiliateId, referredUserId, weekStart])
+  @@unique([affiliateId, referredUserId, monthStart])
   @@map("affiliate_earnings")
 }
 
