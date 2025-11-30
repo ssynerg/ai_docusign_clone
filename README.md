@@ -141,6 +141,15 @@ Hybrid storage system supporting both local and S3 storage:
 
 See [HYBRID_STORAGE_SETUP.md](./HYBRID_STORAGE_SETUP.md) and [S3_SETUP_INSTRUCTIONS.md](./S3_SETUP_INSTRUCTIONS.md).
 
+### Mobile App Development
+Native Android app built with Kotlin and Jetpack Compose:
+- Complete Kotlin/Compose project ready to build
+- MVVM + Clean Architecture
+- Hilt dependency injection
+- Retrofit for API integration
+
+See [ANDROID_APP_GUIDE.md](./ANDROID_APP_GUIDE.md) and the `android-app/` directory.
+
 ## 👥 Default Admin Account
 
 An admin account is automatically created when you first run the application:
